@@ -522,8 +522,9 @@ refused.
     already `strict_enum_append`, breaking for every encoding. An append that
     keeps the integer draws no width line. `ridl diff` judges the width line
     breaking only with `--encoding flatbuffers`, compatible otherwise.
-    `ridl build` and `ridl baseline` judge it with the root manifest's encodings
-    when maintaining catalog history.
+    `ridl build` and `ridl baseline` judge it for all encodings when maintaining
+    catalog history (amended 2026-12-31 in
+    [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13).
 
     The integer is read through
     `ridl_ir::projection::flatbuffers::enum_set_integer` for an enum set. Every

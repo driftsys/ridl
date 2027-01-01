@@ -3434,6 +3434,22 @@ fn every_category_has_a_rule_row_naming_its_verdicts() {
     }
 }
 
+/// An always-breaking category composes too: its verdict ends the history.
+#[test]
+fn only_an_opening_and_a_lowered_count_do_not_compose() {
+    for category in crate::CATEGORIES {
+        assert_eq!(
+            !category.compatible_changes_compose(),
+            matches!(
+                category,
+                Category::EnumOpened | Category::NestedCountLowered
+            ),
+            "{}",
+            crate::category_word(category)
+        );
+    }
+}
+
 #[test]
 fn the_limit_changed_rule_row_says_breaking_and_never_compatible() {
     let text = super::explain(Category::LimitChanged);

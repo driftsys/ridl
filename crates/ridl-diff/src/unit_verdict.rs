@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use ridl_ir::catalog_hash::reachable_decls;
 use ridl_ir::v2::{Package, unit_of};
 
-use crate::{DiffReport, Verdict};
+use crate::{Change, DiffReport, Verdict};
 
 /// The verdict of `report` over the changes that concern `unit`: the maximum
 /// [`Change::verdict`](crate::Change::verdict) of those changes, or
@@ -52,8 +52,8 @@ pub struct UnitVerdicts<'a> {
     /// The names of the packages of each unit, on either side.
     names_by_unit: BTreeMap<&'a str, BTreeSet<&'a str>>,
     /// Each change's package, canonical declaration key (absent for a change
-    /// to the package itself) and verdict.
-    changes: Vec<(&'a str, Option<String>, Verdict)>,
+    /// to the package itself) and change.
+    changes: Vec<(&'a str, Option<String>, &'a Change)>,
 }
 
 impl<'a> UnitVerdicts<'a> {
@@ -84,7 +84,7 @@ impl<'a> UnitVerdicts<'a> {
                 .map(|change| {
                     let package = change.package();
                     let canonical = change.declaration().map(|name| format!("{package}.{name}"));
-                    (package, canonical, change.verdict)
+                    (package, canonical, change)
                 })
                 .collect(),
         }
@@ -92,6 +92,25 @@ impl<'a> UnitVerdicts<'a> {
 
     /// The verdict over the changes that concern `unit`.
     pub fn verdict(&self, unit: &str) -> Verdict {
+        self.verdict_with(unit, |change| change.verdict)
+    }
+
+    /// The verdict for carrying a changed catalog's history. A compatible
+    /// change that does not compose with later compatible changes restarts
+    /// history in the same units as a breaking change.
+    pub fn history_verdict(&self, unit: &str) -> Verdict {
+        self.verdict_with(unit, |change| {
+            if change.verdict == Verdict::Compatible
+                && !change.category.compatible_changes_compose()
+            {
+                Verdict::Breaking
+            } else {
+                change.verdict
+            }
+        })
+    }
+
+    fn verdict_with(&self, unit: &str, verdict: impl Fn(&Change) -> Verdict) -> Verdict {
         let no_packages = BTreeSet::new();
         let packages = self.names_by_unit.get(unit).unwrap_or(&no_packages);
         let reached_old = reachable_decls(unit, &self.old);
@@ -105,7 +124,7 @@ impl<'a> UnitVerdicts<'a> {
                         reached_old.contains_key(canonical) || reached_new.contains_key(canonical)
                     })
             })
-            .map(|(_, _, verdict)| *verdict)
+            .map(|(_, _, change)| verdict(change))
             .max()
             .unwrap_or(Verdict::Identical)
     }
