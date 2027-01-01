@@ -47,7 +47,8 @@ pub fn reachable_decls<'a>(unit: &str, packages: &[&'a Package]) -> BTreeMap<Str
 /// canonical-name order, every type reference inside them rewritten to the
 /// canonical name of the declaration it resolves to, imported clause names
 /// marked with their canonical names and clause trees removed, except a tree
-/// that does not describe its text (`reduce_contracts`). Doc strings, doc links
+/// where a name of another package is not at its offset (`reduce_contracts`).
+/// Doc strings, doc links
 /// and doc tags (`labels`, `deprecated`, `see`, `since`) blanked, a parameter's included; no
 /// services and no retired entries.
 ///
