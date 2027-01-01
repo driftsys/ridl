@@ -736,23 +736,24 @@ other entry below is Accepted.
   (driftsys/ridl#1229). Amended 2026-11-09, decision 13: catalog history
   requires remote evidence under FlatBuffers and proto3 as well as podbuf
   (driftsys/ridl#1228). Amended 2026-12-31, decision 13: history judges every
-  supported encoding regardless of the manifest, and every remote context issue
-  requires recovery. Amended 2026-12-23, decisions 12 and 13: an append is
-  compatible only when the old and the new declaration are both open, and a
-  remote strict append made together with a reorder is reported
-  (driftsys/ridl#1291). Amended 2026-12-23, decision 13: a remote enum or enum
-  set that lost `open` is reported as `enum_closed` at surviving consumer paths.
-  Amended 2026-12-23, decision 13: the remote lines follow a renamed or moved
-  interface to its new path, and a remote declaration that changes kind is
-  `kind_changed`. Amended 2026-12-24, decision 13: among the changes judged
-  without `--encoding`, a change of a remote declaration that the workspace uses
-  is breaking when the same change of a local declaration is, except for its
-  visibility, and for the width and the constraint of a remote scalar that no
-  interaction reaches. Amended 2026-12-24, decision 13: a struct whose only
-  difference is the derived `fixed_layout` flag can draw no line; the decision
-  states the condition. Amended 2026-12-29, decision 6: both podbuf generators
-  refuse optional array elements in the heads they emit. The C header uses a
-  flag bit in each map entry for an optional value. The Rust podbuf codec
+  supported encoding regardless of the manifest. Amended 2027-01-01, decision
+  13: missing or unusable remote evidence requires recovery, and a remote struct
+  that became another kind of declaration restarts the history. Amended
+  2026-12-23, decisions 12 and 13: an append is compatible only when the old and
+  the new declaration are both open, and a remote strict append made together
+  with a reorder is reported (driftsys/ridl#1291). Amended 2026-12-23, decision
+  13: a remote enum or enum set that lost `open` is reported as `enum_closed` at
+  surviving consumer paths. Amended 2026-12-23, decision 13: the remote lines
+  follow a renamed or moved interface to its new path, and a remote declaration
+  that changes kind is `kind_changed`. Amended 2026-12-24, decision 13: among
+  the changes judged without `--encoding`, a change of a remote declaration that
+  the workspace uses is breaking when the same change of a local declaration is,
+  except for its visibility, and for the width and the constraint of a remote
+  scalar that no interaction reaches. Amended 2026-12-24, decision 13: a struct
+  whose only difference is the derived `fixed_layout` flag can draw no line; the
+  decision states the condition. Amended 2026-12-29, decision 6: both podbuf
+  generators refuse optional array elements in the heads they emit. The C header
+  uses a flag bit in each map entry for an optional value. The Rust podbuf codec
   refuses optional map values.
 
 - **ADR-0032 — Byte streams.** Fourteen decisions: the use case is a file or

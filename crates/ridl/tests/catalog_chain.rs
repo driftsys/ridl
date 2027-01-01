@@ -3126,3 +3126,82 @@ fn an_opening_restarts_the_reaching_unit_only() {
     assert_eq!(history_lines_of(&root, "veh.body"), [new_body]);
     assert_eq!(history_lines_of(&root, "veh.other"), [new_other, old_other]);
 }
+
+/// The standard error of a catalog build and of a publication that follows it.
+fn history_notes(root: &Path, out: &Path) -> [String; 2] {
+    let (code, built) = build(root, out, "catalog");
+    assert_eq!(code, 0, "{built}");
+    let (code, published) = baseline(root);
+    assert_eq!(code, 0, "{published}");
+    [built, published]
+}
+
+const DROPPED_NOTE: &str = "note: unit `veh.cluster`: dropped 1 earlier catalog hash";
+const RESTART_NOTE: &str = "note: unit `veh.cluster`: the history of compatible catalogs restarts";
+
+/// Dropping the older hashes of an unmarked file is reported, once: the file
+/// that the publication writes has the marker.
+#[test]
+fn dropping_unmarked_hashes_is_reported() {
+    let dir = TempDir::new("unmarked-note");
+    let out = TempDir::new("unmarked-note-out");
+    let root = set_source(&dir, BASE);
+    publish(&root);
+    set_source(&dir, APPENDED);
+    publish(&root);
+    let path = baseline_dir(&root).join(format!("{UNIT}.catalogs"));
+    std::fs::write(&path, format!("{}\n", history_lines(&root).join("\n"))).unwrap();
+    for stderr in history_notes(&root, out.path()) {
+        assert!(stderr.contains(DROPPED_NOTE), "{stderr}");
+        assert!(!stderr.contains(RESTART_NOTE), "{stderr}");
+    }
+    for stderr in history_notes(&root, out.path()) {
+        assert!(!stderr.contains(DROPPED_NOTE), "{stderr}");
+    }
+}
+
+/// An unmarked file with one hash loses nothing, so nothing is reported.
+#[test]
+fn an_unmarked_file_with_one_hash_draws_no_note() {
+    let dir = TempDir::new("unmarked-single-note");
+    let out = TempDir::new("unmarked-single-note-out");
+    let root = set_source(&dir, BASE);
+    publish(&root);
+    let path = baseline_dir(&root).join(format!("{UNIT}.catalogs"));
+    std::fs::write(&path, format!("{}\n", history_lines(&root).join("\n"))).unwrap();
+    for stderr in history_notes(&root, out.path()) {
+        assert!(!stderr.contains("note: unit"), "{stderr}");
+    }
+}
+
+/// A compatible change that restarts the history is reported, because no
+/// breaking verdict announces it. A composing change and a breaking change
+/// draw no such note.
+#[test]
+fn only_a_restart_on_a_compatible_change_is_reported() {
+    let source = |declaration: &str, interface: &str| {
+        format!("package veh.cluster\n{declaration}\ninterface I {{ {interface} }}\n")
+    };
+    let closed = "enum Mode { A = 1 }";
+    let read = "query read(): Mode";
+    for (name, declaration, interface, expected) in [
+        ("opened", "open enum Mode { A = 1 }", read, true),
+        (
+            "appended",
+            closed,
+            "query read(): Mode\n query more(): Mode",
+            false,
+        ),
+        ("broken", "enum Mode { A = 2 }", read, false),
+        ("both", "open enum Mode { A = 2 }", read, false),
+    ] {
+        let dir = TempDir::new(&format!("restart-note-{name}"));
+        let out = TempDir::new(&format!("restart-note-{name}-out"));
+        let root = set_source(&dir, &source(closed, read));
+        publish(&root);
+        set_source(&dir, &source(declaration, interface));
+        for stderr in history_notes(&root, out.path()) {
+            assert_eq!(stderr.contains(RESTART_NOTE), expected, "{name}: {stderr}");
+        }
+    }
+}

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use ridl_core::RidlDatabase;
-use ridl_core::catalog_history::{CatalogHistory, FILE_SUFFIX, parse_with_marker};
+use ridl_core::catalog_history::{CatalogHistory, FILE_SUFFIX, RULE_MARKER, parse_with_marker};
 use ridl_diff::{Change, Verdict};
 use ridl_ir::catalog_hash::{catalog_hash, reachable_decls};
 use ridl_ir::v2::{Package, unit_of};
@@ -65,10 +65,14 @@ pub(crate) fn compatible_catalogs(
         }
         let current_hash = catalog_hash(unit, &scope);
         let carried = unknown_side.is_none()
-            && !judgment.podbuf_break(unit, &published_scope, &scope)
-            && history.hashes.first() == Some(&catalog_hash(unit, &published_scope))
-            && (history.hashes.first() == Some(&current_hash)
-                || verdicts.history_verdict(unit) != Verdict::Breaking);
+            && judgment.carries(
+                &verdicts,
+                unit,
+                &history,
+                &current_hash,
+                &published_scope,
+                &scope,
+            );
         compatible.insert(
             unit.to_string(),
             if carried {
@@ -144,12 +148,16 @@ pub(crate) fn write_catalog_histories(
         } else {
             CatalogHistory::default()
         };
-        let breaking = verdicts.history_verdict(unit) == Verdict::Breaking;
         let new_hash = catalog_hash(unit, &scope);
         let carried = published_before
-            && !judgment.podbuf_break(unit, &published_scope, &scope)
-            && earlier.hashes.first() == Some(&catalog_hash(unit, &published_scope))
-            && (earlier.hashes.first() == Some(&new_hash) || !breaking);
+            && judgment.carries(
+                &verdicts,
+                unit,
+                &earlier,
+                &new_hash,
+                &published_scope,
+                &scope,
+            );
         let mut history = if carried {
             earlier
         } else {
@@ -191,8 +199,13 @@ fn complete_scope<'a>(
 struct Judgment {
     report: ridl_diff::DiffReport,
     podbuf_report: ridl_diff::DiffReport,
+    /// Context that is missing or cannot be laid out: nothing can be judged.
     issues: Vec<(Change, ridl_diff::ContextSide)>,
+    /// Remote structs that became another kind of declaration. Both sides are
+    /// present, so each is a proved break and not missing evidence.
+    kind_changes: Vec<Change>,
 }
+
 impl Judgment {
     fn new(
         old: &[&Package],
@@ -217,30 +230,69 @@ impl Judgment {
                     | ridl_diff::Category::PodbufStrictEnumAppend
             )
         });
+        // Every context issue matters because history judges every encoding.
+        // These records use only the change path accessors for attribution.
+        let mut unknown = Vec::new();
+        let mut kind_changes = Vec::new();
+        for issue in issues {
+            let change = Change {
+                old_ordinal: None,
+                old_was_tombstone: false,
+                pattern_sides: (false, false),
+                path: issue.path,
+                category: ridl_diff::Category::PodbufRemoteInlineGrowth,
+                verdict: Verdict::Breaking,
+                before: None,
+                after: None,
+            };
+            if issue.reason == ridl_diff::ContextIssueReason::KindChanged {
+                kind_changes.push(change);
+            } else {
+                unknown.push((change, issue.side));
+            }
+        }
         Self {
             report,
             podbuf_report,
-            // Every context issue matters because history judges every encoding.
-            // These records use only the change path accessors for attribution.
-            issues: issues
-                .into_iter()
-                .map(|issue| {
-                    (
-                        Change {
-                            old_ordinal: None,
-                            old_was_tombstone: false,
-                            pattern_sides: (false, false),
-                            path: issue.path,
-                            category: ridl_diff::Category::PodbufRemoteInlineGrowth,
-                            verdict: Verdict::Breaking,
-                            before: None,
-                            after: None,
-                        },
-                        issue.side,
-                    )
-                })
-                .collect(),
+            issues: unknown,
+            kind_changes,
         }
+    }
+
+    /// Whether the hashes of `history`, the published history of `unit`, stay
+    /// compatible with the catalog whose hash is `current`. The caller first
+    /// rules out an unknown side. Reports a restart that only a compatible
+    /// change causes, because no breaking verdict announces it.
+    fn carries(
+        &self,
+        verdicts: &ridl_diff::UnitVerdicts<'_>,
+        unit: &str,
+        history: &CatalogHistory,
+        current: &[u8; 32],
+        old: &[&Package],
+        new: &[&Package],
+    ) -> bool {
+        let head = history.hashes.first();
+        if self.podbuf_break(unit, old, new)
+            || self.kind_change(unit, old, new)
+            || head != Some(&catalog_hash(unit, old))
+        {
+            return false;
+        }
+        if head == Some(current) || verdicts.history_verdict(unit) != Verdict::Breaking {
+            return true;
+        }
+        if verdicts.verdict(unit) != Verdict::Breaking {
+            errprintln!(
+                "note: unit `{unit}`: the history of compatible catalogs restarts, although the change is compatible: a later compatible change may not be compatible with the earlier catalogs. A consumer built against an earlier catalog is not listed as compatible."
+            );
+        }
+        false
+    }
+
+    fn kind_change(&self, unit: &str, old: &[&Package], new: &[&Package]) -> bool {
+        let concerns = Self::attribution(unit, old, new);
+        self.kind_changes.iter().any(concerns)
     }
 
     fn podbuf_break(&self, unit: &str, old: &[&Package], new: &[&Package]) -> bool {
@@ -254,19 +306,31 @@ impl Judgment {
         old: &[&Package],
         new: &[&Package],
     ) -> Option<ridl_diff::ContextSide> {
+        let concerns = Self::attribution(unit, old, new);
+        self.issues
+            .iter()
+            .find_map(|(issue, side)| concerns(issue).then_some(*side))
+    }
+
+    /// Whether the path of a context issue lies in a package of `unit`, or in
+    /// a declaration that an interface of `unit` reaches on either side.
+    fn attribution<'a>(
+        unit: &'a str,
+        old: &'a [&Package],
+        new: &'a [&Package],
+    ) -> impl Fn(&Change) -> bool + 'a {
         let reached_old = reachable_decls(unit, old);
         let reached_new = reachable_decls(unit, new);
-        self.issues.iter().find_map(|(issue, side)| {
+        move |issue| {
             let package = issue.package();
             let declaration = issue.declaration().map(|name| format!("{package}.{name}"));
-            (old.iter()
+            old.iter()
                 .chain(new)
                 .any(|p| p.name == package && unit_of(p) == unit)
                 || declaration.is_some_and(|name| {
                     reached_old.contains_key(&name) || reached_new.contains_key(&name)
-                }))
-            .then_some(*side)
-        })
+                })
+        }
     }
 }
 
@@ -324,7 +388,13 @@ fn read_history_if_present(
     };
     parse_with_marker(&text)
         .map(|(mut history, marked)| {
-            if !marked {
+            if !marked && history.hashes.len() > 1 {
+                let dropped = history.hashes.len() - 1;
+                let plural = if dropped == 1 { "hash" } else { "hashes" };
+                errprintln!(
+                    "note: unit `{unit}`: dropped {dropped} earlier catalog {plural} of {}: the file has no `{RULE_MARKER}` line, so an earlier release wrote it and may have kept an incompatible catalog",
+                    path.display()
+                );
                 history.hashes.truncate(1);
             }
             Some(history)

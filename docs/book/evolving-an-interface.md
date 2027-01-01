@@ -350,6 +350,8 @@ The list is empty in these cases:
 - the unit has no `<unit>.catalogs` file;
 - the file's first hash does not match its own snapshots and context;
 - a proved podbuf break affects the unit, even at an unchanged hash;
+- a remote struct that the unit uses became another kind of declaration, even at
+  an unchanged hash;
 - remote evidence for an affected unit does not meet [ADR-0031][adr-0031]
   decision 13;
 - the unit has a breaking or non-composing compatible change and the current

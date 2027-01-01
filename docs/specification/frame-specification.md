@@ -749,16 +749,16 @@ the build provided remote evidence meets
 [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13 and no
 proved podbuf break affects the unit. A proved podbuf break restarts the
 affected chain at publication and empties the build's list even at the same
-hash. The [CLI reference](../book/cli-reference.md#ridl-baseline) owns the
-recovery procedure for affected units.
-[ADR-0014](../decisions/ADR-0014-ir-encodings.md) decision 15, as amended on
-2026-10-09, 2026-10-10, 2026-11-03 and 2026-12-31, with the 2026-11-09
-clarification, states the rule. The direction is fixed: an **older consumer**
-attaches to a **newer provider**. A newer consumer attaching to an older
-provider is refused `catalog_mismatch`, because no tool judges that direction
-and the provider is the authority on what it serves. The descriptor field, the
-chain file and the emit are built (driftsys/ridl#787). With an empty list the
-rule above is the exact-match rule.
+hash, and so does a remote struct that became another kind of declaration. The
+[CLI reference](../book/cli-reference.md#ridl-baseline) owns the recovery
+procedure for affected units. [ADR-0014](../decisions/ADR-0014-ir-encodings.md)
+decision 15, as amended on 2026-10-09, 2026-10-10, 2026-11-03, 2026-12-31 and
+2027-01-01, with the 2026-11-09 clarification, states the rule. The direction is
+fixed: an **older consumer** attaches to a **newer provider**. A newer consumer
+attaching to an older provider is refused `catalog_mismatch`, because no tool
+judges that direction and the provider is the authority on what it serves. The
+descriptor field, the chain file and the emit are built (driftsys/ridl#787).
+With an empty list the rule above is the exact-match rule.
 
 The catalog check is the peers' agreement on the contract, taken once. On a
 session whose `attach` named the provider's own hash, the two runtimes hold the

@@ -481,26 +481,29 @@ after the unit's manifest `name`, in the same directory. A file is a text file:
 a header line and the fixed comment line `# history rules: 1`, then one catalog
 hash per line as 64 lowercase hexadecimal characters, newest first. An empty
 line and a line that starts with `#` are skipped when reading hashes, and a hash
-is listed once. Without the rule marker, only the first hash is trusted. Earlier
-releases can read the file because the marker is a comment. If they rewrite it,
-the marker is lost and only the first hash is trusted again. A line may end with
-CRLF, as a checkout with `core.autocrlf` writes it. A line with any other
-padding, such as a space, is refused. The first hash is the catalog hash of the
-baseline being published, computed as [`ridl build --emit catalog`](#ridl-build)
-computes it. The hashes that follow are the ones of the file being replaced,
-copied as they are and never recomputed from a snapshot. They are carried over
-when `ridl diff`'s classifier, scoped to the unit, judges the change compatible
-or identical and all compatible changes compose with later compatible changes.
+is listed once. Without the rule marker, only the first hash is trusted, and a
+note on standard error says how many hashes are dropped. Earlier releases can
+read the file because the marker is a comment. If they rewrite it, the marker is
+lost and only the first hash is trusted again. A line may end with CRLF, as a
+checkout with `core.autocrlf` writes it. A line with any other padding, such as
+a space, is refused. The first hash is the catalog hash of the baseline being
+published, computed as [`ridl build --emit catalog`](#ridl-build) computes it.
+The hashes that follow are the ones of the file being replaced, copied as they
+are and never recomputed from a snapshot. They are carried over when
+`ridl diff`'s classifier, scoped to the unit, judges the change compatible or
+identical and all compatible changes compose with later compatible changes.
 Opening a strict enum or enum set restarts the history when the catalog hash
 changes, even though opening alone is compatible. Later appends can introduce
 values that a strict reader refuses. Lowering the count of a nested member
 restarts it too: raising the count again gives the instance a new number, which
-an earlier consumer does not use. The scope includes the unit's local packages
-and declarations its interfaces reach, including openings in remote
+an earlier consumer does not use. A note on standard error names a unit whose
+history restarts for one of these reasons. The scope includes the unit's local
+packages and declarations its interfaces reach, including openings in remote
 declarations. A change to an unreached declaration normally retains history when
 the current hash equals the old head hash. A proved podbuf break overrides that
 shortcut, even when the hash is unchanged; it restarts only affected units at
-the current canonical hash. Old and new hashes use their respective complete
+the current canonical hash. A remote struct that became another kind of
+declaration does the same. Old and new hashes use their respective complete
 package contexts, with the same hash inputs as the emitted descriptor.
 
 The history judges every encoding supported by `ridl diff` (FlatBuffers, proto3
@@ -955,10 +958,13 @@ when the unit has no `<unit>.catalogs` file (or the baseline has none at all),
 and when the current hash differs from the file's first hash and the unit has a
 breaking change or a compatible change that does not compose with later
 compatible changes (opening an enum or enum set, or lowering the count of a
-nested member). A proved podbuf break overrides unchanged-hash carry.
-[ADR-0031][adr-0031] decision 13 owns the remote evidence rule, and this
-reference owns the build procedure. If the build warns about missing or unusable
-historical or current remote evidence under that rule, follow
+nested member). A proved podbuf break, and a remote struct that became another
+kind of declaration, override unchanged-hash carry. The build prints the same
+notes as `ridl baseline` when it drops the older hashes of an unmarked file and
+when a compatible change empties the list. [ADR-0031][adr-0031] decision 13 owns
+the remote evidence rule, and this reference owns the build procedure. If the
+build warns about missing or unusable historical or current remote evidence
+under that rule, follow
 [baseline publication and recovery](#baseline-publication-and-recovery) for
 historical evidence, or restore usable current remote evidence before building
 again. Both sides use their own complete context. The current canonical hash and

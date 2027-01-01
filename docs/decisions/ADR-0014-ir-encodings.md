@@ -712,8 +712,10 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       that exception requires remote evidence meeting
       [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 and no proved
       podbuf break. A proved podbuf break restarts the affected chain even at
-      the same hash. The [CLI reference](../book/cli-reference.md#ridl-baseline)
-      owns the recovery procedure for affected units.
+      the same hash. **Amended 2027-01-01:** so does a remote struct that became
+      another kind of declaration. The
+      [CLI reference](../book/cli-reference.md#ridl-baseline) owns the recovery
+      procedure for affected units.
     - **The list is emitted at the build, and the `ridl` facade computes it.**
       `ridl build` discovers `.ridl/baseline/` as `ridl check` does and, per
       unit, classifies the baseline against the current tree: `Compatible` or
@@ -727,8 +729,10 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       verdict, because the catalog did not change; a current hash equal to an
       older hash of the file follows the verdict. **Amended 2026-11-03:** a
       proved podbuf break gives an empty list for the affected unit even at the
-      same hash. [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13
-      owns the remote evidence rule; the
+      same hash. **Amended 2027-01-01:** so does a remote struct that became
+      another kind of declaration.
+      [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 owns the
+      remote evidence rule; the
       [CLI reference](../book/cli-reference.md#ridl-build) owns the build
       procedure for affected units. A baseline that holds a `<unit>.catalogs`
       file and cannot be loaded fails the build, exit 2; a baseline with no such

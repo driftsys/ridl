@@ -1191,8 +1191,13 @@ a field is appended.
       Missing or unusable historical or current evidence is cannot judge: build
       warns and omits compatible catalogs for affected units, and normal
       publication refuses with exit 2 and keeps the prior baseline, including
-      for type-only units. Every context issue, including podbuf head-layout
-      failures and kind changes, requires recovery. This changes no `ridl diff`
+      for type-only units. A podbuf head that cannot be laid out requires
+      recovery too. _Amended 2027-01-01:_ a remote struct that became another
+      kind of declaration does not. Both declarations are present, so it is a
+      proved break: publication restarts the history of each affected unit and
+      exits 0, and a build lists no earlier catalog, even when the hash is
+      unchanged and whatever encodings the manifest lists. Before, publication
+      refused it with exit 2 when podbuf was listed. This changes no `ridl diff`
       or MCP comparison outcome. Explicit repair or reset is required for an
       unjudgeable history; neither certifies earlier carried history. Proved
       podbuf breaks and missing evidence override unchanged hashes, while

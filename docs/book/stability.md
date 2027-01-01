@@ -207,6 +207,34 @@ breaking and every compatible change composes with later ones, `ridl build` and
 Otherwise the `constraint_changed` stays, as before. The full condition is in
 [ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md).
 
+## Catalog history rules
+
+`ridl baseline` and `ridl build` keep fewer earlier catalogs in the compatible
+history of a unit. Earlier releases could keep a catalog that is not compatible
+with the current one. The results of `ridl diff` do not change.
+
+- **Every encoding is judged.** The history judges FlatBuffers, proto3 and
+  podbuf, whatever `encodings` the manifest lists. A break under podbuf ends the
+  history of a workspace that builds only FlatBuffers. `ridl baseline` exits 2
+  when remote evidence is missing or unusable, also when the manifest lists no
+  encoding. Follow the
+  [recovery procedure](cli-reference.md#baseline-publication-and-recovery).
+- **Existing histories are shortened once.** A `<unit>.catalogs` file now has
+  the comment line `# history rules: 1`. Of a file without that line, only the
+  first hash is used. The next `ridl baseline` writes the line.
+- **Two compatible changes restart the history:** opening a strict enum or enum
+  set, and lowering the count of a nested member.
+- **A remote struct that became another kind of declaration restarts the
+  history.** `ridl baseline` exits 0. When the manifest listed podbuf, it exited
+  2 and asked for evidence that was present.
+
+Both commands print a note that names the unit when they drop the older hashes
+of a file, and when a compatible change restarts the history. A consumer built
+against a catalog that is no longer listed is not accepted as compatible, so
+rebuild it when you update the provider. The rules are in
+[ADR-0014 decision 15](../decisions/ADR-0014-ir-encodings.md) and
+[ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md).
+
 ## FlatBuffers enum width adoption
 
 The owner decision of 2026-11-11 on driftsys/ridl#1020 changes every emitted

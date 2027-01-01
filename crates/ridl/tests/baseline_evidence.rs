@@ -407,52 +407,119 @@ fn change_remote_reading_kind(dir: &TempDir, home: &TempDir) {
     .unwrap();
 }
 
-fn publication_with_podbuf_kind_change(encodings: &str, expected: i32) {
+/// A remote kind change is a proved break: publication restarts the history
+/// of every unit that reaches the declaration.
+fn publication_restarts_on_a_kind_change(encodings: &str) {
     let dir = TempDir::new("kind-change");
     let home = TempDir::new("kind-change-home");
     setup(&dir, &home, encodings);
     change_remote_reading_kind(&dir, &home);
     let baseline = dir.path().join(".ridl/baseline");
-    let before = inventory(&baseline);
-    let stderr = command(dir.path(), home.path(), &["baseline"], expected);
+    let hashes = |unit: &str| {
+        ridl_core::catalog_history::parse(
+            &std::fs::read_to_string(baseline.join(format!("{unit}.catalogs"))).unwrap(),
+        )
+        .unwrap()
+        .hashes
+    };
+    let before = ["veh.cluster", "veh.body"].map(|unit| (unit, hashes(unit)));
+    let stderr = command(dir.path(), home.path(), &["baseline"], 0);
+    assert!(!stderr.contains("missing or unusable"), "{stderr}");
     assert!(
-        stderr.contains("current workspace's remote evidence is missing or unusable"),
+        stderr.contains("preserved the prior managed baseline"),
         "{stderr}"
     );
-    assert_eq!(inventory(&baseline), before);
+    for (unit, old) in before {
+        let now = hashes(unit);
+        assert_eq!(now.len(), 1, "{unit}");
+        assert_ne!(now, old, "{unit}");
+    }
 }
 
 #[test]
-fn flatbuffers_publication_refuses_podbuf_kind_change_issues() {
-    publication_with_podbuf_kind_change("\"flatbuffers\"", 2);
+fn no_encoding_publication_restarts_on_a_kind_change() {
+    publication_restarts_on_a_kind_change("");
 }
 
 #[test]
-fn proto3_publication_refuses_podbuf_kind_change_issues() {
-    publication_with_podbuf_kind_change("\"proto3\"", 2);
+fn flatbuffers_publication_restarts_on_a_kind_change() {
+    publication_restarts_on_a_kind_change("\"flatbuffers\"");
 }
 
 #[test]
-fn podbuf_publication_refuses_kind_change_issues() {
-    // Mutation: filter context issues to Missing even when podbuf is enabled.
-    publication_with_podbuf_kind_change("\"podbuf\"", 2);
+fn proto3_publication_restarts_on_a_kind_change() {
+    publication_restarts_on_a_kind_change("\"proto3\"");
 }
 
 #[test]
-fn flatbuffers_and_podbuf_publication_refuses_kind_change_issues() {
-    // Mutation: check only the first encoding for podbuf in the issue filter.
-    publication_with_podbuf_kind_change("\"flatbuffers\", \"podbuf\"", 2);
+fn podbuf_publication_restarts_on_a_kind_change() {
+    publication_restarts_on_a_kind_change("\"podbuf\"");
 }
 
+/// A remote kind change restarts the history even when no interface reaches the
+/// declaration, so that the catalog hash stays the same.
 #[test]
-fn proto3_and_podbuf_publication_refuses_kind_change_issues() {
-    // Control: the sorted root encodings put podbuf first for this selection.
-    publication_with_podbuf_kind_change("\"proto3\", \"podbuf\"", 2);
+fn a_kind_change_restarts_the_history_at_an_unchanged_hash() {
+    let dir = TempDir::new("kind-change-unreached");
+    let home = TempDir::new("kind-change-unreached-home");
+    let out = TempDir::new("kind-change-unreached-out");
+    setup(&dir, &home, "");
+    let source = |signals: &str| {
+        format!(
+            "package veh.cluster\nimport veh.common.Reading\ntype Level: integer [0..9]\nstruct Envelope {{ reading: Reading }}\ninterface Probe {{ {signals} }}\n"
+        )
+    };
+    dir.write(
+        "body/body.ridl",
+        "package veh.body\ntype Level: integer [0..9]\ninterface Probe { signal reading: Level @10ms }\n",
+    );
+    let baseline = dir.path().join(".ridl/baseline");
+    let hashes = || {
+        ridl_core::catalog_history::parse(
+            &std::fs::read_to_string(baseline.join("veh.cluster.catalogs")).unwrap(),
+        )
+        .unwrap()
+        .hashes
+    };
+    dir.write(
+        "cluster/cluster.ridl",
+        &source("signal reading: Level @10ms"),
+    );
+    command(dir.path(), home.path(), &["lock"], 0);
+    command(dir.path(), home.path(), &["baseline", "--reset-history"], 0);
+    dir.write(
+        "cluster/cluster.ridl",
+        &source("signal reading: Level @10ms\n signal b: Level @10ms"),
+    );
+    command(dir.path(), home.path(), &["lock"], 0);
+    command(dir.path(), home.path(), &["baseline"], 0);
+    let before = hashes();
+    assert_eq!(before.len(), 2);
+    change_remote_reading_kind(&dir, &home);
+    command(
+        dir.path(),
+        home.path(),
+        &[
+            "build",
+            "--emit",
+            "catalog",
+            "--out-dir",
+            out.path().to_str().unwrap(),
+        ],
+        0,
+    );
+    assert_eq!(
+        catalog_hash(out.path(), home.path(), "veh.cluster"),
+        serde_json::json!(before[0])
+    );
+    assert!(compatible(out.path(), home.path(), "veh.cluster").is_empty());
+    command(dir.path(), home.path(), &["baseline"], 0);
+    assert_eq!(hashes(), before[..1]);
 }
 
-/// The history requires usable podbuf layout evidence under every manifest.
-fn build_judges_a_podbuf_kind_change(encoding: &str) {
-    // Mutation: ignore KindChanged issues when the manifest omits podbuf.
+/// A build lists no earlier catalog after a remote kind change, and does not
+/// ask for evidence that is present.
+fn build_judges_a_kind_change(encoding: &str) {
     let dir = TempDir::new("kind-change-build");
     let home = TempDir::new("kind-change-build-home");
     let out = TempDir::new("kind-change-build-out");
@@ -487,7 +554,7 @@ fn build_judges_a_podbuf_kind_change(encoding: &str) {
         ],
         0,
     );
-    assert!(stderr.contains("cannot establish"), "{stderr}");
+    assert!(!stderr.contains("cannot establish"), "{stderr}");
     assert_ne!(
         catalog_hash(out.path(), home.path(), "veh.body"),
         serde_json::json!(prior)
@@ -500,13 +567,18 @@ fn build_judges_a_podbuf_kind_change(encoding: &str) {
 }
 
 #[test]
-fn flatbuffers_build_omits_history_with_a_podbuf_kind_change_issue() {
-    build_judges_a_podbuf_kind_change("flatbuffers");
+fn podbuf_build_ends_history_on_a_kind_change() {
+    build_judges_a_kind_change("podbuf");
 }
 
 #[test]
-fn proto3_build_omits_history_with_a_podbuf_kind_change_issue() {
-    build_judges_a_podbuf_kind_change("proto3");
+fn flatbuffers_build_ends_history_on_a_kind_change() {
+    build_judges_a_kind_change("flatbuffers");
+}
+
+#[test]
+fn proto3_build_ends_history_on_a_kind_change() {
+    build_judges_a_kind_change("proto3");
 }
 
 fn publication_refuses_unlayable_historical_podbuf_heads(encoding: &str) {
