@@ -1470,7 +1470,29 @@ input_file: crates/ridlc/tests/corpus/rust-shapes/ridl.toml
                   "count"
                 ],
                 "usesResult": false,
-                "observerId": "Station.reset.require[0]"
+                "observerId": "Station.reset.require[0]",
+                "tree": {
+                  "kind": "KIND_BINARY",
+                  "token": "<=",
+                  "offset": 6,
+                  "canonical": "",
+                  "operands": [
+                    {
+                      "kind": "KIND_PARAMETER",
+                      "token": "count",
+                      "offset": 0,
+                      "canonical": "",
+                      "operands": []
+                    },
+                    {
+                      "kind": "KIND_LITERAL",
+                      "token": "200",
+                      "offset": 9,
+                      "canonical": "",
+                      "operands": []
+                    }
+                  ]
+                }
               }
             ],
             "timing": {
@@ -1869,7 +1891,29 @@ input_file: crates/ridlc/tests/corpus/rust-shapes/ridl.toml
                   "count"
                 ],
                 "usesResult": false,
-                "observerId": "Archive.limit.require[0]"
+                "observerId": "Archive.limit.require[0]",
+                "tree": {
+                  "kind": "KIND_BINARY",
+                  "token": "<=",
+                  "offset": 6,
+                  "canonical": "",
+                  "operands": [
+                    {
+                      "kind": "KIND_PARAMETER",
+                      "token": "count",
+                      "offset": 0,
+                      "canonical": "",
+                      "operands": []
+                    },
+                    {
+                      "kind": "KIND_CONSTANT",
+                      "token": "MAX_COUNT",
+                      "offset": 9,
+                      "canonical": "lint.shapes.MAX_COUNT",
+                      "operands": []
+                    }
+                  ]
+                }
               }
             ],
             "timing": {
@@ -1962,7 +2006,45 @@ input_file: crates/ridlc/tests/corpus/rust-shapes/ridl.toml
                 "signalRefs": [],
                 "paramRefs": [],
                 "usesResult": true,
-                "observerId": "Archive.bounds.ensure[0]"
+                "observerId": "Archive.bounds.ensure[0]",
+                "tree": {
+                  "kind": "KIND_BINARY",
+                  "token": "<=",
+                  "offset": 11,
+                  "canonical": "",
+                  "operands": [
+                    {
+                      "kind": "KIND_FIELD",
+                      "token": "min",
+                      "offset": 7,
+                      "canonical": "",
+                      "operands": [
+                        {
+                          "kind": "KIND_RESULT",
+                          "token": "result",
+                          "offset": 0,
+                          "canonical": "",
+                          "operands": []
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "KIND_FIELD",
+                      "token": "max",
+                      "offset": 21,
+                      "canonical": "",
+                      "operands": [
+                        {
+                          "kind": "KIND_RESULT",
+                          "token": "result",
+                          "offset": 14,
+                          "canonical": "",
+                          "operands": []
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             ],
             "timing": {

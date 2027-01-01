@@ -675,6 +675,12 @@ const ALLOWED: &[Allowed] = &[
               package to provoke a verdict",
     },
     Allowed {
+        path: "crates/ridl-diff/tests/contracts.rs",
+        lines: 2,
+        why: "a test setting the number and the provisional flag of the single \
+              fixture interface, which moves to another package",
+    },
+    Allowed {
         path: "crates/ridl-diff/src/classify/classify_tests.rs",
         lines: 21,
         why: "tests mutating fixture interfaces to provoke each category",

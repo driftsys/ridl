@@ -13,7 +13,9 @@ pub const FILE_SUFFIX: &str = ".catalogs";
 /// The first line of a rendered file.
 pub const HEADER: &str = "# catalogs of this unit's published baselines, newest first";
 
-/// Marks hashes judged under the current history rules (ADR-0014 decision 15).
+/// Marks histories checked for compatible changes that do not compose.
+/// A transition from text to resolved clauses is checked against the two
+/// snapshots when the hash changes. It needs no new marker (ADR-0014 decision 15).
 pub const RULE_MARKER: &str = "# history rules: 1";
 
 /// The hashes of a history file, newest first, with no duplicate.

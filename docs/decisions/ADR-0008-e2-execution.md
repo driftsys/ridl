@@ -14,8 +14,9 @@ snapshot and the built-in `ridl.std`, and any other type it cannot resolve is
 reported as breaking. Decision 14 was also amended in place on 2026-11-09, from
 the decision on driftsys/ridl#926: scalar widening is judged by consumer
 direction, and reached remote scalar constraint and representation changes are
-reported at consumer interaction paths. Each numbered decision below was taken
-to unblock the epic E2 execution plan, which lives at
+reported at consumer interaction paths. Decision 14 was amended on 2027-01-01 to
+compare resolved contract names. Each numbered decision below was taken to
+unblock the epic E2 execution plan, which lives at
 `docs/archive/2026-07-19-e2-ridl-interface-layer-plan.md` (moved from
 `docs/wip/` at epic close), and is reversible at the cost of a small refactor
 before a later epic builds on it. This ADR follows the pattern of ADR-0006 (E0)
@@ -646,9 +647,17 @@ disagreeing sources is the correct one.
     written by `ridl baseline`; `ridl diff` and the baseline-aware desk check
     read it (a registry or git ref can supply it later). This realizes general
     form §6.3's "baseline-aware ridlc" in the facade, not in `ridlc`, consistent
-    with decision 9. Contract clauses are carried in IR v2 as their canonical
-    source text; a full expression tree arrives when the E5.1 function layer
-    restructures the representation.
+    with decision 9.
+
+    **Amended (2027-01-01).** Compare clauses by kind and canonical source text.
+    When both clauses have expression trees, compare the resolved kind of each
+    name and the canonical name of each declaration too. A changed binding in
+    unchanged text is a breaking `contract_changed`, including a signal that
+    hides a constant. An alias edit still changes the text. The signals and
+    parameters that a clause reads, and its use of `result`, are compared with
+    or without trees, because every snapshot records them. If either tree is
+    absent, its absence alone produces no change. ADR-0014 decision 15 governs
+    compatible history for these snapshots.
 
     **Amended (2026-11-09), from the decision on driftsys/ridl#926:** a widened
     scalar constraint is breaking when any new-side interaction reaches the type

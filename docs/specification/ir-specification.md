@@ -181,8 +181,10 @@ binds, at 386 message levels and 516 JSON levels; the array shape at the same
 source depth reaches 259 and 262. A contract expression is bounded by the same
 limit — the front end builds an expression tree at most 128 nodes high, and each
 binary operator, member access, group and prefix raises that height by one level
-— but it reaches the IR as canonical text in `Contract.source`, so it adds no
-message level.
+— and each `ContractExpr` adds one message level and at most two JSON levels
+(the object and the operands array). Even in an inline service the path to
+`Contract` costs fewer than ten message levels and twenty JSON levels, so the
+tuple still sets both limits. The binary reader has the separate limit in §5.
 
 **A reader of the canonical encoding must accept at least 516 JSON levels.** A
 reader built on a schema-typed protobuf JSON parser must in addition accept at
@@ -293,6 +295,21 @@ JSON readers are, refuses an input that holds one, and must be rebuilt against
 the schema that adds the member. A `ridl_ir` binary reader built before the
 change skips field 22, as the lenient readers do; the reader built with it
 decodes field 22 into the nested member.
+
+`Contract.tree` (field 7, added 2027-01-01) holds a `ContractExpr`. Each node
+records its kind, token and zero-based UTF-8 byte offset in the canonical
+`Contract.source`. Literal and name nodes have no operands. Prefix operators,
+enum members and tuple fields have one operand, the operand or base. Binary
+operators have two in left-to-right order. Parentheses determine grouping. The
+tree omits the parentheses themselves. Constant and enum type nodes carry
+`canonical` as `package.Name`, even within the declaring package. Parameter,
+signal, result, tuple field and enum member nodes have an empty `canonical`. For
+`Mode.ON` the member node holds `ON` and its operand identifies the enum.
+
+An earlier snapshot lacks the field and still reads. An older strict JSON reader
+needs an update to accept the new field. ADR-0014 decision 15 specifies the
+reduction for each representation. The codegen model's `Clause` continues to use
+the canonical text.
 
 One rename was made in place, against this rule: `ridl.codegen.v1` renamed
 `PodbufForm.descriptor` to `tail_descriptor` (driftsys/ridl#1254), because

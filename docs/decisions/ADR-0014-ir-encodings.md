@@ -48,7 +48,13 @@ list of earlier catalog hashes the toolchain judged compatible with the current
 catalog, and a provider accepts an `attach` that names one of them (frame
 specification §6.1). `ridl baseline` records the chain, `ridl build` emits the
 list from it, both through `ridl diff`'s classifier scoped to the unit, and a
-breaking change restarts it. The reasoning trail is
+breaking change restarts it. **Amended 2027-01-01 — decision 15, resolved
+contract names.** Both hashes use the declaration names in `Contract.tree` when
+available. A transition from a text-only snapshot can restart compatible history
+even when the ordinary diff reports no change. ADR-0029 records the approved
+hash change.
+
+The reasoning trail is
 [the catalog compatibility design note](../archive/2026-10-09-catalog-compat-design.md)
 (lane H stage H2, ruling R-1 of its driver); the implementation is its plan,
 tracked as driftsys/ridl#787. Decisions 1 to 14 are unchanged.
@@ -594,40 +600,18 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       declaration of another package names that package's declaration, and every
       type reference inside a reduced declaration is rewritten to its canonical
       name, so the bytes show which declaration each reference means;
-    - the declarations named inside expression strings (a contract clause's
-      `source`) and by a constant's `value` when it is a name. `lower_const`
-      stores a constant defined as another constant as the resolved value. When
-      the chain gives no value it keeps the written name, including any minus
-      sign. This includes partial IR after a cycle or an unknown name and a
-      reference with no value in an enum set constant. A constant's `value` is
-      looked up whole, without a leading minus sign, and whatever declaration it
-      names is followed. The text of a string constant therefore pulls nothing
-      in, except where the whole text is such a name, which is stored the same
-      way and widens what the hash covers. In a clause, each chain of
-      identifiers joined by `.`, and each dotted prefix of the chain, is
-      followed; a string literal and a number inside the clause are skipped. A
-      name resolves first in the source package that declares the string, then
-      as a qualified `pkg.Name`. A bare name that source package does not hold
-      is the name an import binds — the contract checker accepts only that form
-      for a declaration of another package — and the IR records no imports, so
-      it is looked up in every other source package of the build and every match
-      is reached. A name that matches a declaration it does not mean, such as a
-      parameter named like a type or a bare name two packages declare, also
-      reaches that declaration, which widens what the hash covers. It can also
-      hide a change: when two packages declare the bare name and an import moves
-      from one to the other, the clause keeps its text and both declarations are
-      reached before and after, so the hash does not change although the clause
-      means another declaration
-      ([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)). A
-      declaration named through an import alias (typl §3.2) is not reached,
-      because the alias is no declaration's name. The strings themselves are
-      hashed as written, while type references are rewritten to canonical names:
-      a type reference is a field that holds one name, so it can be replaced
-      whole, but an expression string is source text, and rewriting the names
-      inside it would need the expression parser, which `ridl-ir` does not
-      depend on. The IR's other value strings — declared and resolved inits,
-      range bounds and steps, timing bounds — hold resolved values, so a change
-      to a constant they were written with already changes them;
+    - the declarations named by contract clauses (see below) and by a constant's
+      `value` when it is a name. `lower_const` stores a constant defined as
+      another constant as the resolved value. When the chain gives no value it
+      keeps the written name, including any minus sign. This includes partial IR
+      after a cycle or an unknown name and a reference with no value in an enum
+      set constant. A constant's `value` is looked up whole, without a leading
+      minus sign, and whatever declaration it names is followed. The text of a
+      string constant therefore pulls nothing in, except where the whole text is
+      such a name, which is stored the same way and widens what the hash covers.
+      The IR's other value strings — declared and resolved inits, range bounds
+      and steps, timing bounds — hold resolved values, so a change to a constant
+      they were written with already changes them;
     - the interaction's payload limit (`Decl.limit`, an optional `uint32` in
       bytes), set only when an entry of the manifest's `[limits]` table applies
       to the interaction (ADR-0030 decisions 12 and 13). A unit with no
@@ -644,6 +628,34 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     identity. It is versioned and released as a whole, so a unit whose parts
     change at different rates is split into two units.
 
+    **Resolved clauses (amendment of 2027-01-01).** For each command or query
+    clause with a `Contract.tree`, follow only the canonical names in that tree.
+    These identify constants and enum types. In the reduced unit remove the tree
+    and keep `source`, replacing each identifier that names a declaration of
+    another source package by `@{package.Name}` at its byte offset. This
+    includes imports within a unit, aliases and implicit `ridl.std` names. An
+    enum member becomes `@{package.Enum}.MEMBER`. Keep local names, parameters,
+    signals, `result`, tuple fields and quoted text unchanged. Outside strings
+    no expression token starts with `@` or contains `{` (expr-core §3.1). Thus
+    `result.min` and the imported constant `@{result.min}` remain distinct even
+    if their positions are exchanged.
+
+    For a clause without a tree keep the original text and scan identifier
+    chains and their dotted prefixes, skipping strings and numbers. Look up each
+    name in the declaring package, then as a qualified name. For an unresolved
+    bare name follow every match in other packages. This preserves the published
+    hash. Both rules apply to both hashes.
+
+    When the catalog hash changes and only one side of a matching clause has a
+    tree, restart compatible history if a binding names another package, if the
+    older representation lacks the corresponding local declaration of the same
+    kind, or if `signal_refs`, `param_refs` or `uses_result` differ. Also
+    restart if the text side alone reaches a declaration, since the scan could
+    include unrelated declarations. An interface that moved to another package
+    of the unit is compared with its clauses in the older package. This restart
+    prints a note and leaves the exit code at 0. An unchanged hash keeps its
+    history under the existing evidence rules below.
+
     **The interface hash (amendment of 2026-12-31).** For each declared
     interface or inline service shape, hash the ASCII bytes of
     `ridl.interface.v1`, one zero byte and the protobuf binary of the reduced
@@ -653,10 +665,7 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     instance number. Clear `provisional` on all these shapes and instances only
     for the interface hash. A provisional number is kept, so the hash moves when
     that number does, for example when another interface is added before
-    `ridl lock`. Two gaps apply to both hashes: a declaration that a clause
-    names through an import alias, and an import that moves between two packages
-    that declare the same name
-    ([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)).
+    `ridl lock`.
 
     The codegen model and catalog descriptor carry the result in
     `Interface.hash`. A nested instance has no hash of its own. Nothing compares
@@ -707,7 +716,7 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     its shapes numbered 1.. by the test because the snapshot predates the lock,
     and `just test` runs it in the gate. It fails when `reduced_unit`, the
     closure for the corpus package's shapes, or the binary encoding changes. The
-    following of names inside expression strings is guarded by the unit tests in
+    clause rules are tested in `crates/ridl-diff/tests/contracts.rs`, in
     `crates/ridl-ir/src/catalog_hash.rs` and by the codegen-model corpus
     snapshots named below. A compiler change that sets a new IR field on a
     reached declaration does not reach it, because the snapshot is read, not

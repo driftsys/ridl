@@ -129,6 +129,7 @@ fn clause(kind: v2::ContractKind, source: &str) -> v2::Contract {
         signal_refs: Vec::new(),
         param_refs: Vec::new(),
         uses_result: false,
+        tree: None,
         observer_id: String::new(),
     }
 }

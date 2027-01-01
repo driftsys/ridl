@@ -3312,3 +3312,44 @@ fn the_interface_hash_of_a_remote_type_is_the_same_in_both_outputs() {
     };
     assert_ne!(build(10), build(20));
 }
+
+#[test]
+fn legacy_clause_history() {
+    let dir = TempDir::new("legacy-clause");
+    let source = "package veh.cluster\ntype Count: integer [0..100]\nconst limit: Count = 10\ninterface Api { command set(level: Count) [require level <= limit] @[..50ms] }";
+    let root = set_source(&dir, source);
+    publish(&root);
+    let snapshot = baseline_dir(&root).join("veh.cluster.ir.json");
+    let mut package = ridl_ir::v2::load_ir_json(&snapshot).unwrap();
+    let mut value = serde_json::to_value(&package).unwrap();
+    let clause = value
+        .pointer_mut("/interfaces/0/interactions/0/commandDef/contracts/0")
+        .unwrap();
+    clause.as_object_mut().unwrap().remove("tree");
+    package = ridl_ir::v2::from_json(&value.to_string()).unwrap();
+    let context =
+        ridlc::baseline_context::capture_context(&[&package], &[], &Default::default()).unwrap();
+    let restore = || {
+        std::fs::write(&snapshot, ridl_ir::v2::to_json_pretty(&package).unwrap()).unwrap();
+        ridlc::baseline_context::write_context(&baseline_dir(&root), &context).unwrap();
+    };
+    restore();
+    let first = history_lines(&root);
+    let history = baseline_dir(&root).join("veh.cluster.catalogs");
+    let text = std::fs::read_to_string(&history).unwrap();
+    std::fs::write(&history, format!("{text}{}\n", "ab".repeat(32))).unwrap();
+    let previous = history_lines(&root);
+    publish(&root);
+    assert_eq!(history_lines(&root), previous);
+    restore();
+    set_source(&dir, &source.replace(" }", " signal limit: Count @10ms }"));
+    let (code, stderr) = baseline(&root);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        stderr.contains("the history of compatible catalogs restarts"),
+        "{stderr}"
+    );
+    let lines = history_lines(&root);
+    assert_eq!(lines.len(), 1);
+    assert_ne!(lines, first);
+}

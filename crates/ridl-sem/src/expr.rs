@@ -15,6 +15,7 @@
 use std::collections::{HashMap, HashSet};
 
 use ridl_core::diag::{DiagCode, Diagnostic, FileId, Severity, Span};
+use ridl_ir::v2::{ContractExpr, contract_expr::Kind};
 use ridl_syntax::SyntaxKind;
 use ridl_syntax::ast::{self, AstNode};
 use rowan::TextRange;
@@ -874,7 +875,7 @@ fn diagnostic(code: DiagCode, severity: Severity, range: TextRange, message: Str
 /// again yields the same text.
 pub fn canonical_expr_text(expr: &ast::Expr) -> String {
     let mut out = String::new();
-    render(expr, 0, &mut out);
+    render(expr, 0, &mut out, None);
     out
 }
 
@@ -899,20 +900,43 @@ const PREFIX_PRECEDENCE: u8 = 6;
 const POSTFIX_PRECEDENCE: u8 = 7;
 const PRIMARY_PRECEDENCE: u8 = 8;
 
+/// Emits the tree and its text together so offsets include canonical parentheses.
+pub(crate) fn lower(
+    expr: &ast::Expr,
+    refs: &ExprRefs,
+    resolution: &Resolution,
+) -> (String, ContractExpr) {
+    let mut source = String::new();
+    let tree = render(expr, 0, &mut source, Some((refs, resolution)));
+    (source, tree)
+}
+
 /// Renders `expr` into `out`, wrapping it in parentheses when its binding
 /// power is looser than the `min` the position demands.
-fn render(expr: &ast::Expr, min: u8, out: &mut String) {
+fn render(
+    expr: &ast::Expr,
+    min: u8,
+    out: &mut String,
+    bindings: Option<(&ExprRefs, &Resolution)>,
+) -> ContractExpr {
+    let mut node = ContractExpr::default();
+    let mut write_token = |out: &mut String, kind: Kind, text: &str| {
+        node.kind = kind as i32;
+        node.offset = out.len() as u32;
+        node.token = text.to_owned();
+        out.push_str(text);
+    };
     match expr {
         // A written parenthesis carries no information the tree does not
         // already hold; the rendering re-derives it.
         ast::Expr::Paren(paren) => {
             if let Some(inner) = paren.inner() {
-                render(&inner, min, out);
+                return render(&inner, min, out, bindings);
             }
         }
         ast::Expr::Binary(binary) => {
             let Some(token) = binary.op_token() else {
-                return;
+                return node;
             };
             let power = precedence(token.kind());
             let wrap = power < min;
@@ -920,15 +944,15 @@ fn render(expr: &ast::Expr, min: u8, out: &mut String) {
                 out.push('(');
             }
             if let Some(lhs) = binary.lhs() {
-                render(&lhs, power, out);
+                node.operands.push(render(&lhs, power, out, bindings));
             }
             out.push(' ');
-            out.push_str(token.text());
+            write_token(out, Kind::Binary, token.text());
             out.push(' ');
             if let Some(rhs) = binary.rhs() {
                 // Every subset binary operator is left-associative, so the
                 // right operand needs one more level to stay unparenthesized.
-                render(&rhs, power + 1, out);
+                node.operands.push(render(&rhs, power + 1, out, bindings));
             }
             if wrap {
                 out.push(')');
@@ -936,17 +960,18 @@ fn render(expr: &ast::Expr, min: u8, out: &mut String) {
         }
         ast::Expr::Prefix(prefix) => {
             let Some(token) = prefix.op_token() else {
-                return;
+                return node;
             };
             let wrap = PREFIX_PRECEDENCE < min;
             if wrap {
                 out.push('(');
             }
-            out.push_str(token.text());
+            write_token(out, Kind::Prefix, token.text());
             if let Some(operand) = prefix.operand() {
                 // A nested prefix keeps its parentheses: `- -a` and `--a` are
                 // not the same token sequence.
-                render(&operand, POSTFIX_PRECEDENCE, out);
+                node.operands
+                    .push(render(&operand, POSTFIX_PRECEDENCE, out, bindings));
             }
             if wrap {
                 out.push(')');
@@ -958,11 +983,17 @@ fn render(expr: &ast::Expr, min: u8, out: &mut String) {
                 out.push('(');
             }
             if let Some(base) = member.base() {
-                render(&base, POSTFIX_PRECEDENCE, out);
+                node.operands
+                    .push(render(&base, POSTFIX_PRECEDENCE, out, bindings));
             }
             out.push('.');
             if let Some(token) = member.member_token() {
-                out.push_str(token.text());
+                let kind = if is_screaming_snake(token.text()) {
+                    Kind::EnumMember
+                } else {
+                    Kind::Field
+                };
+                write_token(out, kind, token.text());
             }
             if wrap {
                 out.push(')');
@@ -974,7 +1005,31 @@ fn render(expr: &ast::Expr, min: u8, out: &mut String) {
                 out.push('(');
             }
             if let Some(token) = path.name_token() {
-                out.push_str(token.text());
+                let name = token.text();
+                let mut kind = Kind::Unspecified;
+                if let Some((refs, resolution)) = bindings {
+                    // The reference walk has already applied the shadowing rules.
+                    let has = |names: &[String]| names.iter().any(|n| n == name);
+                    kind = if has(&refs.params) {
+                        Kind::Parameter
+                    } else if has(&refs.signals) {
+                        Kind::Signal
+                    } else if refs.uses_result && name == "result" {
+                        Kind::Result
+                    } else if has(&refs.consts) {
+                        Kind::Constant
+                    } else if has(&refs.enum_types) {
+                        Kind::EnumType
+                    } else {
+                        Kind::Unspecified
+                    };
+                    if matches!(kind, Kind::Constant | Kind::EnumType)
+                        && let Some(symbol) = resolution.symbols.get(name)
+                    {
+                        node.canonical = qualified_ref(symbol);
+                    }
+                }
+                write_token(out, kind, name);
             }
             if wrap {
                 out.push(')');
@@ -982,10 +1037,15 @@ fn render(expr: &ast::Expr, min: u8, out: &mut String) {
         }
         ast::Expr::Literal(literal) => {
             if let Some(token) = literal.token() {
-                out.push_str(&normalize_literal(token.kind(), token.text()));
+                write_token(
+                    out,
+                    Kind::Literal,
+                    &normalize_literal(token.kind(), token.text()),
+                );
             }
         }
     }
+    node
 }
 
 /// The canonical spelling of a literal token.

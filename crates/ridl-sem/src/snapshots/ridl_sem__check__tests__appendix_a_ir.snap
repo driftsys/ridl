@@ -436,7 +436,67 @@ expression: "v2::to_json_pretty(&checked.ir).expect(\"the appendix package seria
                   "position"
                 ],
                 "usesResult": false,
-                "observerId": "VehicleStatus.setGear.require[0]"
+                "observerId": "VehicleStatus.setGear.require[0]",
+                "tree": {
+                  "kind": "KIND_BINARY",
+                  "token": "||",
+                  "offset": 30,
+                  "canonical": "",
+                  "operands": [
+                    {
+                      "kind": "KIND_BINARY",
+                      "token": "!=",
+                      "offset": 9,
+                      "canonical": "",
+                      "operands": [
+                        {
+                          "kind": "KIND_PARAMETER",
+                          "token": "position",
+                          "offset": 0,
+                          "canonical": "",
+                          "operands": []
+                        },
+                        {
+                          "kind": "KIND_ENUM_MEMBER",
+                          "token": "PARK",
+                          "offset": 25,
+                          "canonical": "",
+                          "operands": [
+                            {
+                              "kind": "KIND_ENUM_TYPE",
+                              "token": "GearPosition",
+                              "offset": 12,
+                              "canonical": "veh.common.GearPosition",
+                              "operands": []
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "KIND_BINARY",
+                      "token": "==",
+                      "offset": 46,
+                      "canonical": "",
+                      "operands": [
+                        {
+                          "kind": "KIND_SIGNAL",
+                          "token": "currentSpeed",
+                          "offset": 33,
+                          "canonical": "",
+                          "operands": []
+                        },
+                        {
+                          "kind": "KIND_LITERAL",
+                          "token": "0.0",
+                          "offset": 49,
+                          "canonical": "",
+                          "operands": []
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             ],
             "timing": {
@@ -503,7 +563,29 @@ expression: "v2::to_json_pretty(&checked.ir).expect(\"the appendix package seria
                   "window"
                 ],
                 "usesResult": false,
-                "observerId": "VehicleStatus.getAverageSpeed.require[0]"
+                "observerId": "VehicleStatus.getAverageSpeed.require[0]",
+                "tree": {
+                  "kind": "KIND_BINARY",
+                  "token": ">",
+                  "offset": 7,
+                  "canonical": "",
+                  "operands": [
+                    {
+                      "kind": "KIND_PARAMETER",
+                      "token": "window",
+                      "offset": 0,
+                      "canonical": "",
+                      "operands": []
+                    },
+                    {
+                      "kind": "KIND_LITERAL",
+                      "token": "0ms",
+                      "offset": 9,
+                      "canonical": "",
+                      "operands": []
+                    }
+                  ]
+                }
               },
               {
                 "kind": "CONTRACT_KIND_ENSURE",
@@ -511,7 +593,29 @@ expression: "v2::to_json_pretty(&checked.ir).expect(\"the appendix package seria
                 "signalRefs": [],
                 "paramRefs": [],
                 "usesResult": true,
-                "observerId": "VehicleStatus.getAverageSpeed.ensure[0]"
+                "observerId": "VehicleStatus.getAverageSpeed.ensure[0]",
+                "tree": {
+                  "kind": "KIND_BINARY",
+                  "token": ">=",
+                  "offset": 7,
+                  "canonical": "",
+                  "operands": [
+                    {
+                      "kind": "KIND_RESULT",
+                      "token": "result",
+                      "offset": 0,
+                      "canonical": "",
+                      "operands": []
+                    },
+                    {
+                      "kind": "KIND_LITERAL",
+                      "token": "0.0",
+                      "offset": 10,
+                      "canonical": "",
+                      "operands": []
+                    }
+                  ]
+                }
               }
             ],
             "timing": {

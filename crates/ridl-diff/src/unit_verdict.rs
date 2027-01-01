@@ -2,8 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::classify::{contracts, find_old_interaction};
 use ridl_ir::catalog_hash::reachable_decls;
-use ridl_ir::v2::{Package, unit_of};
+use ridl_ir::v2::{self, Package, unit_of};
 
 use crate::{Change, DiffReport, Verdict};
 
@@ -90,6 +91,67 @@ impl<'a> UnitVerdicts<'a> {
         }
     }
 
+    /// Whether a changed hash crosses a snapshot that lacks the bindings
+    /// needed to prove continuity. The caller checks the hash first.
+    pub fn uncertain_contracts(&self, unit: &str) -> bool {
+        let mut legacy_old = false;
+        let mut legacy_new = false;
+        for new in self.new.iter().copied().filter(|p| unit_of(p) == unit) {
+            for shape in new.shapes() {
+                for member in &shape.interface.interactions {
+                    let Some(after) = contracts(member) else {
+                        continue;
+                    };
+                    // An interface keeps its number when it moves to another
+                    // package of the unit, so look in every old package.
+                    for old in self.old.iter().copied().filter(|p| unit_of(p) == unit) {
+                        let Some(before) = find_old_interaction(old, new, shape.name, &member.name)
+                            .and_then(contracts)
+                        else {
+                            continue;
+                        };
+                        for a in before {
+                            for b in after
+                                .iter()
+                                .filter(|b| a.kind == b.kind && a.source == b.source)
+                            {
+                                let (tree, legacy) = match (&a.tree, &b.tree) {
+                                    (None, Some(tree)) => {
+                                        legacy_old = true;
+                                        (tree, old)
+                                    }
+                                    (Some(tree), None) => {
+                                        legacy_new = true;
+                                        (tree, new)
+                                    }
+                                    _ => continue,
+                                };
+                                if a.param_refs != b.param_refs
+                                    || a.signal_refs != b.signal_refs
+                                    || a.uses_result != b.uses_result
+                                    || tree.nodes().any(|node| {
+                                        !node.canonical.is_empty() && !legacy_declares(legacy, node)
+                                    })
+                                {
+                                    return true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // A declaration reached only on the text side may be an extra
+        // match of the legacy scan. An append on the tree side is safe.
+        if legacy_old || legacy_new {
+            let old = reachable_decls(unit, &self.old);
+            let new = reachable_decls(unit, &self.new);
+            return (legacy_old && old.keys().any(|key| !new.contains_key(key)))
+                || (legacy_new && new.keys().any(|key| !old.contains_key(key)));
+        }
+        false
+    }
+
     /// The verdict over the changes that concern `unit`.
     pub fn verdict(&self, unit: &str) -> Verdict {
         self.verdict_with(unit, |change| change.verdict)
@@ -99,6 +161,9 @@ impl<'a> UnitVerdicts<'a> {
     /// change that does not compose with later compatible changes restarts
     /// history in the same units as a breaking change.
     pub fn history_verdict(&self, unit: &str) -> Verdict {
+        if self.uncertain_contracts(unit) {
+            return Verdict::Breaking;
+        }
         self.verdict_with(unit, |change| {
             if change.verdict == Verdict::Compatible
                 && !change.category.compatible_changes_compose()
@@ -128,6 +193,23 @@ impl<'a> UnitVerdicts<'a> {
             .max()
             .unwrap_or(Verdict::Identical)
     }
+}
+
+// A declaration of another kind cannot establish the old binding.
+fn legacy_declares(package: &Package, node: &v2::ContractExpr) -> bool {
+    use v2::{contract_expr::Kind, decl::Kind as Decl};
+    let Some((owner, name)) = node.canonical.rsplit_once('.') else {
+        return false;
+    };
+    owner == package.name
+        && package.decls.iter().any(|d| {
+            d.name == name
+                && matches!(
+                    (node.kind(), &d.kind),
+                    (Kind::Constant, Some(Decl::ConstDef(_)))
+                        | (Kind::EnumType, Some(Decl::EnumDef(_)))
+                )
+        })
 }
 
 #[cfg(test)]

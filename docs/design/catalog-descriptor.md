@@ -257,10 +257,8 @@ inline service shape carries the same 32-byte `hash` as the codegen model.
 shapes and instance numbers, so instance rows omit it. The reduction in
 [ADR-0014 decision 15](../decisions/ADR-0014-ir-encodings.md) clears
 `provisional` for this hash but keeps the number, so the hash moves when a
-provisional number does. Both hashes can miss a declaration that a clause names
-through an import alias, and an import that moves between two packages that
-declare the same name
-([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)).
+provisional number does. Both hashes follow the resolved declarations in
+contract clauses when the IR carries their trees.
 
 `Interface.compatible` is a vector of `EarlierCatalog` tables for earlier
 interface hashes. Writers omit it today. The verifier checks each present
@@ -722,7 +720,6 @@ For these, the archived design note is the record of the agreed direction.
 | Narrow a string's byte capacity from an ASCII-only match pattern; #597 is implemented, #665 remains open                                                                                                                                      | driftsys/ridl#665  |
 | Streams (ridl §12): [D-30](ridl-transport-ws.md) records the WebSocket server's upload support; [D-23](ridl-transport-ws-ts.md) records the TypeScript methods and their limits. The Rust face omits calls with two or more stream parameters | driftsys/ridl#1224 |
 | debt(ridl-descriptor): Windows schema paths and an unpinned guard in the schema tooling                                                                                                                                                       | driftsys/ridl#670  |
-| debt(ridl-ir): catalog hash follow-ups deferred from the review of #676                                                                                                                                                                       | driftsys/ridl#679  |
 | debt: review follow-ups — one name resolver, one proto3 width table                                                                                                                                                                           | driftsys/ridl#684  |
 | debt: review follow-ups — shared proto3 refusal rules (all but `optional_repeated`), agreement tests                                                                                                                                          | driftsys/ridl#690  |
 | debt: deferred review items from PR #692 (the lowering and the catalog check)                                                                                                                                                                 | driftsys/ridl#693  |

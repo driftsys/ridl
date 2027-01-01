@@ -7514,7 +7514,7 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
-      "hash": "U2pOaODZrmfFAB1pHU13pgjPTmCBeSWJurW4vjBvNJI=",
+      "hash": "ZiWVQByI/TmIepGl/Racn7frxGyxaqpaAprSrneQjug=",
       "compatible": [],
       "declared": {
         "declared": "VehicleStatus",
@@ -11154,7 +11154,7 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
   ],
   "catalog": {
     "package": "veh.cluster",
-    "hash": "kkMlD1cNY+4Vg7SgFZjU1Ne1GPw3hrGqYgmhmytxLDg=",
+    "hash": "naTbVDJLItRXKUiuz7ydac6JInGDNgTmLJOUV0uWihU=",
     "retired": [],
     "compatible": []
   },

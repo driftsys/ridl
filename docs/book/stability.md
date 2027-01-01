@@ -226,6 +226,24 @@ breaking verdict also ends the compatible catalog history of the affected unit:
 its history again at the current hash. See also
 [Evolving an interface](evolving-an-interface.md).
 
+## Resolved contract names
+
+`ridl diff` now exits 1 with a breaking `contract_changed` when both snapshots
+record resolved names and a name in unchanged clause text refers to another
+declaration or another kind of value. For example, a new signal can hide a
+constant in a `require`. An older snapshot records which signals and parameters
+a clause reads, but not which declaration a name means. A comparison with one
+reports a name that became a signal or a parameter, and cannot report an import
+that moved: the verdict can be `identical` although the clause changed. The
+compatible history restarts in that case.
+
+The catalog and affected interface hashes change once when a clause names a
+constant or enum of another package, or when the old text scan included an
+unrelated declaration, for example one named like a parameter. On this change
+`ridl baseline` restarts compatible history and `ridl build` omits the earlier
+catalogs. Both print a note and can exit 0. Rebuild consumers with the provider.
+See [ADR-0014 decision 15](../decisions/ADR-0014-ir-encodings.md).
+
 ## Catalog history rules
 
 `ridl baseline` and `ridl build` keep fewer earlier catalogs in the compatible

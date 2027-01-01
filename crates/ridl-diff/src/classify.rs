@@ -1093,46 +1093,47 @@ fn contract(change: &Change, old: &v2::Package, new: &v2::Package) -> Verdict {
         return Verdict::Breaking;
     };
 
-    let kind = |want: v2::ContractKind| {
-        move |clause: &&v2::Contract| v2::ContractKind::try_from(clause.kind) == Ok(want)
-    };
-    let sources = |clauses: &[v2::Contract], want: v2::ContractKind| -> Vec<String> {
-        let mut out: Vec<String> = clauses
-            .iter()
-            .filter(kind(want))
-            .map(|clause| clause.source.clone())
-            .collect();
-        out.sort();
-        out
-    };
-
-    let old_require = sources(old_clauses, v2::ContractKind::Require);
-    let new_require = sources(new_clauses, v2::ContractKind::Require);
-    let old_ensure = sources(old_clauses, v2::ContractKind::Ensure);
-    let new_ensure = sources(new_clauses, v2::ContractKind::Ensure);
-
-    if !covers(&old_require, &new_require) || !covers(&new_ensure, &old_ensure) {
+    if !covers(old_clauses, new_clauses, v2::ContractKind::Require)
+        || !covers(new_clauses, old_clauses, v2::ContractKind::Ensure)
+    {
         return Verdict::Breaking;
     }
     Verdict::Compatible
 }
 
-/// Whether every clause in `subset` appears in `superset`, counting duplicates.
-fn covers(superset: &[String], subset: &[String]) -> bool {
-    let mut remaining: Vec<&String> = superset.iter().collect();
-    for clause in subset {
-        match remaining.iter().position(|held| *held == clause) {
-            Some(index) => {
-                remaining.swap_remove(index);
-            }
-            None => return false,
+/// The same canonical text fixes the operators and literal values. Every
+/// snapshot records which signals and parameters the clause reads. Compare the
+/// resolved bindings, in source order, only when both sides have a tree.
+pub(crate) fn same_clause(a: &v2::Contract, b: &v2::Contract) -> bool {
+    a.kind == b.kind
+        && a.source == b.source
+        && a.signal_refs == b.signal_refs
+        && a.param_refs == b.param_refs
+        && a.uses_result == b.uses_result
+        && match (&a.tree, &b.tree) {
+            (Some(left), Some(right)) => left.nodes().map(binding).eq(right.nodes().map(binding)),
+            _ => true,
         }
+}
+
+fn binding(node: &v2::ContractExpr) -> (i32, &str) {
+    (node.kind, &node.canonical)
+}
+
+/// Whether every clause of this kind appears in the superset, counting duplicates.
+fn covers(superset: &[v2::Contract], subset: &[v2::Contract], kind: v2::ContractKind) -> bool {
+    let mut remaining: Vec<_> = superset.iter().collect();
+    for clause in subset.iter().filter(|c| c.kind == kind as i32) {
+        let Some(index) = remaining.iter().position(|held| same_clause(held, clause)) else {
+            return false;
+        };
+        remaining.swap_remove(index);
     }
     true
 }
 
 /// The contract clauses of a command or query; `None` for kinds that carry none.
-fn contracts(decl: &v2::Decl) -> Option<&[v2::Contract]> {
+pub(crate) fn contracts(decl: &v2::Decl) -> Option<&[v2::Contract]> {
     use v2::decl::Kind;
     match &decl.kind {
         Some(Kind::CommandDef(def)) => Some(&def.contracts),
@@ -1215,7 +1216,7 @@ fn find_interaction<'a>(
 
 /// The old side's interaction under a `<package>/<container>/<member>` path,
 /// with the container resolved by [`find_old_shape`].
-fn find_old_interaction<'a>(
+pub(crate) fn find_old_interaction<'a>(
     old: &'a v2::Package,
     new: &v2::Package,
     container: &str,

@@ -415,6 +415,7 @@ fn base_package(shape: &BaseShape) -> v2::Package {
                 signal_refs: Vec::new(),
                 param_refs: vec!["amount".to_string()],
                 uses_result: false,
+                tree: None,
                 observer_id: "Ctrl.apply.require[0]".to_string(),
             }],
             timing: Some(range_timing("1000", "2000")),

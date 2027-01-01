@@ -209,14 +209,13 @@ The approved M1 design (archived at
 fixed the face's shape — a `Client` generic over exactly the ports an interface
 needs, a `Publisher`, a `Provider` trait, a total `dispatch` — but left three
 things unresolved once implementation started: how a `require`/`ensure` clause's
-source text becomes a Rust expression (the IR carries only text,
-`Contract.source`, not an expression tree — E5.1 adds the tree), where the
-generated face's code is emitted from given that two of the compiler's own tests
-bind what the pipeline entry point `generate` may produce, and whether a
-`Provider` method's argument is taken by value or by reference (the design's own
-example signatures used by-value parameters, which turned out not to compile). A
-fourth gap — what error type a consumer-side `Client` call returns — was simply
-never stated.
+source text becomes a Rust expression (the original IR carried only
+`Contract.source`), where the generated face's code is emitted from given that
+two of the compiler's own tests bind what the pipeline entry point `generate`
+may produce, and whether a `Provider` method's argument is taken by value or by
+reference (the design's own example signatures used by-value parameters, which
+turned out not to compile). A fourth gap — what error type a consumer-side
+`Client` call returns — was simply never stated.
 
 ## Decision
 
@@ -235,8 +234,7 @@ never stated.
    mechanism. This is deliberately the smallest thing that makes the design's
    two clause-driven settlement rows (`PreconditionFailed`, `ContractBroken`)
    real; it is not a first instalment of E5, and E5.1 replaces it with a
-   translator driven by the structured expression tree the IR does not carry
-   yet.
+   translator driven by the structured expression tree now in the IR.
 
    A float literal that has such a bound is emitted as the binary64 bound that
    keeps the comparison exact, and the translator refuses the others; the book's

@@ -410,7 +410,29 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
                 "signalRefs": [],
                 "paramRefs": [],
                 "usesResult": true,
-                "observerId": "Telemetry.fuelLevel.ensure[0]"
+                "observerId": "Telemetry.fuelLevel.ensure[0]",
+                "tree": {
+                  "kind": "KIND_BINARY",
+                  "token": ">=",
+                  "offset": 7,
+                  "canonical": "",
+                  "operands": [
+                    {
+                      "kind": "KIND_RESULT",
+                      "token": "result",
+                      "offset": 0,
+                      "canonical": "",
+                      "operands": []
+                    },
+                    {
+                      "kind": "KIND_LITERAL",
+                      "token": "0.0",
+                      "offset": 10,
+                      "canonical": "",
+                      "operands": []
+                    }
+                  ]
+                }
               }
             ],
             "timing": {
@@ -657,7 +679,29 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
                         "door"
                       ],
                       "usesResult": false,
-                      "observerId": "fleet.vehicle.Mirrors.readFold.require[0]"
+                      "observerId": "fleet.vehicle.Mirrors.readFold.require[0]",
+                      "tree": {
+                        "kind": "KIND_BINARY",
+                        "token": "<=",
+                        "offset": 5,
+                        "canonical": "",
+                        "operands": [
+                          {
+                            "kind": "KIND_PARAMETER",
+                            "token": "door",
+                            "offset": 0,
+                            "canonical": "",
+                            "operands": []
+                          },
+                          {
+                            "kind": "KIND_LITERAL",
+                            "token": "7",
+                            "offset": 8,
+                            "canonical": "",
+                            "operands": []
+                          }
+                        ]
+                      }
                     },
                     {
                       "kind": "CONTRACT_KIND_ENSURE",
@@ -665,7 +709,29 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
                       "signalRefs": [],
                       "paramRefs": [],
                       "usesResult": true,
-                      "observerId": "fleet.vehicle.Mirrors.readFold.ensure[0]"
+                      "observerId": "fleet.vehicle.Mirrors.readFold.ensure[0]",
+                      "tree": {
+                        "kind": "KIND_BINARY",
+                        "token": ">=",
+                        "offset": 7,
+                        "canonical": "",
+                        "operands": [
+                          {
+                            "kind": "KIND_RESULT",
+                            "token": "result",
+                            "offset": 0,
+                            "canonical": "",
+                            "operands": []
+                          },
+                          {
+                            "kind": "KIND_LITERAL",
+                            "token": "0.0",
+                            "offset": 10,
+                            "canonical": "",
+                            "operands": []
+                          }
+                        ]
+                      }
                     }
                   ],
                   "timing": {

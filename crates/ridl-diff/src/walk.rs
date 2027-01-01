@@ -1592,7 +1592,13 @@ fn diff_interaction(
                     Some(params_str(&b.params)),
                 );
             }
-            if a.contracts != b.contracts {
+            if a.contracts.len() != b.contracts.len()
+                || !a
+                    .contracts
+                    .iter()
+                    .zip(&b.contracts)
+                    .all(|(a, b)| crate::classify::same_clause(a, b))
+            {
                 emit(
                     changes,
                     path.to_string(),
@@ -1642,7 +1648,13 @@ fn diff_interaction(
                     Some(return_str(iface, new.ordinal, b.return_type.as_ref())),
                 );
             }
-            if a.contracts != b.contracts {
+            if a.contracts.len() != b.contracts.len()
+                || !a
+                    .contracts
+                    .iter()
+                    .zip(&b.contracts)
+                    .all(|(a, b)| crate::classify::same_clause(a, b))
+            {
                 emit(
                     changes,
                     path.to_string(),

@@ -12404,8 +12404,8 @@ impl ::ridl_rt::contract::Interface for WheelHistory {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "veh.cluster",
         hash: ::ridl_rt::contract::CatalogHash([
-            146, 67, 37, 15, 87, 13, 99, 238, 21, 131, 180, 160, 21, 152, 212, 212, 215,
-            181, 24, 252, 55, 134, 177, 170, 98, 9, 161, 155, 43, 113, 44, 56,
+            157, 164, 219, 84, 50, 75, 34, 212, 87, 41, 72, 174, 207, 188, 157, 105, 206,
+            137, 34, 113, 131, 54, 4, 230, 44, 147, 148, 87, 75, 150, 138, 21,
         ]),
     };
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(4);
@@ -13164,8 +13164,8 @@ impl ::ridl_rt::contract::Interface for WheelSummary {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "veh.cluster",
         hash: ::ridl_rt::contract::CatalogHash([
-            146, 67, 37, 15, 87, 13, 99, 238, 21, 131, 180, 160, 21, 152, 212, 212, 215,
-            181, 24, 252, 55, 134, 177, 170, 98, 9, 161, 155, 43, 113, 44, 56,
+            157, 164, 219, 84, 50, 75, 34, 212, 87, 41, 72, 174, 207, 188, 157, 105, 206,
+            137, 34, 113, 131, 54, 4, 230, 44, 147, 148, 87, 75, 150, 138, 21,
         ]),
     };
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(5);
@@ -13592,8 +13592,8 @@ impl ::ridl_rt::contract::Interface for FaultLog {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "veh.cluster",
         hash: ::ridl_rt::contract::CatalogHash([
-            146, 67, 37, 15, 87, 13, 99, 238, 21, 131, 180, 160, 21, 152, 212, 212, 215,
-            181, 24, 252, 55, 134, 177, 170, 98, 9, 161, 155, 43, 113, 44, 56,
+            157, 164, 219, 84, 50, 75, 34, 212, 87, 41, 72, 174, 207, 188, 157, 105, 206,
+            137, 34, 113, 131, 54, 4, 230, 44, 147, 148, 87, 75, 150, 138, 21,
         ]),
     };
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(1);
@@ -15049,8 +15049,8 @@ impl ::ridl_rt::contract::Interface for Wheels {
     const CATALOG: &'static ::ridl_rt::contract::CatalogRef = &::ridl_rt::contract::CatalogRef {
         name: "veh.cluster",
         hash: ::ridl_rt::contract::CatalogHash([
-            146, 67, 37, 15, 87, 13, 99, 238, 21, 131, 180, 160, 21, 152, 212, 212, 215,
-            181, 24, 252, 55, 134, 177, 170, 98, 9, 161, 155, 43, 113, 44, 56,
+            157, 164, 219, 84, 50, 75, 34, 212, 87, 41, 72, 174, 207, 188, 157, 105, 206,
+            137, 34, 113, 131, 54, 4, 230, 44, 147, 148, 87, 75, 150, 138, 21,
         ]),
     };
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(7);
