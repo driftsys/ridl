@@ -4736,6 +4736,13 @@ fn another_change_of_the_body_is_reported_beside_an_added_member() {
             ),
         ),
         (
+            "a tombstone removed from an enum",
+            (
+                open_decl(enum_decl("S", vec![value("a", 0)], vec![1])),
+                open_decl(enum_decl("S", vec![value("a", 0), value("b", 2)], vec![])),
+            ),
+        ),
+        (
             "the backing enum of an enum set",
             (
                 open_enum_set("E", vec![value("a", 0)]),
@@ -4763,24 +4770,54 @@ fn another_change_of_the_body_is_reported_beside_an_added_member() {
     }
 }
 
-/// A removed member does not hide a changed one. The tombstone that takes the
-/// slot of the removed member is part of the removal.
+/// A removed member does not hide another change. The tombstone that retires
+/// the removed member is part of the removal.
 #[test]
-fn a_changed_member_is_reported_beside_a_removed_member() {
-    let rows = |type_ref| {
-        decl_rows(
-            struct_decl("S", vec![field("a", 1, "A"), field("b", 2, "A")]),
-            struct_decl("S", vec![field("a", 1, type_ref), struct_tombstone("b", 2)]),
-        )
-        .into_iter()
-        .map(|(_, category, _)| category)
-        .collect::<Vec<_>>()
+fn another_change_of_the_body_is_reported_beside_a_removed_member() {
+    let alone = vec![Category::DeclRemoved];
+    let both = vec![Category::DeclRemoved, Category::ConstraintChanged];
+    let old_struct = || struct_decl("S", vec![field("a", 1, "A"), field("b", 2, "A")]);
+    let old_union = || {
+        let arms = vec![union_arm("a", 1, "A"), union_arm("b", 2, "A")];
+        union_decl("S", arms, false)
     };
-    assert_eq!(rows("A"), [Category::DeclRemoved]);
-    assert_eq!(
-        rows("B"),
-        [Category::DeclRemoved, Category::ConstraintChanged]
-    );
+    let old_enum = || enum_decl("S", vec![enum_value("a", 0), enum_value("b", 1)], vec![]);
+    let new_union = |reserved| union_with_reserved("S", vec![union_arm("a", 1, "A")], reserved);
+    let new_enum = |reserved| enum_decl("S", vec![enum_value("a", 0)], reserved);
+    for (old, new, expected) in [
+        (
+            old_struct(),
+            struct_decl("S", vec![field("a", 1, "A"), struct_tombstone("b", 2)]),
+            &alone,
+        ),
+        (
+            old_struct(),
+            struct_decl("S", vec![field("a", 1, "B"), struct_tombstone("b", 2)]),
+            &both,
+        ),
+        (
+            old_struct(),
+            struct_decl(
+                "S",
+                vec![
+                    field("a", 1, "A"),
+                    struct_tombstone("b", 2),
+                    struct_tombstone("x", 3),
+                ],
+            ),
+            &both,
+        ),
+        (old_union(), new_union(vec![2]), &alone),
+        (old_union(), new_union(vec![2, 3]), &both),
+        (old_enum(), new_enum(vec![1]), &alone),
+        (old_enum(), new_enum(vec![1, 7]), &both),
+    ] {
+        let categories: Vec<_> = decl_rows(old, new)
+            .into_iter()
+            .map(|(_, category, _)| category)
+            .collect();
+        assert_eq!(&categories, expected);
+    }
 }
 
 /// A renumbered value or bit beside an addition is breaking through the
