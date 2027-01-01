@@ -953,6 +953,7 @@ fn interface_hash_lengths_are_checked_when_present() {
     }
 }
 
+#[cfg(feature = "std")]
 #[test]
 fn describe_prints_the_earlier_interface_hashes_when_present() {
     let bytes = nested();
