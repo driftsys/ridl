@@ -851,26 +851,57 @@ mod tests {
     #[test]
     fn a_provider_that_serves_nothing_is_presented_only_its_own_calls() {
         use ridl_rt::port::*;
-        let node = exact_node(descriptor(&[platform(2)], &["api"], &[]));
+        // The app's own catalog, and another one that the rule accepts.
+        for hash in [1, 2] {
+            let node = exact_node(descriptor(&[platform(hash)], &["api"], &[]));
+            let source = node.source(InstanceNo::new(1).unwrap());
+            let ord = Ordinal(1);
+            let mut seven = source.producer::<App<7, 7>>().unwrap();
+            let mut eight = source.producer::<App<8, 8>>().unwrap();
+            let mut caller = source.consumer_for::<App<8, 8>>().unwrap();
+            caller.command(InterfaceNo(8), ord, &[1, 2], None).unwrap();
+            assert_eq!(seven.next_claim(&mut []), Ok(None));
+            assert_eq!(seven.next_claim(&mut [0; 4]), Ok(None));
+            let claim = eight.next_claim(&mut [0; 4]).unwrap().unwrap();
+            assert_eq!(claim.iface, InterfaceNo(8));
+            // The calls of a nested instance are its own too.
+            caller.command(InterfaceNo(8), ord, &[3], None).unwrap();
+            let mut outer = source.producer::<Outer>().unwrap();
+            let claim = outer.next_claim(&mut [0; 4]).unwrap().unwrap();
+            assert_eq!(claim.iface, InterfaceNo(8));
+            // A provider that served a member is presented that member alone.
+            outer.serve(InterfaceNo(7), &[ord]).unwrap();
+            caller.command(InterfaceNo(8), ord, &[4], None).unwrap();
+            assert_eq!(outer.next_claim(&mut [0; 4]), Ok(None));
+        }
+    }
+
+    #[test]
+    fn a_provider_is_not_woken_by_a_call_of_another_interface() {
+        use ridl_rt::port::*;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct Count(AtomicUsize);
+        impl std::task::Wake for Count {
+            fn wake(self: Arc<Self>) {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        let count = Arc::new(Count(AtomicUsize::new(0)));
+        let waker = std::task::Waker::from(Arc::clone(&count));
+        let node = exact_node(descriptor(&[platform(1)], &["api"], &[]));
         let source = node.source(InstanceNo::new(1).unwrap());
-        let ord = Ordinal(1);
-        let mut seven = source.producer::<App<7, 7>>().unwrap();
-        let mut eight = source.producer::<App<8, 8>>().unwrap();
-        let mut caller = source.consumer_for::<App<8, 8>>().unwrap();
-        caller.command(InterfaceNo(8), ord, &[1, 2], None).unwrap();
-        assert_eq!(seven.next_claim(&mut []), Ok(None));
-        assert_eq!(seven.next_claim(&mut [0; 4]), Ok(None));
-        let claim = eight.next_claim(&mut [0; 4]).unwrap().unwrap();
-        assert_eq!(claim.iface, InterfaceNo(8));
-        // The calls of a nested instance are its own too.
-        caller.command(InterfaceNo(8), ord, &[3], None).unwrap();
-        let mut outer = source.producer::<Outer>().unwrap();
-        let claim = outer.next_claim(&mut [0; 4]).unwrap().unwrap();
-        assert_eq!(claim.iface, InterfaceNo(8));
-        // A provider that served a member is presented that member alone.
-        outer.serve(InterfaceNo(7), &[ord]).unwrap();
-        caller.command(InterfaceNo(8), ord, &[4], None).unwrap();
-        assert_eq!(outer.next_claim(&mut [0; 4]), Ok(None));
+        let seven = source.producer::<App<7, 7>>().unwrap();
+        let mut other = source.consumer_for::<App<8, 8>>().unwrap();
+        let mut own = source.consumer_for::<App<7, 7>>().unwrap();
+        seven.wake_on(Interest::Claim(InterfaceNo(7)), &waker);
+        other
+            .command(InterfaceNo(8), Ordinal(1), &[1], None)
+            .unwrap();
+        // The waiting call does not wake a new registration either.
+        seven.wake_on(Interest::Claim(InterfaceNo(7)), &waker);
+        assert_eq!(count.0.load(Ordering::SeqCst), 0);
+        own.command(InterfaceNo(7), Ordinal(1), &[2], None).unwrap();
+        assert_eq!(count.0.load(Ordering::SeqCst), 1);
     }
 
     #[cfg(feature = "debug")]
