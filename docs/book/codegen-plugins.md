@@ -448,9 +448,9 @@ is base64. Each region of the deployment section carries the same hash for its
 catalog. Each entry of `interfaces` has an interface hash, `hash`, which also
 covers the interfaces it nests and the types they reach, and a `compatible` list
 that is always empty today. The generated Rust code carries the interface hash
-and does not check it: a runtime compares it when it opens a port for one
-interface. [ADR-0014][adr-0014] decision 15 states what the hash covers and its
-known gaps.
+and does not check it: a runtime can compare it when it opens a port for one
+interface, as the loopback node does. [ADR-0014][adr-0014] decision 15 states
+what the hash covers and its known gaps.
 
 Embed the name and the catalog hash in the generated code, and check them when
 the generated code binds to a port. The Rust face does this: each generated

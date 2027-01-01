@@ -285,9 +285,10 @@ The frame specification uses the list at `attach`: a provider may accept an
 ([section 6.1](reference/frame.md#61-attach-and-attached) states the rule). The
 loopback node uses the
 [interface acceptance rule](https://github.com/driftsys/ridl/blob/main/crates/ridl-descriptor/src/acceptance.rs)
-for typed ports, so a change in an unrelated interface need not prevent a bind.
-The generated Rust face compares its own `CATALOG` with its own port only, and
-does not read the list. This section describes what the toolchain writes.
+for typed ports, so a change in an unrelated interface need not prevent a bind;
+that rule does not read the unit's list. The generated Rust face compares its
+own `CATALOG` with its own port only, and does not read the list. This section
+describes what the toolchain writes.
 
 ### The chain file
 

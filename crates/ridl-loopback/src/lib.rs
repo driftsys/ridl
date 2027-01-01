@@ -147,8 +147,9 @@
 //! places a check of it against the interface's own `CATALOG` in a generated
 //! face's constructor, once, when the face is built; the constructor the Rust
 //! backend emits makes that check and panics on a mismatch (ADR-0023 decision
-//! 8). It is the face's check and not the runtime's: the loopback carries the
-//! value and compares nothing.
+//! 8). It is the face's check and not the runtime's: a `Loopback` carries the
+//! value and compares nothing. A node compares hashes when it opens a typed
+//! port.
 //!
 //! The crate's as-built design record, with the reasoning behind each of these
 //! choices, is `docs/design/ridl-loopback.md` in this repository.

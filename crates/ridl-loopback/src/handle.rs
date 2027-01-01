@@ -700,10 +700,12 @@ impl<E: Encoding> Caller for CallerHandle<E> {
 /// The `Handler` port role.
 ///
 /// A handler that has served nothing is presented every call waiting in the
-/// store; once it has served anything, it is presented only the members it
-/// served, and another handler's calls stay waiting for that handler. A claim
-/// belongs to the handler it was presented to, so another handler's `settle`
-/// of it answers [`SettleError::UnknownClaim`].
+/// store. Behind a port that a `NodeSource` opened for one interface, it is
+/// presented only the calls of that interface and its nested instances. Once it
+/// has served anything, it is presented only the members it served, and another
+/// handler's calls stay waiting for that handler. A claim belongs to the
+/// handler it was presented to, so another handler's `settle` of it answers
+/// [`SettleError::UnknownClaim`].
 ///
 /// The empty set meaning no filter is a deliberate deviation from
 /// [`Handler::serve`], which says delivery starts at the members listed. The

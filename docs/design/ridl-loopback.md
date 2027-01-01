@@ -914,9 +914,10 @@ comparison on receive would never refuse anything.
 
 A `Loopback` holds no catalog descriptor. driftsys/ridl#381 writes the
 descriptor file; giving a `Loopback` one is not yet assigned to a story. A
-`Node` store reads the timings of its embedded catalog, and nothing else of it.
-So there is no table of members, only the timings `register` records (or, on a
-`Node`, the timings of its embedded catalogs), and therefore:
+`Node` reads the timings of its embedded catalogs, and their hashes and numbers
+when it opens a port; a store keeps only the timings. So there is no table of
+members, only the timings `register` records (or, on a `Node`, the timings of
+its embedded catalogs), and therefore:
 
 - **no unknown ordinal.** Nothing here can tell an ordinal that names no member
   from one that names a member with no value yet, so no port error's `Contract`
@@ -928,8 +929,9 @@ So there is no table of members, only the timings `register` records (or, on a
   reach: a `fixed` is provisioned into the runtime rather than published through
   a port, so an ordinal with no provisioned value is a read the store cannot
   serve at all, where an unpublished signal is one it serves as `Init`. An
-  attachment for one interface also returns `Contract::UnknownInteraction` for
-  another interface and for the other side.
+  attachment for one interface also refuses another interface and the other
+  side, with the answers of
+  [`ScopedPort`](ridl-rt.md#a-port-is-bound-to-one-catalog).
 - **no unowned member.** `WriteError::NotOwner`, `RaiseError::NotOwner` and
   `ServeError::NotOwner` are never returned by raw loopback handles. A `Node`
   attachment for the debug listener refuses publishing, raising and serving with
@@ -997,23 +999,24 @@ Two more that are the runtime's own shape rather than the descriptor's:
   [pass-1 dispositions on driftsys/ridl#553](https://github.com/driftsys/ridl/pull/553#issuecomment-5848559640)).
   The generated face's poll methods are `pub(crate)` since the async client, so
   a program that calls through the generated face never holds a correlation.
-- **`serve` with an empty slice records nothing**, so it leaves the handler
-  unfiltered, the same as never having called it.
+- **`serve` with an empty slice records nothing**, so it leaves the handler as
+  it was, the same as never having called it.
 
 Two behaviours are recorded here because they are decisions rather than
 absences:
 
 - **An empty served set is no filter, not no members** — a deliberate deviation
   from `Handler::serve`, which says delivery starts at the members listed. A
-  handler that has served nothing is presented every waiting call; once it has
-  served anything, it is presented only the members it served, and another
-  handler's calls stay waiting for that handler. The deviation was taken with
-  its eyes open: until the async client nothing the Rust backend emitted called
-  `serve`, so a handler that always filtered would have been presented nothing
-  at all by the generated `dispatch`, and a handler that never filtered would
-  take a second component's calls and settle them `UnknownInteraction` — two
-  components providing different interfaces in one process is the plainest use
-  of an in-process runtime. The generated `serve` now calls `Handler::serve`
+  handler that has served nothing is presented every waiting call (behind a
+  typed port of a node, every one of that interface and its nested instances);
+  once it has served anything, it is presented only the members it served, and
+  another handler's calls stay waiting for that handler. The deviation was taken
+  with its eyes open: until the async client nothing the Rust backend emitted
+  called `serve`, so a handler that always filtered would have been presented
+  nothing at all by the generated `dispatch`, and a handler that never filtered
+  would take a second component's calls and settle them `UnknownInteraction` —
+  two components providing different interfaces in one process is the plainest
+  use of an in-process runtime. The generated `serve` now calls `Handler::serve`
   with the interface's command and query ordinals when it is called
   (`crates/ridl-backend-rust/src/face/serve.rs`), so a handler under it is
   filtered from its first poll, and `blocking::serve` is `block_on` over it.
@@ -1120,8 +1123,9 @@ to a node"; this section states how the crate carries them.
   [`ScopedPort`](ridl-rt.md#a-port-is-bound-to-one-catalog), even for an exact
   match. The port reports the app catalog and permits only the requested side of
   the interface and its nested instances. Until a provider serves a member, it
-  is presented only the calls of its own interface. Listener restrictions still
-  apply. The node permits several producer ports for the same interface.
+  is presented only the calls of its own interface and its nested instances.
+  Listener restrictions still apply. The node permits several producer ports for
+  the same interface.
 - **The descriptor dependency is optional.** Without `node`, the crate does not
   link `ridl-descriptor`. The packaged crate leaves out `tests/node.rs`, which
   reads the conformance fixture from outside the package; it runs in the

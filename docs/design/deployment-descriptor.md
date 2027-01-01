@@ -342,8 +342,8 @@ reason. They bind later changes to the artifact.
   a node reads one deployment.
 - **The file embeds the catalogs it reaches.** A node configures a deployment
   from one file, and the embedded bytes are identical to the standalone
-  `.catalog.binfb` that a client includes, so both sides compare one hash. The
-  catalogs and the deployment come from one build, so a hash that differs
+  `.catalog.binfb` that a client includes, so both sides read the same hashes.
+  The catalogs and the deployment come from one build, so a hash that differs
   between them is a defect of the build and not of the input. A client of
   another build can have another hash.
 - **The number comes from `instances.lock`, not from a backend key.** A runtime

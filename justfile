@@ -356,7 +356,7 @@ wasm-check:
 # manifest is built
 # unchanged apart from the appended tables, in three feature sets: the
 # defaults, none, and only `dedup`. The unit tests and the integration tests
-# deployment_lower, deployment_lower_content, deployment_round_trip,
+# acceptance, deployment_lower, deployment_lower_content, deployment_round_trip,
 # deployment_verify, lower, round_trip and verify run with the defaults
 # (deployment_common, the helper the deployment tests include, is listed too,
 # because cargo builds it as a target of its own);
@@ -637,7 +637,7 @@ compat-check: toolchain-check
     # the --test arguments below are derived from it. The packaged manifest
     # names every test target in a [[test]] table; if those names differ from
     # the two skipped tests plus this list, the list is stale.
-    descriptor_tests="deployment_common deployment_lower deployment_lower_content deployment_round_trip deployment_verify lower round_trip verify"
+    descriptor_tests="acceptance deployment_common deployment_lower deployment_lower_content deployment_round_trip deployment_verify lower round_trip verify"
     descriptor_skipped="codec_agreement golden_hash"
     found_tests="$(awk '
         /^\[\[test\]\]$/ { in_test = 1; next }

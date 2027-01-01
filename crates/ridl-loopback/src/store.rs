@@ -214,8 +214,8 @@ struct SourceState {
 /// One handler handle's served set and its waiter.
 #[derive(Default)]
 struct HandlerState {
-    /// The members `serve` recorded. Empty is no filter: see
-    /// [`HandlerHandle`](crate::HandlerHandle).
+    /// The members `serve` recorded. When it is empty, only `scope` filters:
+    /// see [`HandlerHandle`](crate::HandlerHandle).
     served: Vec<Key>,
     /// The interfaces whose calls a handler that has served nothing is
     /// presented. Empty is no filter.
@@ -1614,7 +1614,7 @@ impl Store {
     }
 
     /// Presents the next waiting call this handler serves: every waiting call
-    /// when it has served nothing. The claim carries an identity of its own,
+    /// of its `scope` when it has served nothing. The claim carries an identity of its own,
     /// minted here, so a `ClaimId` names a call that was actually presented.
     ///
     /// A call whose arguments do not fit `out` is offered rather than taken
