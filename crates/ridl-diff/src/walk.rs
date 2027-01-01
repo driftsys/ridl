@@ -343,11 +343,9 @@ fn emit_openness(changes: &mut Vec<Change>, path: &str, old_open: bool, new_open
 /// without calling this function. `slot` names the unit in the rendered
 /// detail.
 ///
-/// **Known limitation (carried debt).** This comparison is keyed on member
-/// names and does not match a removal against the body's `reserved` list, which
-/// only `rest_differs` reads, so its report does not tell a bare deletion from
-/// typl §7.4's sanctioned "delete by tombstone" — both arrive at the classifier
-/// as `DeclRemoved`, which classifies breaking. That errs in the
+/// **Known limitation (carried debt).** A bare deletion and typl §7.4's
+/// sanctioned "delete by tombstone" both arrive at the classifier as
+/// `DeclRemoved`, which classifies breaking. That errs in the
 /// safe direction, but it makes a sanctioned retirement gate CI, so a team that
 /// retires a struct field correctly still has to override the gate. Closing it
 /// means matching removals against the container's `reserved` entries — the IR
