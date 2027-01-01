@@ -169,7 +169,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/lib.rs",
-        lines: 5,
+        lines: 6,
         why: "every read is of `ridl_ir::codegen::v1::Model::interfaces`, \
               for the reason the descriptor layer's is: the pipeline's \
               per-interface walk, `generate_face_with` handing every \
@@ -178,7 +178,8 @@ const ALLOWED: &[Allowed] = &[
               walks for nested members: `generate_pipeline`'s test for a \
               nested member and its walk for an outer that nests a skipped \
               interface, and `skipped_interfaces`' walk of each package's \
-              model; the model is lowered from `Package::shapes()`, so an \
+              model; and the check of the length of every interface hash; \
+              the model is lowered from `Package::shapes()`, so an \
               inline service body is an element of each list (the encoding \
               alias's collision check, an earlier read, was retired with the \
               alias on 2026-09-29, and so was the pipeline's separate check \
@@ -202,14 +203,15 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/descriptor_generation.rs",
-        lines: 2,
+        lines: 7,
         why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, not of \
               `Package::interfaces`: the model's list is lowered from \
               `Package::shapes()`, and the test finds the named `Cabin` \
               interface in it to check a streamed reply's reservation; the second \
               read is a test fixture edit of `Package::interfaces`, which \
               sets a bound on the first timed signal of all interfaces to \
-              show that the generator refuses it",
+              show that the generator refuses it; the others edit or find \
+              interfaces of the lowered model to check the emitted hash",
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/face_generation.rs",

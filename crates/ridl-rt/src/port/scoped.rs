@@ -12,21 +12,31 @@ pub enum Side {
 
 /// A port for one interface, its nested instances and one side.
 ///
-/// The runtime must first verify the interface and give this wrapper a
-/// dedicated handle. The wrapper reports the program's catalog for the
-/// generated binding check. It performs no hash comparison.
+/// The runtime first verifies the interface, then gives this wrapper a handle
+/// of its own: one that no other code uses, and that has served and subscribed
+/// to nothing yet. The wrapper reports the program's catalog for the generated
+/// binding check. It performs no hash comparison.
 ///
-/// Operations without an interface number, including commit, acknowledgement,
-/// reply, settlement and stream operations by correlation or claim ID, check
-/// only the side. Only the underlying handle knows which calls and staged
-/// writes those operations affect. A short claim has no interface number
-/// until the caller retries with enough space.
+/// An operation that names an interface is forwarded only for this interface
+/// and its instances, and only on its side. An operation that names none —
+/// commit, acknowledgement, reply, settlement, the stream operations — checks
+/// only the side, because only the handle knows which calls and staged writes
+/// it affects. [`Clock::now`] and the wake interests that name no interface
+/// are forwarded on both sides.
 ///
-/// A foreign event or claim consumes one queue entry and returns an unknown
-/// interaction error. The wrapper clears the output and settles a foreign
-/// claim with the same contract error so its caller can finish. If the
-/// settlement fails and the claim stays open, the wrapper reports
-/// `ReadError::Detached` and the runtime must close the handle.
+/// [`EventSource::next`] skips an occurrence of another interface.
+/// [`Handler::next_claim`] settles a claim of another interface with
+/// [`Contract::UnknownInteraction`], so that its caller can finish, and reads
+/// the next one. Neither returns the bytes it skipped. A failed settlement is
+/// reported as [`ReadError::Detached`], and the runtime must close the handle.
+///
+/// [`ReadError::Short`] and [`ReadError::ShortClaim`] are forwarded as they
+/// are: they name no interface, so the wrapper cannot tell a foreign entry from
+/// one of its own until the caller retries with enough space. A handle that has
+/// served and subscribed only through this wrapper holds no foreign entry. A
+/// port may present every waiting call to a handler that has served nothing,
+/// so call [`Handler::serve`] before [`Handler::next_claim`], as the generated
+/// `serve` does.
 pub struct ScopedPort<P> {
     inner: P,
     side: Side,
@@ -144,14 +154,14 @@ impl<P: EventSource> EventSource for ScopedPort<P> {
         if self.side != Side::Consumer {
             return Err(ReadError::Contract(Contract::UnknownInteraction));
         }
-        let item = self.inner.next(out)?;
-        if let Some(item) = item {
-            if !self.allows(item.iface) {
-                out.fill(0);
-                return Err(ReadError::Contract(Contract::UnknownInteraction));
+        // Each turn takes one entry off the queue.
+        while let Some(item) = self.inner.next(out)? {
+            if self.allows(item.iface) {
+                return Ok(Some(item));
             }
+            out.fill(0);
         }
-        Ok(item)
+        Ok(None)
     }
 }
 
@@ -223,7 +233,7 @@ impl<P: Caller> Caller for ScopedPort<P> {
         out: &mut [u8],
     ) -> Result<Option<Result<usize, CallError>>, ReadError> {
         if self.side != Side::Consumer {
-            return Err(ReadError::Contract(Contract::UnknownInteraction));
+            return Ok(Some(Err(CallError::Contract(Contract::UnknownInteraction))));
         }
         self.inner.reply(c, out)
     }
@@ -252,19 +262,19 @@ impl<P: Handler> Handler for ScopedPort<P> {
         if self.side != Side::Provider {
             return Err(ReadError::Contract(Contract::UnknownInteraction));
         }
-        let item = self.inner.next_claim(out)?;
-        if let Some(item) = item {
-            if !self.allows(item.iface) {
-                out.fill(0);
-                let reason = Err(CallError::Contract(Contract::UnknownInteraction));
-                match self.inner.settle(item.id, reason) {
-                    Ok(()) | Err(SettleError::UnknownClaim) => {}
-                    Err(_) => return Err(ReadError::Detached),
-                }
-                return Err(ReadError::Contract(Contract::UnknownInteraction));
+        // Each turn takes one claim off the queue.
+        while let Some(item) = self.inner.next_claim(out)? {
+            if self.allows(item.iface) {
+                return Ok(Some(item));
+            }
+            out.fill(0);
+            let reason = Err(CallError::Contract(Contract::UnknownInteraction));
+            match self.inner.settle(item.id, reason) {
+                Ok(()) | Err(SettleError::UnknownClaim) => {}
+                Err(_) => return Err(ReadError::Detached),
             }
         }
-        Ok(item)
+        Ok(None)
     }
     fn settle(
         &mut self,

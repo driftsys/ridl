@@ -38,12 +38,12 @@ because code outside the crate can build it as a struct literal: `CatalogRef`,
 `Member`, `Timing`, `PayloadInfo`, `Encoded`, `Violation`, `RawSample`,
 `RawOccurrence`, `Claim`, `Watermark`, `Changed`, `Envelope`, `Sample`,
 `Occurrence`, `TraceContext`. The public tuple structs — `Ordinal`,
-`InterfaceNo`, `CatalogHash`, `Correlation`, `ClaimId`, `Timestamp`, `Duration`
-— follow the same rule. So do the unit structs `FlatBuffers`, `Proto3` and
-`Podbuf` (`src/encoding.rs`), `TrackerFull` (`src/sample.rs`) and `AlreadySet`
-(`src/trace.rs`): each is a unit struct with no field that code outside the
-crate uses as a value or a pattern, so a field added to any of them breaks that
-code.
+`InterfaceNo`, `CatalogHash`, `InterfaceHash`, `StreamNo`, `Correlation`,
+`ClaimId`, `Timestamp`, `Duration` — follow the same rule. So do the unit
+structs `FlatBuffers`, `Proto3` and `Podbuf` (`src/encoding.rs`), `TrackerFull`
+(`src/sample.rs`) and `AlreadySet` (`src/trace.rs`): each is a unit struct with
+no field that code outside the crate uses as a value or a pattern, so a field
+added to any of them breaks that code.
 
 The API questions that the reviews of 0.1 raised are settled; the issue that
 tracked them is <https://github.com/driftsys/ridl/issues/350>.

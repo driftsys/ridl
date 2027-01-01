@@ -1568,7 +1568,7 @@ VISIBILITY interface Diagnostics {
 /// reduced unit in `crates/ridl-ir/src/catalog_hash.rs` keeps each interface's
 /// visibility), and so the `CATALOG` of every interface of the unit, the
 /// public one beside it included. Only the interface made internal changes
-/// its own hash. All other contents of the impl blocks stay equal.
+/// its own hash, because no interface nests it. All other contents of the impl blocks stay equal.
 #[test]
 fn making_an_interface_internal_changes_only_the_catalog_hash_and_its_own_hash() {
     let emit = |visibility: &str| {

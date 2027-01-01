@@ -220,13 +220,17 @@ wake operations.
 
 Commit, acknowledgement, reply, settlement and stream operations by correlation
 or claim ID check only the side. They carry no interface number, so the runtime
-must isolate staged writes and call state on the handle. The wrapper forwards
-`ShortClaim` unchanged because it carries no interface number. A retry with
-enough space lets the wrapper check the claim. On a foreign event or claim, the
-wrapper clears the output and reports
-`ReadError::Contract(Contract::UnknownInteraction)` after one read. It settles a
-foreign claim with that contract error. If the settlement fails and the claim
-stays open, the wrapper reports `ReadError::Detached`.
+must isolate staged writes and call state on the handle.
+
+The wrapper skips an event of another interface, and settles a claim of another
+interface with `Contract::UnknownInteraction` before it reads the next one, so a
+foreign entry does not end the generated `serve`. If that settlement fails, the
+wrapper reports `ReadError::Detached`. `Short` and `ShortClaim` carry no
+interface number and are forwarded unchanged: a foreign entry that is longer
+than the buffer stays first in the queue, and the generated `serve` settles such
+a claim `Transport::Corrupt`. To exclude both, the runtime gives the wrapper a
+handle that has served and subscribed to nothing, and a provider calls
+`Handler::serve` before it reads a claim, as the generated `serve` does.
 
 ## The interaction descriptors
 

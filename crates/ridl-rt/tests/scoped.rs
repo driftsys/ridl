@@ -62,7 +62,6 @@ fn check(bytes: &[u8]) -> Result<(), ridl_rt::sample::Detection> {
 }
 
 struct Recorder<'a> {
-    fail_settle: bool,
     calls: &'a RefCell<Vec<&'static str>>,
     iface: InterfaceNo,
 }
@@ -292,17 +291,7 @@ impl Handler for Recorder<'_> {
     ) -> Result<(), SettleError> {
         self.calls.borrow_mut().push("settle");
         assert_eq!(claim, ClaimId(9));
-        assert_eq!(
-            outcome,
-            Err(if self.iface == OTHER {
-                CallError::Contract(UNKNOWN)
-            } else {
-                FAILURE
-            })
-        );
-        if self.fail_settle {
-            return Err(SettleError::Detached);
-        }
+        assert_eq!(outcome, Err(FAILURE));
         Ok(())
     }
 }
@@ -475,7 +464,6 @@ fn forwarding_table() {
             let calls = RefCell::default();
             let mut port = ScopedPort::new::<Outer>(
                 Recorder {
-                    fail_settle: false,
                     calls: &calls,
                     iface: port_iface,
                 },
@@ -588,7 +576,7 @@ fn forwarding_table() {
                 consumer,
                 reply(Correlation(8), &mut [11]),
                 Ok(Some(Ok(1))),
-                Err(ReadError::Contract(UNKNOWN))
+                Ok(Some(Err(CallError::Contract(UNKNOWN))))
             );
             row!(consumer, forget(Correlation(8)), (), ());
             row!(consumer, expire_at(Correlation(8), Timestamp(19)), (), ());
@@ -728,7 +716,6 @@ fn another_interface_excludes_the_nested_number() {
     let calls = RefCell::default();
     let port = ScopedPort::new::<Other>(
         Recorder {
-            fail_settle: false,
             calls: &calls,
             iface: NESTED,
         },
@@ -744,7 +731,6 @@ fn reports_the_program_catalog() {
     for side in [Consumer, Provider] {
         let port = ScopedPort::new::<Outer>(
             Recorder {
-                fail_settle: false,
                 calls: &calls,
                 iface: OUTER,
             },
@@ -755,36 +741,155 @@ fn reports_the_program_catalog() {
     }
 }
 
+/// A port with a queue of entries, each named by its interface. It writes 42
+/// to every byte of the buffer it is given.
+struct Queue {
+    entries: Vec<InterfaceNo>,
+    settled: Vec<(ClaimId, Result<usize, CallError>)>,
+    settlement: Result<(), SettleError>,
+    short: bool,
+}
+
+fn queue(entries: &[InterfaceNo]) -> Queue {
+    Queue {
+        entries: entries.to_vec(),
+        settled: Vec::new(),
+        settlement: Ok(()),
+        short: false,
+    }
+}
+
+impl Queue {
+    fn take(&mut self, out: &mut [u8]) -> Option<InterfaceNo> {
+        if self.entries.is_empty() {
+            return None;
+        }
+        out.fill(42);
+        Some(self.entries.remove(0))
+    }
+}
+
+impl Attached for &mut Queue {
+    fn catalog(&self) -> &CatalogRef {
+        &STORE
+    }
+}
+
+impl EventSource for &mut Queue {
+    fn subscribe(&mut self, _: InterfaceNo, _: &[Ordinal]) -> Result<(), SubscribeError> {
+        unreachable!()
+    }
+    fn unsubscribe(&mut self, _: InterfaceNo, _: &[Ordinal]) {}
+    fn next(&mut self, out: &mut [u8]) -> Result<Option<RawOccurrence>, ReadError> {
+        Ok(self.take(out).map(event))
+    }
+}
+
+const SHORT: ReadError = ReadError::ShortClaim {
+    claim: ClaimId(9),
+    needed: 3,
+    trace: TRACE,
+};
+
+impl Handler for &mut Queue {
+    fn serve(&mut self, _: InterfaceNo, _: &[Ordinal]) -> Result<(), ServeError> {
+        unreachable!()
+    }
+    fn next_claim(&mut self, out: &mut [u8]) -> Result<Option<Claim>, ReadError> {
+        if self.short {
+            return Err(SHORT);
+        }
+        Ok(self.take(out).map(claim_data))
+    }
+    fn settle(
+        &mut self,
+        claim: ClaimId,
+        outcome: Result<&[u8], CallError>,
+    ) -> Result<(), SettleError> {
+        self.settled.push((claim, outcome.map(<[u8]>::len)));
+        self.settlement
+    }
+}
+
+const REFUSED: (ClaimId, Result<usize, CallError>) =
+    (ClaimId(9), Err(CallError::Contract(UNKNOWN)));
+
 #[test]
-fn foreign_queue_entries_report_an_error_and_release_the_caller() {
-    let calls = RefCell::default();
-    let mut out = [11];
-    let mut client = ScopedPort::new::<Outer>(
-        Recorder {
-            fail_settle: false,
-            calls: &calls,
-            iface: OTHER,
-        },
-        Consumer,
-    );
-    assert_eq!(client.next(&mut out), Err(ReadError::Contract(UNKNOWN)));
-    assert_eq!(out, [0]);
-    assert_eq!(calls.take(), ["next"]);
-    let mut handler = ScopedPort::new::<Outer>(
-        Recorder {
-            fail_settle: false,
-            calls: &calls,
-            iface: OTHER,
-        },
-        Provider,
-    );
-    out = [11];
-    assert_eq!(
-        handler.next_claim(&mut out),
-        Err(ReadError::Contract(UNKNOWN))
-    );
-    assert_eq!(out, [0]);
-    assert_eq!(calls.take(), ["next_claim", "settle"]);
+fn a_foreign_event_is_skipped_and_its_bytes_are_cleared() {
+    let mut inner = queue(&[OTHER, OTHER, NESTED, OUTER, OTHER]);
+    let mut port = ScopedPort::new::<Outer>(&mut inner, Consumer);
+    let mut out = [11; 2];
+    assert_eq!(port.next(&mut out), Ok(Some(event(NESTED))));
+    assert_eq!(port.next(&mut out), Ok(Some(event(OUTER))));
+    assert_eq!(out, [42; 2]);
+    assert_eq!(port.next(&mut out), Ok(None));
+    assert_eq!(out, [0; 2]);
+}
+
+/// A claim that is no longer open is as good as settled: its caller is done.
+#[test]
+fn a_foreign_claim_is_settled_and_the_next_claim_is_read() {
+    for settlement in [Ok(()), Err(SettleError::UnknownClaim)] {
+        let mut inner = queue(&[OTHER, OTHER, NESTED, OUTER, OTHER]);
+        inner.settlement = settlement;
+        let mut port = ScopedPort::new::<Outer>(&mut inner, Provider);
+        let mut out = [11; 2];
+        assert_eq!(port.next_claim(&mut out), Ok(Some(claim_data(NESTED))));
+        assert_eq!(port.next_claim(&mut out), Ok(Some(claim_data(OUTER))));
+        assert_eq!(out, [42; 2]);
+        assert_eq!(port.next_claim(&mut out), Ok(None));
+        assert_eq!(out, [0; 2]);
+        assert_eq!(inner.settled, [REFUSED; 3]);
+    }
+}
+
+#[test]
+fn a_failed_settlement_of_a_foreign_claim_reports_a_detached_port() {
+    let mut inner = queue(&[OTHER, OUTER]);
+    inner.settlement = Err(SettleError::Detached);
+    let mut port = ScopedPort::new::<Outer>(&mut inner, Provider);
+    let mut out = [11; 2];
+    assert_eq!(port.next_claim(&mut out), Err(ReadError::Detached));
+    assert_eq!(out, [0; 2]);
+    assert_eq!(inner.settled, [REFUSED]);
+    assert_eq!(inner.entries, [OUTER]);
+}
+
+#[test]
+fn a_short_claim_is_forwarded_as_it_is() {
+    let mut inner = queue(&[OTHER]);
+    inner.short = true;
+    let mut port = ScopedPort::new::<Outer>(&mut inner, Provider);
+    let mut out = [11; 2];
+    assert_eq!(port.next_claim(&mut out), Err(SHORT));
+    assert_eq!(out, [11; 2]);
+    assert!(inner.settled.is_empty());
+}
+
+/// The interests that name no interface reach the port on both sides.
+#[test]
+fn an_interest_without_an_interface_is_forwarded() {
+    struct Wakes<'a>(&'a RefCell<Vec<Interest>>);
+    impl Wakeable for Wakes<'_> {
+        fn wake_on(&self, what: Interest, waker: &Waker) {
+            assert!(waker.will_wake(Waker::noop()));
+            self.0.borrow_mut().push(what);
+        }
+    }
+    let interests = [
+        Interest::Outcome(Correlation(8)),
+        Interest::Slot,
+        Interest::Stream(Correlation(8), StreamNo(2)),
+        Interest::ClaimStream(ClaimId(9), StreamNo(2)),
+    ];
+    for side in [Consumer, Provider] {
+        let wakes = RefCell::default();
+        let port = ScopedPort::new::<Outer>(Wakes(&wakes), side);
+        for interest in interests {
+            port.wake_on(interest, Waker::noop());
+        }
+        assert_eq!(wakes.take(), interests);
+    }
 }
 
 #[test]
@@ -792,33 +897,19 @@ fn a_mixed_scan_is_refused_before_any_mark_is_updated() {
     let calls = RefCell::default();
     let port = ScopedPort::new::<Outer>(
         Recorder {
-            fail_settle: false,
             calls: &calls,
             iface: OUTER,
         },
         Consumer,
     );
-    let mut marks = [OUTER, OTHER].map(|iface| Watermark {
-        iface,
-        generation: 3,
-    });
-    let original = marks;
-    assert_eq!(port.scan(&mut marks, &mut [CHANGED]), 0);
-    assert_eq!(marks, original);
+    for order in [[OUTER, OTHER], [OTHER, OUTER]] {
+        let mut marks = order.map(|iface| Watermark {
+            iface,
+            generation: 3,
+        });
+        let original = marks;
+        assert_eq!(port.scan(&mut marks, &mut [CHANGED]), 0);
+        assert_eq!(marks, original);
+    }
     assert!(calls.borrow().is_empty());
-}
-
-#[test]
-fn a_failed_settlement_of_a_foreign_claim_reports_a_detached_port() {
-    let calls = RefCell::default();
-    let mut handler = ScopedPort::new::<Outer>(
-        Recorder {
-            calls: &calls,
-            iface: OTHER,
-            fail_settle: true,
-        },
-        Provider,
-    );
-    assert_eq!(handler.next_claim(&mut [11]), Err(ReadError::Detached));
-    assert_eq!(calls.take(), ["next_claim", "settle"]);
 }

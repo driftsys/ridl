@@ -8,11 +8,11 @@ rust-version = "1.88"
 license.workspace = true
 repository.workspace = true
 description = "The in-process reference runtime: an implementation of ridl-rt's port traits over one in-memory store."
-# The package leaves out `tests/conformance.rs`: the dev-dependency below has
-# no version, so `cargo package` drops it from the packaged manifest, and the
-# test would be a test target that cannot compile. The node test also reads
-# the conformance fixture outside this package. Both run in the workspace.
-exclude = ["tests/conformance.rs", "tests/node.rs"]
+# The package leaves out `tests/conformance.rs` and `tests/scoped.rs`: the
+# dev-dependency below has no version, so `cargo package` drops it from the
+# packaged manifest, and each would be a test target that cannot compile. The node test also reads
+# the conformance fixture outside this package. All run in the workspace.
+exclude = ["tests/conformance.rs", "tests/node.rs", "tests/scoped.rs"]
 
 [features]
 node = ["dep:ridl-descriptor"]

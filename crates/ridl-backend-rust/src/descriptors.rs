@@ -7,8 +7,8 @@
 //! `ridl-rt` runtime crate named by its absolute path (`::ridl_rt::…`):
 //!
 //! - one unit struct per interface with an [`Interface`](::ridl_rt) impl
-//!   carrying `CATALOG`, `NUMBER`, `PROVISIONAL`, `NAME` and `MEMBERS`, and
-//!   one size table per encoding of the list — a `Sizes<E>` impl, every item
+//!   carrying `CATALOG`, `HASH` when the model has it, `NUMBER`,
+//!   `PROVISIONAL`, `NAME` and `MEMBERS`, and one size table per encoding of the list — a `Sizes<E>` impl, every item
 //!   a const expression over the codec's own `<T as Payload<E>>::MAX_SIZE`,
 //!   which the face reads for its claim and event buffers. Every payload has
 //!   that bound in every encoding of the list: a declaration without one

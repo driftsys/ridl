@@ -190,8 +190,8 @@ pub const fn default_ceiling(kind: Kind) -> usize {
 
 /// An interface's descriptor.
 pub trait Interface {
-    /// Code generated before interface hashes existed has no hash.
-    /// A comparison must never treat two `None` values as equal.
+    /// The hash of the interface's own contract, its nested instances included.
+    /// `None` in code generated before interface hashes existed. A comparison must never treat two `None` values as equal.
     const HASH: Option<InterfaceHash> = None;
     /// The catalog the interface belongs to.
     const CATALOG: &'static CatalogRef;

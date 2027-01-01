@@ -342,11 +342,10 @@ A nested instance has no separate hash. The enclosing interface covers it.
 `Component` requests consumer ports by interface through
 `PortSource::consumer_for`, which defaults to the existing catalog request. A
 runtime can use `port::ScopedPort` to report the program's catalog and restrict
-a handle to one side of an interface and its instances. No runtime in this
-workspace compares interface hashes yet
-([driftsys/ridl#1537](https://github.com/driftsys/ridl/issues/1537)). The
+a handle to one side of an interface and its instances. The
 [design record](../design/ridl-rt.md#a-port-is-bound-to-one-catalog) describes
-the checks and the handle isolation they require.
+the checks, the handle isolation they require and what is not built yet.
+`InterfaceHash` and `StreamNo` join the public tuple structs of decision 11.
 
 ## Context
 

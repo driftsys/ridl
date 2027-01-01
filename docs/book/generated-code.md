@@ -144,10 +144,7 @@ The package module holds:
   `api::Cabin`) that implements `ridl_rt::contract::Interface` and carries the
   interface's `CATALOG`, `HASH`, `NUMBER` and `NAME`. For both a declared
   interface and an inline service shape, `HASH` holds the model's 32 bytes as
-  `Some(InterfaceHash(...))`. Older generated code inherits `None`. Two missing
-  hashes never establish a match. No runtime in this workspace compares
-  interface hashes yet
-  ([driftsys/ridl#1537](https://github.com/driftsys/ridl/issues/1537)). Each
+  `Some(InterfaceHash(...))`. Older generated code inherits `None`. Each
   interface also implements `ridl_rt::contract::Sizes<E>` for each encoding the
   package carries, the size table of that codec for the interface: its
   reservations, its largest buffer (`MAX_BUFFER_SIZE`), and the claim and event

@@ -1351,13 +1351,16 @@ fn response_over(
     ridl_backend_rust::Backend.generate(&request)
 }
 
-/// A types-only build reads no catalog hash, so a model whose `Catalog.hash`
-/// is malformed is still emitted when the request names no encoding: the
-/// hash is checked only on the path that emits a descriptor.
+/// A types-only build reads no hash, so a model whose `Catalog.hash` and
+/// `Interface.hash` are malformed is still emitted when the request names no
+/// encoding: a hash is checked only on the path that emits a descriptor.
 #[test]
-fn a_types_only_build_does_not_read_the_catalog_hash() {
+fn a_types_only_build_does_not_read_the_hashes() {
     let response = response_over(
-        |model| model.catalog.as_mut().expect("a catalog").hash.truncate(31),
+        |model| {
+            model.catalog.as_mut().expect("a catalog").hash.truncate(31);
+            model.interfaces[0].hash.truncate(31);
+        },
         Vec::new(),
     );
     assert!(
@@ -1379,7 +1382,9 @@ fn a_types_only_build_does_not_read_the_catalog_hash() {
 #[test]
 fn interface_hash_is_optional_and_has_a_fixed_size() {
     for size in [31, 33] {
-        let errors = refused_with(|model| model.interfaces[0].hash.resize(size, 0));
+        let errors = refused_with(|model| {
+            model.interfaces.last_mut().unwrap().hash.resize(size, 0);
+        });
         assert!(errors[0].contains("Interface.hash"));
     }
     let response = response_over(
