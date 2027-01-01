@@ -1802,7 +1802,7 @@ fn an_interface_named_wire_compiles() {
 ///
 /// The corpus's `veh-cluster` is the fixture that exercises this without one
 /// being written for it: two of its interfaces carry a contract clause the
-/// narrow translator does not accept, so a build of it emits two notes.
+/// translator does not accept, so a build of it emits two notes.
 ///
 /// The mutation that proves this test: replace the `Err` arm of
 /// `generate_pipeline`'s per-interface match with `Err(_) => {}`, emitting
@@ -1864,7 +1864,7 @@ fn a_skipped_interface_leaves_a_note_and_the_package_still_compiles() {
         "a public note's trailer names the face, got:\n{note}"
     );
     assert!(
-        note.contains("Write each `require` and `ensure` clause in that form")
+        note.contains("outside the supported expression subset")
             && !note.contains("A call the face cannot carry"),
         "the owner line must name the clause gap, not the call-shape one, \
          got:\n{note}"
@@ -2591,7 +2591,7 @@ fn write_pump_workspace(src: &Path, lints: &str) -> PathBuf {
          /// A level.\ntype Level : integer [0..100]\n\
          /// The gauge.\ninterface Gauge {\n  /// The level.\n  signal level: Level @10ms\n}\n\
          /// The pump.\ninterface Pump {\n  /// Sets the level.\n  \
-         command set(level: Level) @[..50ms] [\n    require level < 10 || level > 20\n  ]\n}\n\
+         command set(level: Level) @[..50ms] [\n    require level < 10 || level + 1 > 20\n  ]\n}\n\
          /// The gauge service.\nservice Gauging: Gauge\n\
          /// The pump service.\nservice Pumping: Pump\n",
     )
@@ -2699,7 +2699,7 @@ fn write_two_member_pump_workspace(src: &Path, lints: &str) -> (PathBuf, PathBuf
          type Level : integer [0..100]\n\
          interface Gauge {\n  signal level: Level @10ms\n}\n\
          interface Pump {\n  command set(level: Level) @[..50ms] [\n    \
-         require level < 10 || level > 20\n  ]\n}\n\
+         require level < 10 || level + 1 > 20\n  ]\n}\n\
          service Gauging: Gauge\nservice Pumping: Pump\n",
     )
     .unwrap();

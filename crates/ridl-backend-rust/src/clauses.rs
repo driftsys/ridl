@@ -1,45 +1,25 @@
-//! The narrow, total contract-clause translator.
+//! The contract-clause translator. It renders the clause forms it supports and
+//! refuses every other form with a [`GenerateError`]: a dropped clause would
+//! generate a provider that accepts arguments its own contract forbids.
 //!
-//! This translator reads the canonical text in `Contract.source`.
-//! It accepts one expression form and refuses every other form.
+//! [`tree`] renders `Clause.tree`, the resolved expression tree. A model
+//! written before the tree was added carries only `Clause.translation`, one
+//! comparison of a subject with a numeric literal or the reason it was
+//! refused, and this file renders that.
 //!
-//! - `<subject> <comparison> <numeric literal>`, where `<subject>` is the
-//!   interaction's single non-stream parameter, or `result` on an `ensure`
-//!   clause, and `<comparison>` is one of `<`, `<=`, `>`, `>=`, `==`, `!=`.
-//!   The subject's type must be a named scalar over an integer or a float.
+//! Both read a scalar of this package as `args.0` or `reply.0`. The newtype's
+//! field is private, and the read is legal because the clause is emitted in a
+//! descriptor `impl` block in the module that declares the type. A scalar of
+//! another package is read through its public `get` accessor; its declaration
+//! is in the model only when the caller handed the backend that package, as
+//! `ridl build` does.
 //!
-//! It emits `args.0 <op> <literal>` for a parameter and `reply.0 <op>
-//! <literal>` for `result` (`args.get()` and `reply.get()` for a subject
-//! whose scalar is declared in another package), with the literal in the
-//! subject's Rust numeric type. For float subjects, literals whose exact
-//! magnitude exceeds `f64::MAX` are refused. Within that range, float bounds
-//! preserve expr-core's exact rational comparisons: `<=` and `>` use the
-//! largest binary64 value at or below the exact literal; `>=` and `<` use the
-//! smallest at or above it.
-//! Exactly representable literals are printed in the shortest form that reads
-//! back as the same binary64, so the output is always a Rust literal (`+0.5`
-//! becomes `0.5`, `100` becomes `100.0`; an exact zero prints as `0.0` with no
-//! sign, which every comparison treats like `-0.0`). Inexact `==` and `!=`,
-//! unreadable decimals, and exponents that cannot be read or have magnitude
-//! above 10000 are refused.
-//! The newtype's field is private. For a scalar of this package the read is
-//! still legal: the clause is emitted inside a descriptor `impl` block at
-//! package module scope, the same module that declares the type, where a
-//! private field is visible. A scalar of another package is read through its
-//! public `get` accessor instead. Several clauses of one kind are conjoined
-//! with `&&`. Any other clause form is refused with a
-//! [`GenerateError`] rather than dropped: a dropped clause would generate a
-//! provider that accepts arguments its own contract forbids.
-//!
-//! The parser and the subject resolution are the lowering's
-//! (`ridl_ir::codegen`, design note D-9): the model carries either the
-//! accepted comparison or the reason the clause was refused, verbatim, and
-//! what is left here is the rendering, including float-bound rounding and
-//! refusal. A subject whose scalar is declared in another package is read from
-//! the model's foreign declarations, which hold it only when the caller handed
-//! the backend that package (`generate_pipeline` with `others`, as `ridl build`
-//! does); otherwise the lowering refuses the clause and names that cause. The
-//! model keeps the contract's exact literal text.
+//! Float bounds keep the exact rational comparisons of expr-core section 7:
+//! `<=` and `>` use the largest binary64 value at or below the exact bound,
+//! `>=` and `<` the smallest at or above it. An inexact `==` or `!=`, and a
+//! bound beyond `f64::MAX` in magnitude, are refused.
+
+mod tree;
 
 use crate::{Ctx, GenerateError, ScalarBacking, class_backing, numeric_tokens};
 use num_bigint::BigInt;
@@ -93,8 +73,30 @@ pub(crate) fn translate(
     let mut uses_args = false;
     let mut uses_reply = false;
 
+    let grouped = clauses
+        .iter()
+        .filter(|c| c.kind == wanted as i32)
+        .nth(1)
+        .is_some();
     for clause in clauses {
         if v1::ContractKind::try_from(clause.kind).ok() != Some(wanted) {
+            continue;
+        }
+        if let Some(node) = &clause.tree {
+            let mut printer = tree::Printer {
+                ctx,
+                params,
+                reply,
+                uses_args: false,
+                uses_reply: false,
+            };
+            predicates.push(
+                printer
+                    .predicate(node, grouped)
+                    .map_err(|why| refuse(&clause.source, why))?,
+            );
+            uses_args |= printer.uses_args;
+            uses_reply |= printer.uses_reply;
             continue;
         }
         let rendered = render_one(ctx, clause, params, reply)?;
@@ -331,7 +333,7 @@ fn param_named_type(param: &v1::Param) -> Option<&v1::TypeRef> {
 /// changes with it.
 pub(crate) const CLAUSE_REFUSAL: &str = "cannot translate contract clause";
 
-fn refuse(source: &str, reason: &str) -> GenerateError {
+pub(super) fn refuse(source: &str, reason: &str) -> GenerateError {
     GenerateError {
         message: format!("{CLAUSE_REFUSAL} `{source}`: {reason}"),
     }
@@ -538,6 +540,47 @@ mod tests {
             dense(&body.expr),
             "ifargs.get()<100{::core::result::Result::Ok(())}else{::core::result::Result::Err(())}"
         );
+    }
+
+    /// A tree reads a scalar of another package only through a reference:
+    /// `get` takes `&self`, and a tuple field is a place of its own. An enum of
+    /// another package is refused in both positions.
+    #[test]
+    fn a_tree_reads_only_a_borrowed_scalar_of_another_package() {
+        let mut foreign = call_package(Vec::new(), Vec::new(), None);
+        foreign.name = "q".to_string();
+        foreign.interfaces.clear();
+        let mut mode = scalar_decl("Mode", v2::PrimitiveType::Integer);
+        mode.kind = Some(v2::decl::Kind::EnumDef(v2::EnumDef {
+            values: vec![v2::EnumValue {
+                name: "LOW".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }));
+        foreign.decls.push(mode);
+        let package = call_package(vec![param("level", "q.Level")], Vec::new(), Some("q.Mode"));
+        let model = ridl_ir::codegen::lower(&package, &[&foreign]);
+        let ctx = Ctx::new(&package, &model);
+        let (params, _, reply) = shape_of(&model);
+        let printer = super::tree::Printer {
+            ctx: &ctx,
+            params,
+            reply,
+            uses_args: false,
+            uses_reply: false,
+        };
+        let level = super::param_named_type(&params[0]).unwrap();
+        let read =
+            |reference, borrowed| printer.named(quote::quote! { value }, borrowed, reference);
+        assert!(read(level, true).is_ok());
+        assert_eq!(
+            read(level, false).err(),
+            Some("a tuple field type comes from another package")
+        );
+        for borrowed in [true, false] {
+            assert!(read(reply.unwrap(), borrowed).is_err());
+        }
     }
 
     /// An `ensure` clause on a reply whose scalar is declared in another

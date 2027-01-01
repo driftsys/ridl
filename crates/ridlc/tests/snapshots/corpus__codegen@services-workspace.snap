@@ -1211,6 +1211,22 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
                   "paramRefs": [],
                   "usesResult": true,
                   "observerId": "Telemetry.fuelLevel.ensure[0]",
+                  "tree": {
+                    "kind": "KIND_BINARY",
+                    "token": ">=",
+                    "operands": [
+                      {
+                        "kind": "KIND_RESULT",
+                        "token": "result",
+                        "operands": []
+                      },
+                      {
+                        "kind": "KIND_LITERAL",
+                        "token": "0.0",
+                        "operands": []
+                      }
+                    ]
+                  },
                   "comparison": {
                     "op": "COMPARISON_OP_GE",
                     "literal": "0.0",
@@ -2421,6 +2437,23 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
                   ],
                   "usesResult": false,
                   "observerId": "fleet.vehicle.Mirrors.readFold.require[0]",
+                  "tree": {
+                    "kind": "KIND_BINARY",
+                    "token": "<=",
+                    "operands": [
+                      {
+                        "kind": "KIND_PARAMETER",
+                        "token": "door",
+                        "operands": [],
+                        "index": 0
+                      },
+                      {
+                        "kind": "KIND_LITERAL",
+                        "token": "7",
+                        "operands": []
+                      }
+                    ]
+                  },
                   "comparison": {
                     "op": "COMPARISON_OP_LE",
                     "literal": "7",
@@ -2435,6 +2468,22 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
                   "paramRefs": [],
                   "usesResult": true,
                   "observerId": "fleet.vehicle.Mirrors.readFold.ensure[0]",
+                  "tree": {
+                    "kind": "KIND_BINARY",
+                    "token": ">=",
+                    "operands": [
+                      {
+                        "kind": "KIND_RESULT",
+                        "token": "result",
+                        "operands": []
+                      },
+                      {
+                        "kind": "KIND_LITERAL",
+                        "token": "0.0",
+                        "operands": []
+                      }
+                    ]
+                  },
                   "comparison": {
                     "op": "COMPARISON_OP_GE",
                     "literal": "0.0",

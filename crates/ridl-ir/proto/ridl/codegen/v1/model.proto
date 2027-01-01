@@ -946,12 +946,40 @@ message Clause {
   repeated string param_refs = 4;
   bool uses_result = 5;
   string observer_id = 6;
+  // Absent on older models. The translation remains for older plugins.
+  ClauseExpr tree = 7;
   oneof translation {
-    // The one form the narrow translator accepts.
+    // The legacy comparison.
     Comparison comparison = 10;
     // The translator's reason, verbatim.
     string refused = 11;
   }
+}
+
+// One level per operator. Kind numbers match ridl.ir.v2.ContractExpr.
+message ClauseExpr {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_LITERAL = 1;
+    KIND_PREFIX = 2;
+    KIND_BINARY = 3;
+    KIND_PARAMETER = 4;
+    KIND_SIGNAL = 5;
+    KIND_RESULT = 6;
+    KIND_FIELD = 7;
+    KIND_CONSTANT = 8;
+    KIND_ENUM_TYPE = 9;
+    KIND_ENUM_MEMBER = 10;
+  }
+  Kind kind = 1;
+  string token = 2;
+  repeated ClauseExpr operands = 3;
+  // Position in params, tuple fields or the base enum's values.
+  optional uint32 index = 4;
+  // Constants and enum types. A constant's index selects its exact value
+  // even though it is not a resolved type.
+  TypeRef declaration = 5;
+  TupleRef tuple = 6;
 }
 
 message Comparison {

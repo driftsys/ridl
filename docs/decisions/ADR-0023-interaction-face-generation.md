@@ -183,9 +183,8 @@ return type. The lowering induces and names these structs
 ([ADR-0016](ADR-0016-schema-projection-and-the-name-transform.md), amendment of
 2026-10-13), so the Rust backend skips an interface for a call shape in three
 cases only: an untyped position, a stream, and a fallible `T | E` reply, which
-is a sum and is tracked on driftsys/ridl#943. The contract-clause translator of
-decision 1 is unchanged and still limits which interfaces get a face
-(driftsys/ridl#704).
+is a sum and is tracked on driftsys/ridl#943. Decision 1 separately limits which
+clauses get a face.
 
 The induced struct is an `InducedTuple` with an `InteractionPath` origin, not a
 new kind of type, so the lowering's collision rule and the Rust backend's
@@ -247,6 +246,19 @@ turned out not to compile). A fourth gap — what error type a consumer-side
    declaration order. The model keeps the subject's index in the full declared
    parameter list. A clause naming the stream, or a parameter clause on a call
    with two ordinary parameters, remains refused.
+
+   **Amendment (2027-01-01) — the translator renders the expression tree.** The
+   accepted form above is the form of a model without a tree. When the model
+   carries `Clause.tree`, the backend renders from it the forms that
+   [Contract clause translation](../book/generated-code.md#contract-clause-translation)
+   lists: `&&`, `||`, `!`, and comparisons of a value read at run time with
+   another such value, a literal, a constant or an enum member. The rule of this
+   decision stands: one unsupported operand refuses the interface, also where
+   `&&` or `||` would skip it at run time. Arithmetic stays refused, because
+   expr-core evaluates exact rationals and Rust numbers would give other
+   results. A clause that reads a parameter of a call with several ordinary
+   parameters stays refused (driftsys/ridl#713). `Clause.comparison` and
+   `Clause.refused` are still written as before, for plugins that read them.
 
 2. **The face is emitted from a companion entry point, `generate_face`;
    `generate` is left producing exactly what it produced before this story.**
@@ -828,11 +840,7 @@ argument for it in the command case.
 - Positive: a `require`/`ensure` clause that cannot be translated fails loud, at
   generation time, with the clause's own source text in the message — never
   silently as a missing precondition check in the compiled face.
-- Negative: `generate_face` only accepts packages whose contract clauses fit the
-  narrow accepted form. Every corpus interface with a richer clause is refused
-  by `generate_face` today (though never was reachable through `generate`, so
-  nothing regresses); this narrows what `generate_face` can be pointed at until
-  E5.1 lands.
+- Negative: `generate_face` refuses packages with any unsupported clause.
 - Negative: `ridl --emit rust` does not emit the face, so nothing outside this
   backend's own test tree can generate one yet. This is deliberate (ADR-0018
   decision 15) and is expected to be revisited once Epic 10 Task 3 lands the

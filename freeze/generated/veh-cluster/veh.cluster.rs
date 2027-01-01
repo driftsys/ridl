@@ -12381,9 +12381,9 @@ impl ::ridl_rt::payload::Payload<::ridl_rt::encoding::Podbuf> for FanTag {
 }
 /// Interface `VehicleStatus` carries no generated interaction face.
 ///
-/// The emitter refused it: cannot translate contract clause `position != GearPosition.PARK || currentSpeed == 0.0`: not `<subject> <comparison> <numeric literal>`
+/// The emitter refused it: cannot translate contract clause `position != GearPosition.PARK || currentSpeed == 0.0`: only a scalar can come from another package
 ///
-/// A contract clause outside what the narrow translator accepts — `<subject> <comparison> <numeric literal>`, conjoined with `&&`. Write each `require` and `ensure` clause in that form to get a face. For float subjects, `==` and `!=` require an exactly representable binary64 literal, and a literal outside the finite binary64 range is refused.
+/// The contract clause is outside the supported expression subset. For float subjects, `==` and `!=` require an exactly representable binary64 literal, and a literal outside the finite binary64 range is refused.
 ///
 /// Its descriptors are absent for the reason above: the refusal is
 /// raised by the descriptor emitter, which the face is built on. The
@@ -15959,9 +15959,9 @@ pub mod wheels {
 }
 /// Service `HvacCabin` carries no generated interaction face.
 ///
-/// The emitter refused it: cannot translate contract clause `cabinTemp >= -40.0`: the subject is not the interaction's declared parameter
+/// The emitter refused it: cannot translate contract clause `cabinTemp >= -40.0`: a require clause cannot read a signal
 ///
-/// A contract clause outside what the narrow translator accepts — `<subject> <comparison> <numeric literal>`, conjoined with `&&`. Write each `require` and `ensure` clause in that form to get a face. For float subjects, `==` and `!=` require an exactly representable binary64 literal, and a literal outside the finite binary64 range is refused.
+/// The contract clause is outside the supported expression subset. For float subjects, `==` and `!=` require an exactly representable binary64 literal, and a literal outside the finite binary64 range is refused.
 ///
 /// Its descriptors are absent for the reason above: the refusal is
 /// raised by the descriptor emitter, which the face is built on. The

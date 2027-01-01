@@ -17568,9 +17568,9 @@ pub mod station {
 }
 /// Interface `Archive` carries no generated interaction face.
 ///
-/// The emitter refused it: cannot translate contract clause `count <= MAX_COUNT`: not `<subject> <comparison> <numeric literal>`
+/// The emitter refused it: query `tryRead`'s reply is a fallible `T | E`, which the face does not carry
 ///
-/// A contract clause outside what the narrow translator accepts — `<subject> <comparison> <numeric literal>`, conjoined with `&&`. Write each `require` and `ensure` clause in that form to get a face. For float subjects, `==` and `!=` require an exactly representable binary64 literal, and a literal outside the finite binary64 range is refused.
+/// A call the face cannot carry — a parameter with no declared type, or a query whose reply is a fallible `T | E`. Give each parameter a declared type, and give each query a reply that is a named type or a tuple, to get a face.
 ///
 /// Its descriptors are absent for the reason above: the refusal is
 /// raised by the descriptor emitter, which the face is built on. The

@@ -795,7 +795,7 @@ fn interaction_item(
             let require_expr = require.expr;
             // `require` evaluates the `require` clauses. It is a method of a
             // hidden descriptor, so it carries no doc: see `clauses.rs` for
-            // the one clause form the translation covers.
+            // the clause forms the translation covers.
             quote! {
                 impl ::ridl_rt::contract::Command for #struct_ident {
                     type Args = #args;

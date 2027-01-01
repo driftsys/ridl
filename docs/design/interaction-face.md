@@ -148,26 +148,20 @@ descriptor has no inherent constant of either name.
 
 ## The contract-clause translator
 
-The translator in `src/clauses.rs` reads canonical ridl source text
-(`Contract.source`, for example `"window > 0"`). It does not use the resolved
-expression tree.
+The translator in `src/clauses.rs` uses `Clause.tree`. The lowering supplies
+parameter and field indices, tuple references, declaration references and enum
+member indices. The printer reads the exact value of a constant from the indexed
+declaration. A model without a tree uses the original `comparison` or `refused`
+translation of the canonical text.
 
-- **Accepted form:** `<subject> <comparison> <numeric literal>`, where
-  `<subject>` is the interaction's single non-stream parameter (or `result` on a
-  query's `ensure`) and `<comparison>` is one of `< <= > >= == !=`. The
-  subject's named type must be an integer- or float-backed scalar.
-- It emits `args.0 <op> <literal>` for a parameter and `reply.0 <op> <literal>`
-  for `result`. A scalar declared in another package is read with `args.get()`
-  and `reply.get()` instead, because the tuple field is private to the declaring
-  module; this needs the declaring package handed to the backend, as
-  `ridl build` does, and without it the clause is refused with that cause.
-  Several clauses of one kind conjoin with `&&`. Float literals are rounded at
-  generation to preserve exact rational comparisons. Comparisons using `==` or
-  `!=` with an inexact literal are refused, as are literals outside the finite
-  binary64 range. The book's
+- The printer tracks reads of both `args` and `reply` across each expression. It
+  reads a local scalar's private field and a foreign scalar's public `get()`
+  accessor. Both strict and open enums implement conversion to `i64`, including
+  the unknown variant of an open enum.
+- The book's
   [contract clause translation](../book/generated-code.md#contract-clause-translation)
-  states the rounding and refusal rules. The codegen model retains the exact
-  literal text.
+  lists the supported expressions and the exact rounding rules. The printer
+  checks both subtrees before emitting short-circuit Rust operators.
 - **Every other clause form is refused with a `GenerateError`**, never dropped
   and never silently emitted as `Ok(())`. A dropped clause would generate a
   provider that accepts arguments its own contract forbids.
@@ -176,13 +170,12 @@ expression tree.
   subject and preserves its index in the declared parameter list. An upload
   command or query can therefore require a comparison on its one ordinary
   argument, whether the stream is declared first or last. A clause naming the
-  stream, or a parameter clause on a call with two ordinary parameters, is
-  refused. An `ensure` on an upload query with a named numeric scalar reply is
-  translated and enforced.
+  stream, or a clause that reads a parameter of a call with two ordinary
+  parameters, is refused. An `ensure` on an upload query with a named numeric
+  scalar reply is translated and enforced.
 
-Why the translator refuses rather than widens, and why it lives behind
-`generate_face_with` rather than `generate`, is
-[ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decision 1.
+[ADR-0023](../decisions/ADR-0023-interaction-face-generation.md) decisions 1 and
+2 explain the refusal policy and which entry points generate checks.
 
 ## The consumer face
 
@@ -1642,7 +1635,6 @@ in as `tests/generated/nested_face.rs`, and `tests/nested_face.rs` runs it over
 
 | Placeholder                                                                                    | Replaced by                                  |
 | ---------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| The narrow contract-clause translator (`src/clauses.rs`)                                       | driftsys/ridl#704                            |
 | The command-settled-before / query-settled-after ordering, pinned only by exact-text assertion | a test over `ridl-loopback`, not yet written |
 
 **The hand-written payload row was retired on 2026-09-21**, by design note D-11
@@ -1689,9 +1681,8 @@ ports" above.
   `ProviderError`, the `std` feature's `block_on`, and since 0.4.0 the `face`
   traits, ADR-0021 decision 19); the IR's provisional interface numbering (the
   lock design's L4, driftsys/ridl#391)
-- Replaced later by: driftsys/ridl#704 (the clause translator). The `podbuf`
-  size table is built. The payload stand-in, the test-only ports, the zero
-  catalog hash, the `None` `flatbuffers` size column (now the
+- The `podbuf` size table is built. The payload stand-in, the test-only ports,
+  the zero catalog hash, the `None` `flatbuffers` size column (now the
   `Sizes<FlatBuffers>` table) and the unemitted catalog check are already
   replaced
 - Reasoning trail (archived):

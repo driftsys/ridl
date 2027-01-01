@@ -208,7 +208,7 @@ pub fn generate_with(
 /// than [`generate`]; the decision itself is not amended.
 ///
 /// **Why an interface is skipped and not refused** (design rule 2): the clause
-/// translator accepts one narrow form, and some call shapes still have no face.
+/// translator accepts a subset of expr-core, and some call shapes still have no face.
 /// The face carries named-element, byte and text reply streams, commands with
 /// one parameter stream, and queries with one parameter stream and a plain or
 /// named-element streamed reply. Two or more parameter streams remain outside
@@ -664,10 +664,7 @@ fn skipped_interface_note(
              each query a reply that is a named type or a tuple, to get a face."
         }
         FaceGap::Clause => {
-            " A contract clause outside what the narrow translator accepts — \
-             `<subject> <comparison> <numeric literal>`, conjoined with `&&`. \
-             Write each `require` and `ensure` clause in that form to get a face. \
-             For float subjects, `==` and `!=` require an exactly representable binary64 literal, \
+            " The contract clause is outside the supported expression subset. For float subjects, `==` and `!=` require an exactly representable binary64 literal, \
              and a literal outside the finite binary64 range is refused."
         }
         FaceGap::Other => " The reason above is the whole of it.",

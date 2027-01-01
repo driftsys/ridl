@@ -96,10 +96,10 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/clauses.rs",
-        lines: 4,
+        lines: 5,
         why: "test fixtures: one reads the one interface its package declares, \
               which declares no service, so the named store is the complete \
-              set; three empty the interface store of a foreign package that \
+              set; four empty the interface store of a foreign package that \
               only supplies a scalar",
     },
     Allowed {
@@ -199,6 +199,13 @@ const ALLOWED: &[Allowed] = &[
               over the lowered model, which visits an inline shape as well, \
               because the FlatBuffers projection roots every induced tuple \
               that crosses the wire whatever its interface's identity",
+    },
+    Allowed {
+        path: "crates/ridl-backend-rust/tests/float_clauses.rs",
+        lines: 4,
+        why: "test fixtures: each test finds or edits the one declared \
+              interface of its package, or of the model lowered from it, \
+              and the package declares no service",
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/descriptor_generation.rs",

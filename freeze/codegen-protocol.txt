@@ -57,7 +57,26 @@ ridl.codegen.v1.Clause.param_refs = 4 repeated string
 ridl.codegen.v1.Clause.refused = 11 singular string oneof=translation
 ridl.codegen.v1.Clause.signal_refs = 3 repeated string
 ridl.codegen.v1.Clause.source = 2 singular string
+ridl.codegen.v1.Clause.tree = 7 singular ridl.codegen.v1.ClauseExpr
 ridl.codegen.v1.Clause.uses_result = 5 singular bool
+ridl.codegen.v1.ClauseExpr.Kind values KIND_BINARY KIND_CONSTANT KIND_ENUM_MEMBER KIND_ENUM_TYPE KIND_FIELD KIND_LITERAL KIND_PARAMETER KIND_PREFIX KIND_RESULT KIND_SIGNAL KIND_UNSPECIFIED
+ridl.codegen.v1.ClauseExpr.Kind.KIND_BINARY = 3
+ridl.codegen.v1.ClauseExpr.Kind.KIND_CONSTANT = 8
+ridl.codegen.v1.ClauseExpr.Kind.KIND_ENUM_MEMBER = 10
+ridl.codegen.v1.ClauseExpr.Kind.KIND_ENUM_TYPE = 9
+ridl.codegen.v1.ClauseExpr.Kind.KIND_FIELD = 7
+ridl.codegen.v1.ClauseExpr.Kind.KIND_LITERAL = 1
+ridl.codegen.v1.ClauseExpr.Kind.KIND_PARAMETER = 4
+ridl.codegen.v1.ClauseExpr.Kind.KIND_PREFIX = 2
+ridl.codegen.v1.ClauseExpr.Kind.KIND_RESULT = 6
+ridl.codegen.v1.ClauseExpr.Kind.KIND_SIGNAL = 5
+ridl.codegen.v1.ClauseExpr.Kind.KIND_UNSPECIFIED = 0
+ridl.codegen.v1.ClauseExpr.declaration = 5 singular ridl.codegen.v1.TypeRef
+ridl.codegen.v1.ClauseExpr.index = 4 optional uint32
+ridl.codegen.v1.ClauseExpr.kind = 1 singular ridl.codegen.v1.ClauseExpr.Kind
+ridl.codegen.v1.ClauseExpr.operands = 3 repeated ridl.codegen.v1.ClauseExpr
+ridl.codegen.v1.ClauseExpr.token = 2 singular string
+ridl.codegen.v1.ClauseExpr.tuple = 6 singular ridl.codegen.v1.TupleRef
 ridl.codegen.v1.Closure.reaches_collection = 3 singular bool
 ridl.codegen.v1.Closure.reaches_cycle = 6 singular bool
 ridl.codegen.v1.Closure.reaches_float = 1 singular bool
