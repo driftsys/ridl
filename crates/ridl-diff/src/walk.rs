@@ -139,6 +139,13 @@ pub(crate) fn diff_decl(
                     struct_slots(b),
                     "ordinal",
                     || !structs_equal(&struct_ignoring_order(a), &struct_ignoring_order(b)),
+                    || {
+                        shared_fields_differ(a, b)
+                            || tombstones_differ(
+                                (&struct_slots(a), &struct_tombstones(a)),
+                                (&struct_slots(b), &struct_tombstones(b)),
+                            )
+                    },
                     changes,
                 );
             }
@@ -182,6 +189,14 @@ pub(crate) fn diff_decl(
                             };
                             old_rest != new_rest
                         },
+                        // A value holds a name and a number only, and the
+                        // classifier reads the numbers.
+                        || {
+                            tombstones_differ(
+                                (&value_slots(&a.values), &a.reserved),
+                                (&value_slots(&b.values), &b.reserved),
+                            )
+                        },
                         changes,
                     );
                 }
@@ -221,6 +236,9 @@ pub(crate) fn diff_decl(
                             };
                             old_rest != new_rest
                         },
+                        // The added bits decide the width, and the classifier
+                        // reads the numbers.
+                        || a.backing_enum != b.backing_enum,
                         changes,
                     );
                 }
@@ -234,6 +252,13 @@ pub(crate) fn diff_decl(
                     union_slots(b),
                     "ordinal",
                     || union_ignoring_order(a) != union_ignoring_order(b),
+                    || {
+                        shared_arms_differ(a, b)
+                            || tombstones_differ(
+                                (&union_slots(a), &a.reserved),
+                                (&union_slots(b), &b.reserved),
+                            )
+                    },
                     changes,
                 );
             }
@@ -296,11 +321,11 @@ fn emit_openness(changes: &mut Vec<Change>, path: &str, old_open: bool, new_open
 
 /// A coarse comparison of a composite type body (struct fields, enum values,
 /// enum-set bits, union arms) by member name, each member paired with its
-/// slot. A member present on one side is an addition or removal, and the
-/// comparison stops there: a reorder in the same edit as an addition or a
-/// removal reports no `MemberReordered`. The classifier reads the bodies
-/// themselves to decide an addition's direction, so the append-only rule of
-/// typl §7.4 is judged there.
+/// slot. A member present on one side is an addition or removal. Beside one,
+/// the container's `ConstraintChanged` is reported when `rest_differs` says that
+/// the bodies differ in something else than a slot, and a reorder reports no
+/// `MemberReordered`. The classifier reads the bodies themselves to decide an
+/// addition's direction, so the append-only rule of typl §7.4 is judged there.
 ///
 /// The caller calls this only for two bodies that differ. With the same member
 /// names on both sides, a member whose slot changed is one `MemberReordered`
@@ -318,10 +343,9 @@ fn emit_openness(changes: &mut Vec<Change>, path: &str, old_open: bool, new_open
 /// without calling this function. `slot` names the unit in the rendered
 /// detail.
 ///
-/// **Known limitation (carried debt).** This comparison is keyed on member
-/// names and never reads the body's `reserved` list, so it cannot tell a bare
-/// deletion from typl §7.4's sanctioned "delete by tombstone" — both arrive at
-/// the classifier as `DeclRemoved`, which classifies breaking. That errs in the
+/// **Known limitation (carried debt).** A bare deletion and typl §7.4's
+/// sanctioned "delete by tombstone" both arrive at the classifier as
+/// `DeclRemoved`, which classifies breaking. That errs in the
 /// safe direction, but it makes a sanctioned retirement gate CI, so a team that
 /// retires a struct field correctly still has to override the gate. Closing it
 /// means matching removals against the container's `reserved` entries — the IR
@@ -336,6 +360,7 @@ fn diff_composite(
     new: Vec<(String, i64)>,
     slot: &str,
     differs_beyond_slots: impl FnOnce() -> bool,
+    rest_differs: impl FnOnce() -> bool,
     changes: &mut Vec<Change>,
 ) {
     let old_set: BTreeSet<&String> = old.iter().map(|(name, _)| name).collect();
@@ -366,6 +391,15 @@ fn diff_composite(
         }
     }
     if structural {
+        if rest_differs() {
+            emit(
+                changes,
+                path.to_string(),
+                Category::ConstraintChanged,
+                None,
+                None,
+            );
+        }
         return;
     }
     // The member names match on both sides, so the difference is a moved slot,
@@ -1906,6 +1940,84 @@ fn structs_equal(old: &v2::StructDef, new: &v2::StructDef) -> bool {
         }
     }
     old == &new
+}
+
+/// Whether a field that both bodies hold, by name, differs in more than its
+/// ordinal.
+fn shared_fields_differ(old: &v2::StructDef, new: &v2::StructDef) -> bool {
+    fn fields(def: &v2::StructDef) -> impl Iterator<Item = &v2::Field> {
+        def.members
+            .iter()
+            .filter_map(|member| match &member.member {
+                Some(v2::struct_member::Member::Field(field)) => Some(&**field),
+                _ => None,
+            })
+    }
+    let new: BTreeMap<&str, &v2::Field> = fields(new).map(|f| (f.name.as_str(), f)).collect();
+    fields(old).any(|old| {
+        new.get(old.name.as_str()).is_some_and(|new| {
+            let mut aligned = (*new).clone();
+            aligned.ordinal = old.ordinal;
+            if field_types_equal(old.r#type.as_ref(), new.r#type.as_ref()) {
+                aligned.r#type = old.r#type.clone();
+            }
+            *old != aligned
+        })
+    })
+}
+
+/// Whether an arm that both bodies hold, by name, differs in more than its
+/// ordinal.
+fn shared_arms_differ(old: &v2::UnionDef, new: &v2::UnionDef) -> bool {
+    old.arms.iter().any(|old| {
+        new.arms.iter().any(|new| {
+            new.name == old.name
+                && *old
+                    != v2::UnionArm {
+                        ordinal: old.ordinal,
+                        ..new.clone()
+                    }
+        })
+    })
+}
+
+fn struct_tombstones(def: &v2::StructDef) -> Vec<v2::Reserved> {
+    def.members
+        .iter()
+        .filter_map(|member| match &member.member {
+            Some(v2::struct_member::Member::Reserved(reserved)) => Some(reserved.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether the tombstones of two bodies differ, whatever their ordinals. Each
+/// side is its live members with their slots, then its tombstones. A tombstone
+/// that retires a member removed in the same edit is part of the removal and
+/// does not count.
+fn tombstones_differ(
+    (old_members, old): (&[(String, i64)], &[v2::Reserved]),
+    (new_members, new): (&[(String, i64)], &[v2::Reserved]),
+) -> bool {
+    let retires = |tombstone: &v2::Reserved| {
+        old_members.iter().any(|(name, slot)| {
+            !new_members.iter().any(|(live, _)| live == name)
+                && match (&tombstone.name, tombstone.value) {
+                    (Some(retired), _) => retired == name,
+                    (None, Some(value)) => value == *slot,
+                    (None, None) => i64::from(tombstone.ordinal) == *slot,
+                }
+        })
+    };
+    let mut old: Vec<_> = old.iter().map(tombstone_key).collect();
+    let mut new: Vec<_> = new
+        .iter()
+        .filter(|tombstone| !retires(tombstone))
+        .map(tombstone_key)
+        .collect();
+    old.sort();
+    new.sort();
+    old != new
 }
 
 // The four `*_ignoring_order` helpers return a body with its member order

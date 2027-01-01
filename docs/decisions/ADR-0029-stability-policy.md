@@ -326,6 +326,21 @@ longer listed is not accepted as compatible.
 [ADR-0014](ADR-0014-ir-encodings.md) decision 15 and
 [ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 own the rules.
 
+**Amended 2027-01-01 — a change beside an added or removed member, from
+driftsys/ridl#1671.** `ridl diff` stopped comparing the body of a struct, a
+union, an enum or an enum set when one of its members was added or removed, so a
+breaking change of the same body could be judged compatible. The container now
+also draws a breaking `constraint_changed` when a field or an arm that both
+sides hold changed in more than its ordinal, when a `reserved` entry was added
+or dropped, and when the backing enum of an enum set changed. A `reserved` entry
+that retires a removed member, by its name or, without a name, by its number, is
+part of the removal and draws no such line. The owner approved this stricter
+verdict. It is a policy-frozen contract under decisions 1, 3 and 4; no dump row
+exists for it. A comparison that exited 0 can exit 1, and `ridl build` and
+`ridl baseline` then end the compatible catalog history of the affected unit.
+This change must ship in a declared pre-1.0 minor release, never a patch, and
+the release notes must state it.
+
 ## Context
 
 Until 0.9.x, a breaking change could land in any release. 0.10.0 is the first

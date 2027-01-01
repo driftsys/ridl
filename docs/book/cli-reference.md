@@ -375,10 +375,11 @@ such a change each draw one warning, and an append alone draws none — not even
 one the gate reports breaking because the field's type excludes 0
 (driftsys/ridl#598) — except an arm added to a result union, whose arms are its
 transport identity (ADR-0008 decision 4). A removal draws one whether or not a
-`reserved` tombstone keeps the slot, because the diff does not yet read a
-composite body's `reserved` entries. The diff reports no reorder beside an
-addition or a removal, so the warning for the added or removed member names the
-siblings whose ordinal changed. Reordering two events in a published interface:
+`reserved` tombstone keeps the slot, because the diff does not yet match a
+removal against a composite body's `reserved` entries. The diff reports no
+reorder beside an addition or a removal, so the warning for the added or removed
+member names the siblings whose ordinal changed. Reordering two events in a
+published interface:
 
 ```sh
 ridl check

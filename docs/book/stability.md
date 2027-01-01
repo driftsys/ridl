@@ -207,11 +207,30 @@ breaking and every compatible change composes with later ones, `ridl build` and
 Otherwise the `constraint_changed` stays, as before. The full condition is in
 [ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md).
 
+## Verdicts beside an added or removed member
+
+`ridl diff` can now exit 1 for a comparison that exited 0. When a member of a
+struct, a union, an enum or an enum set was added or removed, `ridl diff` did
+not report the other changes of the same body. It now also reports a breaking
+`constraint_changed` on the declaration when:
+
+- a field or an arm that both sides hold changed in more than its number, for
+  example its type;
+- a `reserved` entry was added or dropped, except an entry that retires a
+  removed member by its name or, without a name, by its number;
+- the backing enum of an enum set changed.
+
+A compatible append with no other change keeps its one line and its verdict. A
+breaking verdict also ends the compatible catalog history of the affected unit:
+`ridl build` lists no earlier catalog for the unit, and `ridl baseline` starts
+its history again at the current hash. See also
+[Evolving an interface](evolving-an-interface.md).
+
 ## Catalog history rules
 
 `ridl baseline` and `ridl build` keep fewer earlier catalogs in the compatible
 history of a unit. Earlier releases could keep a catalog that is not compatible
-with the current one. The results of `ridl diff` do not change.
+with the current one. These rules do not change the results of `ridl diff`.
 
 - **Every encoding is judged.** The history judges FlatBuffers, proto3 and
   podbuf, whatever `encodings` the manifest lists. A break under podbuf ends the
