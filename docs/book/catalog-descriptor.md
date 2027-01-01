@@ -215,8 +215,10 @@ as one left behind by a hand-edited baseline, restarts the chain instead. A
 breaking change that leaves the catalog hash as it was, such as the removal of a
 declaration no interface reaches, keeps the chain only under the same three
 conditions as an unchanged hash above. A change in another unit counts for this
-unit only when an interface of this unit reaches the changed declaration.
-`ridlc build` reads no baseline and writes an empty list. The
+unit only when an interface of this unit reaches the changed declaration. A
+remote declaration (an `[imports]` package) also counts when any declaration of
+this unit uses it, so a podbuf break in one can restart the chain at an
+unchanged hash. `ridlc build` reads no baseline and writes an empty list. The
 [CLI reference](cli-reference.md#ridl-baseline) states the file format and the
 rules.
 

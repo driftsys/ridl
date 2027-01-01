@@ -2954,7 +2954,8 @@ fn the_same_enum_set_append_ends_the_history_when_the_manifest_lists_no_encoding
 }
 
 /// A remote declaration that a query returns directly grows to a wider integer.
-/// It is held inline nowhere, so only the width rule can report it.
+/// It is held inline nowhere, so only a width rule can report it: podbuf for the
+/// enum and the union, FlatBuffers and podbuf for the enum set.
 #[test]
 fn a_remote_width_change_ends_the_history() {
     let arms = |count: usize| {
