@@ -9500,6 +9500,7 @@ union OuterUnion { picked: T  other: S1 }
                     &[old_app, &old.dep],
                     &[new_app, &new.dep],
                     &[],
+                    false,
                 );
                 // A struct that becomes another kind has no new head to measure.
                 assert!(

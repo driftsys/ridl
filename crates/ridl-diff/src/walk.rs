@@ -2757,8 +2757,6 @@ pub(crate) fn podbuf_width_changes(
     old: &v2::Package,
     new: &v2::Package,
 ) -> Vec<Change> {
-    use ridl_ir::projection::podbuf::{enum_width, union_tag_width};
-
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     let mut changes = Vec::new();
     for (name, _) in compatible_member_appends(pair, new) {
@@ -2771,34 +2769,47 @@ pub(crate) fn podbuf_width_changes(
         let (Some(old_decl), Some(new_decl)) = (find(old, name), find(new, name)) else {
             continue;
         };
-        let widths = match (&old_decl.kind, &new_decl.kind) {
-            (Some(v2::decl::Kind::EnumDef(old_def)), Some(v2::decl::Kind::EnumDef(new_def))) => {
-                (enum_width(old_def), enum_width(new_def))
-            }
-            // An enum set's integer is its declared width, unsigned, as the
-            // layout law reads it.
-            (
-                Some(v2::decl::Kind::EnumSetDef(old_def)),
-                Some(v2::decl::Kind::EnumSetDef(new_def)),
-            ) => ((old_def.width(), false), (new_def.width(), false)),
-            (Some(v2::decl::Kind::UnionDef(old_def)), Some(v2::decl::Kind::UnionDef(new_def))) => (
-                (union_tag_width(old_def), false),
-                (union_tag_width(new_def), false),
-            ),
-            _ => continue,
-        };
-        if widths.0 == widths.1 {
+        let Some((before, after)) = podbuf_integers(old_decl, new_decl) else {
             continue;
-        }
+        };
         emit(
             &mut changes,
             format!("{}/{name}", new.name),
             Category::PodbufWidthChange,
-            Some(int_width_name(widths.0.0 as i32).to_string()),
-            Some(int_width_name(widths.1.0 as i32).to_string()),
+            Some(before.to_string()),
+            Some(after.to_string()),
         );
     }
     changes
+}
+
+/// The names of the podbuf integers of two enums, two enum sets or two unions
+/// (the tag) when the integers differ.
+pub(crate) fn podbuf_integers(
+    old: &v2::Decl,
+    new: &v2::Decl,
+) -> Option<(&'static str, &'static str)> {
+    use ridl_ir::projection::podbuf::{enum_width, union_tag_width};
+    use v2::decl::Kind;
+
+    let (before, after) = match (&old.kind, &new.kind) {
+        (Some(Kind::EnumDef(old)), Some(Kind::EnumDef(new))) => (enum_width(old), enum_width(new)),
+        // An enum set's integer is its declared width, unsigned, as the layout
+        // law reads it.
+        (Some(Kind::EnumSetDef(old)), Some(Kind::EnumSetDef(new))) => {
+            ((old.width(), false), (new.width(), false))
+        }
+        (Some(Kind::UnionDef(old)), Some(Kind::UnionDef(new))) => {
+            ((union_tag_width(old), false), (union_tag_width(new), false))
+        }
+        _ => return None,
+    };
+    (before != after).then(|| {
+        (
+            int_width_name(before.0 as i32),
+            int_width_name(after.0 as i32),
+        )
+    })
 }
 
 /// The [`Category::FlatbuffersWidthChange`] changes of one walked and

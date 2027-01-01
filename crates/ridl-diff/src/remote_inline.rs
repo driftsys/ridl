@@ -3,7 +3,9 @@
 //!
 //! Each remote declaration that a surviving old use reaches is compared by the
 //! rules of a local declaration, and each breaking change is reported at the
-//! consumer path, once per path, remote declaration, member and category.
+//! consumer path, once per path, remote declaration, member and category. A
+//! catalog history comparison also asks for the compatible changes that do not
+//! compose with later ones, and for `podbuf_width_change`.
 //! Documentation and visibility draw no line.
 //! Beside those, reports `podbuf_remote_inline_growth`,
 //! `flatbuffers_width_change` and `proto3_width_change`, once per path and
@@ -36,6 +38,7 @@ pub(crate) fn compare(
     old: &[&v2::Package],
     new: &[&v2::Package],
     encodings: &[&str],
+    include_non_composing: bool,
 ) -> (Vec<Change>, Vec<ContextIssue>) {
     let mut pass = Pass {
         old,
@@ -49,6 +52,7 @@ pub(crate) fn compare(
         flatbuffers: encodings.contains(&"flatbuffers"),
         proto3: encodings.contains(&"proto3"),
         widths_only: false,
+        include_non_composing,
         verdict: if encodings.contains(&"podbuf") {
             Verdict::Breaking
         } else {
@@ -216,6 +220,7 @@ struct Pass<'a> {
     flatbuffers: bool,
     proto3: bool,
     widths_only: bool,
+    include_non_composing: bool,
 }
 
 impl Pass<'_> {
@@ -421,6 +426,23 @@ impl Pass<'_> {
             // A strict append draws no width line.
             return;
         }
+        // `ridl diff` judges a remote podbuf width only where it is held inline
+        // (ADR-0031 decision 10). The history needs each width.
+        if self.include_non_composing
+            && let Some((before, after)) = crate::walk::podbuf_integers(decl, new_decl)
+        {
+            self.insert(
+                path,
+                identity,
+                "",
+                Category::PodbufWidthChange,
+                self.verdict,
+                (
+                    Some(format!("{identity}: {before}")),
+                    Some(format!("{identity}: {after}")),
+                ),
+            );
+        }
         let facts = match (&decl.kind, &new_decl.kind) {
             (Some(Kind::EnumSetDef(old)), Some(Kind::EnumSetDef(new))) => vec![
                 (
@@ -462,7 +484,8 @@ impl Pass<'_> {
     }
 
     /// Compares `decl` with `new_decl` as two local declarations are compared,
-    /// each side in its own packages, and keeps the breaking changes. Returns
+    /// each side in its own packages, and keeps the breaking changes and, for
+    /// catalog history, non-composing compatible changes. Returns
     /// whether the changes hold a strict enum or enum-set append.
     fn local_rules(
         &mut self,
@@ -513,7 +536,11 @@ impl Pass<'_> {
                 &[],
                 &mut self.directions,
             );
-            if verdict != Verdict::Breaking {
+            if verdict != Verdict::Breaking
+                && !(self.include_non_composing
+                    && verdict == Verdict::Compatible
+                    && !category.compatible_changes_compose())
+            {
                 continue;
             }
             let member = change.path.split('/').nth(2).unwrap_or_default();

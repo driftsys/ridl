@@ -180,6 +180,14 @@ carries the dated note.
 **Amended 2026-11-09 — decision 5, float map keys are tested for a duplicate at
 their wire width, from driftsys/ridl#1280.** Decision 5 states the rule.
 
+**Amended 2026-12-31 — decision 13, catalog-history encodings.** Publication and
+build judge the history for every supported encoding, regardless of the root
+manifest. Missing or unusable remote evidence requires recovery. Amended
+2027-01-01: a remote struct held inline that became another kind of declaration
+restarts the history instead. The explicit comparison and padding lint rules are
+unchanged. See [ADR-0014](ADR-0014-ir-encodings.md) decision 15 for the
+composition and rule-marker requirements.
+
 ## Context
 
 ADR-0020 decision 1 adds a third payload encoding for a consumer that reads a
@@ -946,11 +954,13 @@ a field is appended.
       appends that are compatible. A remote declaration draws no
       `podbuf_width_change`; its podbuf width is judged by
       `podbuf_remote_inline_growth` where it is held inline, with the equal-size
-      and producer-sized limits of [decision 10](#decision). The three rules are
-      stated in decision 10; `ridl diff --explain <category>` states each in
-      full. The compatible verdict without podbuf holds under proto3, except for
-      a flag at bit 32, which widens the proto3 field and which `ridl diff`
-      reports as `proto3_width_change`
+      and producer-sized limits of [decision 10](#decision). The catalog history
+      has no such limit: it records the changed podbuf integer of a remote enum,
+      enum set or union wherever a payload uses it (amended 2027-01-01). The
+      three rules are stated in decision 10; `ridl diff --explain <category>`
+      states each in full. The compatible verdict without podbuf holds under
+      proto3, except for a flag at bit 32, which widens the proto3 field and
+      which `ridl diff` reports as `proto3_width_change`
       ([ADR-0017](ADR-0017-proto3-projection-rules.md) decision 9); an enum-set
       flag that widens the integer also widens the enum set's FlatBuffers
       scalar, which `ridl diff` reports as `flatbuffers_width_change`
@@ -969,21 +979,20 @@ a field is appended.
       strictly smaller; `FaultEvent` is the negative case, since it holds 18
       data bytes and every order rounds to 24 (builder's call; the design named
       it as a positive example).
-    - `ridl build` and `ridl baseline` judge the catalog history for the root
-      manifest's encodings: the union of `encodings` over every
-      `[backend.<name>]` table of the root `ridl.toml`. Under `podbuf`, a podbuf
-      break ends the unit's compatible history as any other break does, so
-      `ridl build` lists no earlier catalog for the unit and `ridl baseline`
-      restarts its chain. Only the step from the latest published snapshots to
-      the tree is judged for the current encodings. A snapshot does not record
-      encodings, so the step from a baseline published before `podbuf` was
-      listed is judged by the podbuf rules; the hashes the history carried
-      before then were judged without them and stay in it.
-      `ridl check --baseline` is the ordinal desk check (RIDL-407), not a diff
-      gate, and it does not judge podbuf breaks; a workspace that builds podbuf
-      catches them in CI with `ridl diff --encoding podbuf` against its
-      baseline. Amended 2026-10-31, from driftsys/ridl#1095: this replaces the
-      known gap the decision recorded.
+    - `ridl build` and `ridl baseline` judge the catalog history for every
+      encoding supported by `ridl diff` (FlatBuffers, proto3 and podbuf),
+      regardless of the manifest (amended 2026-12-31). A podbuf break ends the
+      unit's compatible history even when podbuf is absent from the root
+      manifest. `ridl build` lists no earlier catalog for the unit and
+      `ridl baseline` restarts its chain. Only the step from the latest
+      published snapshots to the tree is judged. The history rule marker of
+      [ADR-0014](ADR-0014-ir-encodings.md) decision 15 determines whether
+      earlier carried hashes can be trusted. `ridl check --baseline` is the
+      ordinal desk check (RIDL-407), not a diff gate, and it does not judge
+      podbuf breaks; a workspace that builds podbuf catches them in CI with
+      `ridl diff --encoding podbuf` against its baseline. Amended 2026-10-31,
+      from driftsys/ridl#1095: this replaces the known gap the decision
+      recorded.
 
       _Amended 2026-11-09 — remote strict enum appends, from
       driftsys/ridl#1229._ A pure append to a remote enum or enum set that is
@@ -1181,16 +1190,18 @@ a field is appended.
       retained evidence is an input error in either mode.
 
       _Amended 2026-11-09 — missing catalog-history evidence, from
-      driftsys/ridl#1228._ Catalog history requires remote evidence when the
-      root manifest's encodings include `podbuf`, `flatbuffers` or `proto3`.
-      Missing historical or current evidence is cannot judge: build warns and
-      omits compatible catalogs for affected units, and normal publication
-      refuses with exit 2 and keeps the prior baseline, including for type-only
-      units. Under podbuf every context issue requires recovery; under
-      FlatBuffers or proto3 without podbuf, only missing evidence does. Podbuf
-      head-layout failures and kind changes do not make those histories
-      unjudgeable. Without any of the three encodings, missing remote evidence
-      does not prevent carrying history or publication. This changes no
+      driftsys/ridl#1228; amended 2026-12-31._ Catalog history requires remote
+      evidence for every supported encoding, regardless of the root manifest.
+      Missing or unusable historical or current evidence is cannot judge: build
+      warns and omits compatible catalogs for affected units, and normal
+      publication refuses with exit 2 and keeps the prior baseline, including
+      for type-only units. A podbuf head that cannot be laid out requires
+      recovery too. _Amended 2027-01-01:_ a remote struct held inline that
+      became another kind of declaration does not. Both declarations are
+      present, so it is a proved break: publication restarts the history of each
+      affected unit and exits 0, and a build lists no earlier catalog, even when
+      the hash is unchanged and whatever encodings the manifest lists. Before,
+      publication refused it with exit 2 when podbuf was listed. This changes no
       `ridl diff` or MCP comparison outcome. Explicit repair or reset is
       required for an unjudgeable history; neither certifies earlier carried
       history. Proved podbuf breaks and missing evidence override unchanged
@@ -1390,9 +1401,9 @@ rationale are preserved in the
    break. Tracked as driftsys/ridl#1099.
 3. **`ridl build` and `ridl check --baseline` and the encodings** (decision 13).
    Closed 2026-10-31 by driftsys/ridl#1095: `ridl build` and `ridl baseline`
-   judge the catalog history for the root manifest's encodings, and
-   `ridl check --baseline` stays the ordinal desk check, so a podbuf break is
-   caught by `ridl diff --encoding podbuf` in CI.
+   judge the catalog history for every supported encoding (amended 2026-12-31),
+   and `ridl check --baseline` stays the ordinal desk check, so a podbuf break
+   is caught by `ridl diff --encoding podbuf` in CI.
 4. **A C reader for a boxed root.** Closed 2026-10-31 by driftsys/ridl#1096: the
    C header holds the head `<pkg>_<type>_head` and the accessors
    `<pkg>_<type>_value` and `<pkg>_<type>_value_at` for each named scalar, enum
