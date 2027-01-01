@@ -1997,7 +1997,8 @@ written with integer literals today is either a wanted integer or a missing
 
 `ridl-diff`'s walk reports `member_reordered` only when both bodies hold the
 same member names; with a member added or removed, the report carries the
-addition or removal alone and does not name the survivors that moved.
+addition or removal and does not name the survivors that moved. A content change
+in the same edit is reported as `constraint_changed` on the container.
 
 **Until it is taken, the report is incomplete rather than wrong.** A member
 inserted in the middle of a struct or union body, with every later member left

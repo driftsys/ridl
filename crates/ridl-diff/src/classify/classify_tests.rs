@@ -3038,16 +3038,16 @@ fn diff_sets_resolves_a_foreign_field_type_against_the_new_snapshot() {
     }
 }
 
-/// The classifier is the **only** line of defence here, so this is the module's
-/// own documented worst case: "a false compatible ships a wire break".
+/// The classifier alone sees that `b` moved, so this is the module's own
+/// documented worst case: "a false compatible ships a wire break".
 ///
 /// `reserved 2` is written into the middle of the body, which pushes the
 /// surviving `b` from ordinal 2 to 3 while `c` is appended at 4. The walk's
-/// composite comparison is keyed on member names, so it reports one thing only —
-/// that `c` was added — and says nothing about `b` moving. Without
-/// `appended_slot`'s surviving-member check the addition reads as a clean
-/// append, the report comes out compatible, and `ridl diff` exits 0 over a
-/// struct whose field `b` now carries a different wire ordinal.
+/// composite comparison is keyed on member names, so it reports that `c` was
+/// added and, as `constraint_changed`, that a tombstone was added, and says
+/// nothing about `b` moving. Without `appended_slot`'s surviving-member check the
+/// addition reads as a clean append, although the field `b` now carries a
+/// different wire ordinal.
 ///
 /// The verdict is asserted on the report as well as on the change: the report
 /// verdict is what the `ridl diff` facade turns into its exit code — breaking is
@@ -3071,10 +3071,14 @@ fn an_addition_that_moves_a_surviving_struct_field_is_breaking() {
 
     let report = diff_packages(&old, &new);
     assert_eq!(
-        report.changes.len(),
-        1,
-        "the name-keyed walk reports only the added field — nothing about b \
-         moving — so the classifier is the sole line of defence, got {:?}",
+        report
+            .changes
+            .iter()
+            .map(|c| c.category)
+            .collect::<Vec<_>>(),
+        [Category::DeclAdded, Category::ConstraintChanged],
+        "the walk reports the added field and the added tombstone, and nothing \
+         about b moving, got {:?}",
         report.changes
     );
     let added = row(&report, Category::DeclAdded);
@@ -4612,36 +4616,134 @@ fn decl_rows(old: v2::Decl, new: v2::Decl) -> Vec<(String, Category, Verdict)> {
         .collect()
 }
 
-/// An added member does not hide a change of a member that both sides hold
+fn edit_field(mut member: v2::StructMember, edit: impl FnOnce(&mut v2::Field)) -> v2::StructMember {
+    let Some(v2::struct_member::Member::Field(field)) = &mut member.member else {
+        unreachable!("field builds a Field")
+    };
+    edit(field);
+    member
+}
+
+fn optional_field(member: v2::StructMember) -> v2::StructMember {
+    edit_field(member, |field| {
+        field.r#type.as_mut().unwrap().optional = true
+    })
+}
+
+fn struct_tombstone(name: &str, ordinal: u32) -> v2::StructMember {
+    v2::StructMember {
+        member: Some(v2::struct_member::Member::Reserved(v2::Reserved {
+            ordinal,
+            name: Some(name.to_string()),
+            value: None,
+        })),
+    }
+}
+
+fn open_decl(mut decl: v2::Decl) -> v2::Decl {
+    match &mut decl.kind {
+        Some(v2::decl::Kind::EnumDef(def)) => def.open = true,
+        Some(v2::decl::Kind::EnumSetDef(def)) => def.open = true,
+        _ => unreachable!("an enum or an enum set"),
+    }
+    decl
+}
+
+fn open_enum_set(backing: &str, bits: Vec<v2::EnumValue>) -> v2::Decl {
+    let mut decl = open_decl(enum_set_decl("S"));
+    let Some(v2::decl::Kind::EnumSetDef(def)) = &mut decl.kind else {
+        unreachable!()
+    };
+    def.backing_enum = Some(backing.to_string());
+    def.bits = bits;
+    decl
+}
+
+/// An added member does not hide another change of the same body
 /// (driftsys/ridl#1671).
 #[test]
-fn a_changed_member_is_reported_beside_an_added_member() {
-    let optional = |mut member: v2::StructMember| {
-        let Some(v2::struct_member::Member::Field(field)) = &mut member.member else {
-            unreachable!("field builds a Field")
-        };
-        field.r#type.as_mut().unwrap().optional = true;
-        member
-    };
+fn another_change_of_the_body_is_reported_beside_an_added_member() {
     let structs = |old, new| (struct_decl("S", old), struct_decl("S", new));
-    for (old, new) in [
-        structs(
-            vec![field("a", 1, "A")],
-            vec![field("a", 1, "B"), optional(field("b", 2, "A"))],
-        ),
-        structs(
-            vec![optional(field("a", 1, "A"))],
-            vec![field("a", 1, "A"), optional(field("b", 2, "A"))],
-        ),
+    let unions = |old, new| (union_decl("S", old, false), union_decl("S", new, false));
+    let value = enum_value;
+    let cases = [
         (
-            union_decl("S", vec![union_arm("a", 1, "A")], false),
-            union_decl(
-                "S",
-                vec![union_arm("a", 1, "B"), union_arm("b", 2, "A")],
-                false,
+            "the type of the second field",
+            structs(
+                vec![field("a", 1, "A"), field("c", 2, "A")],
+                vec![
+                    field("a", 1, "A"),
+                    field("c", 2, "B"),
+                    optional_field(field("b", 3, "A")),
+                ],
             ),
         ),
-    ] {
+        (
+            "an optional field made required",
+            structs(
+                vec![optional_field(field("a", 1, "A"))],
+                vec![field("a", 1, "A"), optional_field(field("b", 2, "A"))],
+            ),
+        ),
+        (
+            "the init of a field",
+            structs(
+                vec![field("a", 1, "A")],
+                vec![
+                    edit_field(field("a", 1, "A"), |f| f.declared_init = Some("2".into())),
+                    optional_field(field("b", 2, "A")),
+                ],
+            ),
+        ),
+        (
+            "a tombstone added to a struct",
+            structs(
+                vec![field("a", 1, "A")],
+                vec![
+                    field("a", 1, "A"),
+                    struct_tombstone("x", 2),
+                    optional_field(field("b", 3, "A")),
+                ],
+            ),
+        ),
+        (
+            "the type of the second arm",
+            unions(
+                vec![union_arm("a", 1, "A"), union_arm("c", 2, "A")],
+                vec![
+                    union_arm("a", 1, "A"),
+                    union_arm("c", 2, "B"),
+                    union_arm("b", 3, "A"),
+                ],
+            ),
+        ),
+        (
+            "a tombstone added to a union",
+            (
+                union_decl("S", vec![union_arm("a", 1, "A")], false),
+                union_with_reserved(
+                    "S",
+                    vec![union_arm("a", 1, "A"), union_arm("b", 3, "A")],
+                    vec![2],
+                ),
+            ),
+        ),
+        (
+            "a tombstone added to an enum",
+            (
+                open_decl(enum_decl("S", vec![value("a", 0)], vec![])),
+                open_decl(enum_decl("S", vec![value("a", 0), value("b", 1)], vec![2])),
+            ),
+        ),
+        (
+            "the backing enum of an enum set",
+            (
+                open_enum_set("E", vec![value("a", 0)]),
+                open_enum_set("F", vec![value("a", 0), value("b", 1)]),
+            ),
+        ),
+    ];
+    for (name, (old, new)) in cases {
         assert_eq!(
             decl_rows(old, new),
             [
@@ -4655,9 +4757,95 @@ fn a_changed_member_is_reported_beside_an_added_member() {
                     Category::ConstraintChanged,
                     Verdict::Breaking
                 ),
-            ]
+            ],
+            "{name}"
         );
     }
+}
+
+/// A removed member does not hide a changed one. The tombstone that takes the
+/// slot of the removed member is part of the removal.
+#[test]
+fn a_changed_member_is_reported_beside_a_removed_member() {
+    let rows = |type_ref| {
+        decl_rows(
+            struct_decl("S", vec![field("a", 1, "A"), field("b", 2, "A")]),
+            struct_decl("S", vec![field("a", 1, type_ref), struct_tombstone("b", 2)]),
+        )
+        .into_iter()
+        .map(|(_, category, _)| category)
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(rows("A"), [Category::DeclRemoved]);
+    assert_eq!(
+        rows("B"),
+        [Category::DeclRemoved, Category::ConstraintChanged]
+    );
+}
+
+/// A renumbered value or bit beside an addition is breaking through the
+/// addition, which the classifier judges over the whole body.
+#[test]
+fn a_renumbered_value_beside_an_added_one_is_breaking() {
+    let value = enum_value;
+    for (old, new) in [
+        (
+            open_decl(enum_decl("S", vec![value("a", 1)], vec![])),
+            open_decl(enum_decl("S", vec![value("a", 2), value("b", 3)], vec![])),
+        ),
+        (
+            open_enum_set("E", vec![value("a", 1)]),
+            open_enum_set("E", vec![value("a", 2), value("b", 3)]),
+        ),
+    ] {
+        assert_eq!(
+            decl_rows(old, new),
+            [(
+                "veh.cluster/S/b".to_string(),
+                Category::DeclAdded,
+                Verdict::Breaking
+            )]
+        );
+    }
+}
+
+/// Two encodings of one match clause are no content change beside an addition.
+#[test]
+#[allow(deprecated)]
+fn an_older_pattern_encoding_beside_an_added_field_is_compatible() {
+    let text = |constraint| {
+        edit_field(field("a", 1, "A"), |field| {
+            field.r#type = Some(v2::FieldType {
+                optional: false,
+                kind: Some(v2::field_type::Kind::InlineScalar(Box::new(v2::TypeDef {
+                    constraint: Some(constraint),
+                    ..Default::default()
+                }))),
+            });
+        })
+    };
+    let older = text(v2::Constraint {
+        pattern: Some("/a/".into()),
+        ..Default::default()
+    });
+    let newer = text(v2::Constraint {
+        matches: vec![v2::Match {
+            pattern: Some("/a/".into()),
+            pattern_const: None,
+        }],
+        ..Default::default()
+    });
+    assert_eq!(
+        decl_rows(
+            struct_decl("S", vec![older]),
+            struct_decl("S", vec![newer, optional_field(field("b", 2, "A"))]),
+        ),
+        [(
+            "veh.cluster/S/b".to_string(),
+            Category::DeclAdded,
+            Verdict::Compatible
+        )]
+    );
 }
 
 /// An append that leaves the other members as they are draws one line, and so
