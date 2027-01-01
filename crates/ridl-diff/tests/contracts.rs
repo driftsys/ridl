@@ -10,6 +10,15 @@ fn compile(imports: &str, body: &str) -> Vec<Package> {
 }
 
 fn fixture(imports: &str, body: &str, invalid: bool) -> Vec<Package> {
+    source(&format!("{imports}\ninterface Api {{ {body} }}"), invalid)
+}
+
+/// The body of an inline service.
+fn inline(imports: &str, body: &str) -> Vec<Package> {
+    source(&format!("{imports}\nservice Api {{ {body} }}"), false)
+}
+
+fn source(body: &str, invalid: bool) -> Vec<Package> {
     let root = std::env::temp_dir().join(format!(
         "contract-{}-{:?}",
         std::process::id(),
@@ -23,7 +32,7 @@ members = ["a","b","u","result"]
 "#,
     )
     .unwrap();
-    let app = format!("import t.a.Count\n{imports}\ninterface Api {{ {body} }}");
+    let app = format!("import t.a.Count\n{body}");
     let packages = [
         (
             "a",
@@ -425,28 +434,248 @@ fn a_signal_that_hides_a_constant_is_breaking_against_an_older_snapshot() {
     breaking(&constant, &signal);
 }
 
+/// The packages with `from` written as `to` in every string of the IR.
+fn renamed(packages: &[Package], from: &str, to: &str) -> Vec<Package> {
+    let rename = |p| v2::from_json(&v2::to_json_pretty(p).unwrap().replace(from, to)).unwrap();
+    packages.iter().map(rename).collect()
+}
+
+/// The first package under the name `name` in the unit `u`, with its interface
+/// at the frozen number `number`.
+fn held(mut packages: Vec<Package>, name: &str, number: u32) -> Vec<Package> {
+    let holder = &mut packages[0];
+    holder.name = name.to_string();
+    holder.unit = "u".to_string();
+    holder.interfaces[0].number = number;
+    holder.interfaces[0].provisional = false;
+    packages
+}
+
+fn history(old: &[Package], new: &[Package]) -> Verdict {
+    UnitVerdicts::new(&diff_sets(old, new), old, new).history_verdict("u")
+}
+
 /// An interface that moves to another package of its unit keeps its number and
 /// is compatible, so its clauses are compared with the older snapshot's too.
+/// The constant `CEILING` of the package it left does not prove what `LIMIT`
+/// meant there.
 #[test]
 fn an_older_clause_is_uncertain_after_its_interface_moved() {
-    let at = |mut packages: Vec<Package>, name: &str, other: &str| {
-        let holder = &mut packages[0];
-        holder.name = name.to_string();
-        holder.unit = "u".to_string();
-        holder.interfaces[0].number = 1;
-        holder.interfaces[0].provisional = false;
-        packages.push(Package {
-            name: other.to_string(),
-            unit: "u".to_string(),
-            ..Package::default()
-        });
-        packages
+    let ceiling = Package {
+        name: "u".to_string(),
+        unit: "u".to_string(),
+        ..renamed(&command("const CEILING: Count = 5", "true"), "Api", "Other").remove(0)
     };
-    let old = command("import t.a.MAX_LEVEL as LIMIT", "level <= LIMIT");
-    let old = at(legacy(&old), "u", "u.q");
-    let new = at(command("import t.b.LIMIT", "level <= LIMIT"), "u.q", "u");
-    let report = diff_sets(&old, &new);
-    assert_eq!(report.verdict, Verdict::Compatible, "{report:?}");
-    let verdicts = UnitVerdicts::new(&report, &old, &new);
-    assert_eq!(verdicts.history_verdict("u"), Verdict::Breaking);
+    let mut old = legacy(&command("import t.a.MAX_LEVEL as LIMIT", "level <= LIMIT"));
+    old[0].decls = ceiling.decls.clone();
+    let old = held(old, "u", 1);
+    let imported = command("import t.b.LIMIT", "level <= LIMIT");
+    for new in [
+        imported.clone(),
+        renamed(&imported, "t.b.LIMIT", "u.CEILING"),
+    ] {
+        let mut new = held(new, "u.q", 1);
+        new.push(Package {
+            interfaces: Vec::new(),
+            ..ceiling.clone()
+        });
+        assert_eq!(diff_sets(&old, &new).verdict, Verdict::Compatible);
+        assert_eq!(history(&old, &new), Verdict::Breaking);
+    }
+}
+
+/// The interface moves and now reads the constant of its new package. The
+/// package it left declares a constant of the same name, which is another one
+/// and which an interface that stayed still reads.
+#[test]
+fn an_older_clause_is_uncertain_when_the_new_package_declares_the_name() {
+    let body = "command set(level: Count) [require level <= LIMIT] @[..50ms]";
+    let old = compile("const LIMIT: Count = 10", body);
+    let stayed = held(renamed(&old, "Api", "Stayed"), "u", 2).remove(0);
+    let mut before = held(legacy(&old), "u", 1);
+    let other = legacy(std::slice::from_ref(&stayed)).remove(0);
+    before[0].interfaces.extend(other.interfaces);
+    let after = compile("const LIMIT: Count = 20", body);
+    let mut after = held(renamed(&after, "u.LIMIT", "u.q.LIMIT"), "u.q", 1);
+    after.push(stayed);
+    assert_eq!(diff_sets(&before, &after).verdict, Verdict::Compatible);
+    assert_eq!(history(&before, &after), Verdict::Breaking);
+}
+
+/// Two packages of one unit can each declare an interface of one name. Each is
+/// compared with its own earlier body.
+#[test]
+fn interfaces_of_one_name_in_two_packages_keep_their_history() {
+    let unit = |clause: &str| {
+        let body = format!("command set(level: Count) [require level <= LOCAL] @[..50ms]{clause}");
+        let one = compile("const LOCAL: Count = 10", &body);
+        let mut all = held(renamed(&one, "u.LOCAL", "u.p.LOCAL"), "u.p", 1);
+        all.push(held(renamed(&one, "u.LOCAL", "u.q.LOCAL"), "u.q", 2).remove(0));
+        all
+    };
+    let mut old = legacy(&unit(""));
+    old[4] = legacy(&old[4..])[0].clone();
+    let new = unit(" signal more: Count @10ms");
+    assert_eq!(history(&old, &new), Verdict::Compatible);
+}
+
+/// `signal_refs` holds the interface name. A compatible rename keeps the clause.
+#[test]
+fn a_renamed_interface_keeps_a_clause_that_reads_a_signal() {
+    let body =
+        "signal speed: Count @10ms command set(level: Count) [require level <= speed] @[..50ms]";
+    let old = held(compile("", body), "u", 1);
+    let new = renamed(&old, "Api", "Control");
+    for old in [old.clone(), legacy(&old)] {
+        let report = diff_sets(&old, &new);
+        assert_eq!(report.verdict, Verdict::Compatible, "{report:?}");
+        assert!(
+            report
+                .changes
+                .iter()
+                .all(|c| c.category != Category::ContractChanged)
+        );
+        assert_eq!(history(&old, &new), Verdict::Compatible);
+    }
+}
+
+/// A query and an inline service carry clauses as a command of an interface does.
+#[test]
+fn clauses_of_a_query_and_of_an_inline_service() {
+    let set = "command set(level: Count) [require level <= LIMIT] @[..50ms]";
+    let get = "query get(level: Count): Count [require level <= LIMIT] @[..50ms]";
+    let (from, to) = ("import t.a.MAX_LEVEL as LIMIT", "import t.b.LIMIT");
+    for build in [compile, inline] {
+        for body in [set, get] {
+            let (old, new) = (build(from, body), build(to, body));
+            changed(&old, &new);
+            breaking(&old, &new);
+            assert!(v2::referenced_packages(&new[0]).contains("t.b"));
+            let report = diff_sets(&old, &new);
+            let change = &report.changes[0];
+            let meaning = |text: &Option<String>| text.clone().unwrap();
+            assert!(meaning(&change.before).contains("LIMIT is t.a.MAX_LEVEL"));
+            assert!(meaning(&change.after).contains("LIMIT is t.b.LIMIT"));
+            let old = legacy(&old);
+            assert_eq!(diff_sets(&old, &new).verdict, Verdict::Identical);
+            assert_eq!(history(&old, &new), Verdict::Breaking);
+            assert_eq!(history(&new, &old), Verdict::Breaking);
+        }
+    }
+}
+
+/// A postcondition that becomes a precondition is breaking with the same text.
+#[test]
+fn an_ensure_that_becomes_a_require_is_breaking() {
+    let query = |kind: &str| {
+        compile(
+            "",
+            &format!("query get(level: Count): Count [{kind} level <= 10] @[..50ms]"),
+        )
+    };
+    breaking(&query("ensure"), &query("require"));
+}
+
+/// A name of another package of the same unit is marked too: the catalog hash
+/// covers the whole unit, so exchanged imports must move it.
+#[test]
+fn exchanged_imports_inside_one_unit_move_the_catalog_hash() {
+    let pair = |first: &str, second: &str| {
+        let mut all = held(command(first, "level <= limit"), "u.p", 1);
+        all.push(held(command(second, "level <= limit"), "u.q", 2).remove(0));
+        let mut all = renamed(&renamed(&all, "t.a", "u.a"), "t.b", "u.b");
+        all.iter_mut().for_each(|p| p.unit = "u".to_string());
+        all
+    };
+    let (a, b) = ("import t.a.limit", "import t.b.limit");
+    assert_ne!(hashes(&pair(a, b)).0, hashes(&pair(b, a)).0);
+}
+
+/// A remote declaration that only a clause names is judged as a used type is.
+#[test]
+fn a_remote_declaration_that_a_clause_names_is_compared() {
+    for (import, expr, from, to) in [
+        ("import t.b.LIMIT", "level <= LIMIT", "\"20\"", "\"5\""),
+        ("import t.b.LIMIT as CAP", "level <= CAP", "\"20\"", "\"5\""),
+        (
+            "import t.b.Mode",
+            "Mode.ON != Mode.OFF",
+            "\"ON\"",
+            "\"RUN\"",
+        ),
+    ] {
+        let old = command(import, expr);
+        let mut new = old.clone();
+        new[2] = renamed(&old[2..3], from, to).remove(0);
+        assert_ne!(old, new);
+        let compare = |new: &[Package]| {
+            let (old, new): (Vec<_>, Vec<_>) = (old.iter().collect(), new.iter().collect());
+            let (report, issues) = ridl_diff::diff_refs_with_contexts_partial(
+                &old[..1],
+                &new[..1],
+                &old[1..],
+                &new[1..],
+                &[],
+            );
+            assert!(issues.is_empty(), "{issues:?}");
+            report
+        };
+        assert_eq!(compare(&old).verdict, Verdict::Identical);
+        let report = compare(&new);
+        assert_eq!(report.verdict, Verdict::Breaking, "{import}");
+        assert!(
+            report.changes.iter().all(|c| c.path == "u/Api/set"),
+            "{report:?}"
+        );
+    }
+}
+
+/// A local enum keeps the history of an older snapshot, and so does a clause
+/// next to another one of a different text.
+#[test]
+fn local_names_of_several_clauses_keep_an_older_history() {
+    let body = "command set(level: Count) [require level <= LOCAL, require State.ON != State.OFF] @[..50ms]";
+    let imports = "const LOCAL: Count = 10\nenum State { OFF = 0 ON = 1 }";
+    let old = legacy(&compile(imports, body));
+    let new = compile(imports, &format!("{body} signal more: Count @10ms"));
+    assert_eq!(history(&old, &new), Verdict::Compatible);
+}
+
+/// A tree that does not describe its text is hashed, not dropped.
+#[test]
+fn a_tree_with_a_wrong_offset_still_moves_the_hash() {
+    let wrong = |import: &str| {
+        let mut p = command(import, "level <= limit");
+        let Some(v2::decl::Kind::CommandDef(c)) = &mut p[0].interfaces[0].interactions[0].kind
+        else {
+            panic!()
+        };
+        c.contracts[0].tree.as_mut().unwrap().operands[1].offset = 0;
+        p[2].decls = p[1].decls.clone();
+        p
+    };
+    let reduced = reduced_unit("u", &wrong("import t.a.limit").iter().collect::<Vec<_>>());
+    assert!(v2::to_json_pretty(&reduced).unwrap().contains("\"tree\""));
+}
+
+/// A tuple field spelled like a constant names no declaration.
+#[test]
+fn a_tuple_field_spelled_like_a_constant_reaches_nothing() {
+    let p = compile(
+        "const min: Count = 3",
+        "query bounds(): (min: Count, max: Count) [ensure result.min < result.max] @[..50ms]",
+    );
+    let reduced = reduced_unit("u", &p.iter().collect::<Vec<_>>());
+    assert!(reduced.decls.iter().all(|d| d.name != "u.min"));
+}
+
+/// The longest chain of operators that the binary reader accepts (IR §5).
+#[test]
+fn the_binary_reader_accepts_a_chain_of_95_operators() {
+    let reads = |operators: usize| {
+        let p = command("", &vec!["true"; operators + 1].join(" || "));
+        v2::from_binary(&v2::to_binary(&p[0])).is_ok()
+    };
+    assert!(reads(95));
+    assert!(!reads(96));
 }

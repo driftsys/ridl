@@ -135,6 +135,7 @@ older consumer, built against the version before the change.
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | None                                                                                                                                                                                                                          | identical                                                 | unchanged        | unchanged                                                                         | accepted: the hash is the provider's own                        |
 | A doc comment, a label or `deprecated` changes                                                                                                                                                                                | compatible                                                | unchanged        | unchanged                                                                         | accepted: the hash is the provider's own                        |
+| The alias of an import that a contract clause names changes                                                                                                                                                                   | breaking                                                  | unchanged        | unchanged: the hash did not change                                                | accepted: the hash is the provider's own                        |
 | A declaration is added that no interface reaches                                                                                                                                                                              | compatible                                                | unchanged        | unchanged                                                                         | accepted: the hash is the provider's own                        |
 | A compatible change to an interface, or to a declaration that an interface reaches, other than the next two rows                                                                                                              | compatible                                                | changes          | the earlier hashes stay, and the previous one joins                               | accepted: the earlier hash is in the list                       |
 | A change that `ridl diff` judges compatible without `--encoding`, but that breaks an encoding, such as a field append to a struct held inline in podbuf                                                                       | compatible                                                | changes          | the descriptor's list is empty; the history file restarts with the new hash alone | refused with `catalog_mismatch`: the earlier hash is not listed |
@@ -308,19 +309,21 @@ matches its own snapshots and context, remote evidence meets
 proved podbuf break, even at an unchanged hash, or another breaking change that
 changes the hash restarts the file with the new hash alone. Opening a strict
 enum or enum set, or lowering the count of a nested member, also restarts the
-chain when the hash changes. A remote struct held inline that became another
-kind of declaration restarts it even at an unchanged hash. An unmarked legacy
-file contributes only its first hash. The rules are in the
-[`ridl baseline` reference](cli-reference.md#ridl-baseline). Both commands judge
-the change for every supported encoding ([ADR-0031][adr-0031] decision 13). A
-struct held inline whose head reaches a type from a remote package (an
-`[imports]` unit) is laid out with each side's own context: retained evidence
-for a snapshot directory, and verified remote packages from that side's compile
-for source. Neither side borrows remote definitions from the other. The
-[ADR-0031][adr-0031] decision 13 owns the remote evidence rule; the
-[CLI reference](cli-reference.md#ridl-baseline) owns the recovery procedure for
-affected units, including type-only units and units that reach another unit's
-declarations.
+chain when the hash changes, and so does a snapshot that does not prove what a
+name of a contract clause meant
+([resolved contract names](stability.md#resolved-contract-names)). A remote
+struct held inline that became another kind of declaration restarts it even at
+an unchanged hash. An unmarked legacy file contributes only its first hash. The
+rules are in the [`ridl baseline` reference](cli-reference.md#ridl-baseline).
+Both commands judge the change for every supported encoding
+([ADR-0031][adr-0031] decision 13). A struct held inline whose head reaches a
+type from a remote package (an `[imports]` unit) is laid out with each side's
+own context: retained evidence for a snapshot directory, and verified remote
+packages from that side's compile for source. Neither side borrows remote
+definitions from the other. The [ADR-0031][adr-0031] decision 13 owns the remote
+evidence rule; the [CLI reference](cli-reference.md#ridl-baseline) owns the
+recovery procedure for affected units, including type-only units and units that
+reach another unit's declarations.
 
 For a unit with a published snapshot, a file that cannot be read, or that has a
 line that is neither a comment nor a hash, or that lists a hash twice, stops
@@ -359,7 +362,10 @@ The list is empty in these cases:
 - remote evidence for an affected unit does not meet [ADR-0031][adr-0031]
   decision 13;
 - the unit has a breaking or non-composing compatible change and the current
-  hash differs from the first hash of the file.
+  hash differs from the first hash of the file;
+- the current hash differs from the first hash of the file and the baseline does
+  not prove what a name of a contract clause meant
+  ([resolved contract names](stability.md#resolved-contract-names)).
 
 A build with an error diagnostic writes no list. A build whose only errors are
 `RSDL-7xx` still writes its artifacts, with an empty list.

@@ -1075,10 +1075,11 @@ fn rpc_timing(decl: &v2::Decl) -> Option<Option<&v2::Timing>> {
 /// A `require` is a precondition the caller must meet: adding one, or rewriting
 /// one, rejects callers that were legal. An `ensure` is a postcondition the
 /// caller may rely on: removing one, or rewriting one, withdraws a guarantee.
-/// Clause text is compared verbatim — the classifier never tries to prove that
-/// one clause implies another (ADR-0008 decision 14), so a rewrite reads as an
-/// addition on the `require` side and as a removal on the `ensure` side, and
-/// both are breaking.
+/// Clause text is compared verbatim, and so is what each name of it means
+/// ([`same_clause`]). The classifier never tries to prove that one clause
+/// implies another (ADR-0008 decision 14), so a rewrite, or a name that means
+/// another declaration, reads as an addition on the `require` side and as a
+/// removal on the `ensure` side, and both are breaking.
 fn contract(change: &Change, old: &v2::Package, new: &v2::Package) -> Verdict {
     let Some((container, member)) = member_path(change) else {
         return Verdict::Breaking;
@@ -1104,16 +1105,26 @@ fn contract(change: &Change, old: &v2::Package, new: &v2::Package) -> Verdict {
 /// The same canonical text fixes the operators and literal values. Every
 /// snapshot records which signals and parameters the clause reads. Compare the
 /// resolved bindings, in source order, only when both sides have a tree.
+/// `signal_refs` holds `Interface.signal`, and a clause reads signals of its own
+/// interface only, so the interface name is left out: a rename keeps the clause.
 pub(crate) fn same_clause(a: &v2::Contract, b: &v2::Contract) -> bool {
     a.kind == b.kind
         && a.source == b.source
-        && a.signal_refs == b.signal_refs
+        && signals(a).eq(signals(b))
         && a.param_refs == b.param_refs
         && a.uses_result == b.uses_result
         && match (&a.tree, &b.tree) {
             (Some(left), Some(right)) => left.nodes().map(binding).eq(right.nodes().map(binding)),
             _ => true,
         }
+}
+
+fn signals(clause: &v2::Contract) -> impl Iterator<Item = &str> {
+    let name = |signal: &'_ String| signal.rfind('.').map_or(0, |dot| dot + 1);
+    clause
+        .signal_refs
+        .iter()
+        .map(move |signal| &signal[name(signal)..])
 }
 
 fn binding(node: &v2::ContractExpr) -> (i32, &str) {
@@ -1216,7 +1227,7 @@ fn find_interaction<'a>(
 
 /// The old side's interaction under a `<package>/<container>/<member>` path,
 /// with the container resolved by [`find_old_shape`].
-pub(crate) fn find_old_interaction<'a>(
+fn find_old_interaction<'a>(
     old: &'a v2::Package,
     new: &v2::Package,
     container: &str,
@@ -1655,7 +1666,8 @@ pub fn explain(category: Category) -> &'static str {
             "  breaking    a require added or its text changed, or an ensure removed or\n",
             "              its text changed. Clause text is compared verbatim: the\n",
             "              classifier does not prove that one clause implies another\n",
-            "              (ADR-0008 d14)"
+            "              (ADR-0008 d14). Also a name of an unchanged text that means\n",
+            "              another declaration, or became a signal or a parameter"
         ),
         Category::InteractionClassChanged => concat!(
             "A name-paired interaction's family or operation shape changed\n",

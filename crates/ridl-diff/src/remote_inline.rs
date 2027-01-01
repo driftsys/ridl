@@ -1,6 +1,7 @@
 //! Changes of remote declarations attributed to published consumer uses
 //! (ADR-0031 decision 13).
 //!
+//! A contract clause uses the constants and the enums that it names.
 //! Each remote declaration that a surviving old use reaches is compared by the
 //! rules of a local declaration, and each breaking change is reported at the
 //! consumer path, once per path, remote declaration, member and category. A
@@ -182,6 +183,20 @@ fn walk_holders<'a>(
                         kind: Some(v2::field_type::Kind::Named(reference.clone())),
                     });
                 }
+                // A clause reads the constants and the enums it names, so they are
+                // judged as a used type is. The names are known with a tree only.
+                roots.extend(
+                    crate::classify::contracts(interaction)
+                        .unwrap_or_default()
+                        .iter()
+                        .filter_map(|clause| clause.tree.as_ref())
+                        .flat_map(v2::ContractExpr::nodes)
+                        .filter(|node| !node.canonical.is_empty())
+                        .map(|node| v2::FieldType {
+                            optional: false,
+                            kind: Some(v2::field_type::Kind::Named(node.canonical.clone())),
+                        }),
+                );
                 for ty in roots {
                     // Exact arrays at the root have no head. Inside a
                     // head or descriptor element, they fix element offsets.

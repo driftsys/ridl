@@ -379,9 +379,10 @@ enum Origin {
     Expr,
 }
 
-/// Pushes every type name `decl` references, every name chain inside its
-/// contract clauses, and a constant's value taken whole, each tagged with
-/// `context`, the package `decl` belongs to.
+/// Pushes every type name `decl` references, every declaration its contract
+/// clauses name, and a constant's value taken whole, each tagged with
+/// `context`, the package `decl` belongs to. A clause without a tree pushes
+/// every name chain of its text.
 fn collect_refs(decl: &Decl, context: usize, out: &mut Vec<Pending>) {
     // The visitor is written once, over `&mut`, so that the rewrite in
     // `reduced_unit` and this read share one exhaustive walk; the clone
@@ -410,40 +411,53 @@ fn collect_refs(decl: &Decl, context: usize, out: &mut Vec<Pending>) {
     });
 }
 
-// The expression grammar admits neither @ nor { outside strings. Copy
-// literals and local names verbatim, including any marker inside quotes.
+/// Replaces each clause with its text for the hash and clears its tree. A tree
+/// whose offsets do not describe the text stays, so that its names are hashed.
 fn reduce_contracts(decl: &mut Decl, home: &str) {
     visit_contracts(decl, &mut |clause| {
-        let Some(tree) = clause.tree.take() else {
-            return;
-        };
-        let mut text = String::new();
-        let mut start = 0;
-        for node in tree.nodes() {
-            if !node
-                .canonical
-                .rsplit_once('.')
-                .is_some_and(|(package, _)| package != home)
-            {
-                continue;
-            }
-            let at = node.offset as usize;
-            let source = &clause.source;
-            if let Some(before) = source.get(start..at)
-                && source[at..].starts_with(&node.token)
-            {
-                text.push_str(before);
-                text.push_str("@{");
-                text.push_str(&node.canonical);
-                text.push('}');
-                start = at + node.token.len();
-            }
-        }
-        if start != 0 {
-            text.push_str(&clause.source[start..]);
+        if let Some(text) = clause
+            .tree
+            .as_ref()
+            .and_then(|tree| marked(clause, tree, home))
+        {
             clause.source = text;
+            clause.tree = None;
         }
     });
+}
+
+/// The text of a clause with each name of another package written as
+/// `@{package.Name}`. The expression grammar admits neither `@` nor `{` outside
+/// a string. Literals, with any marker inside quotes, and local names are
+/// copied. `None` when a token is not at its offset.
+fn marked(
+    clause: &crate::v2::Contract,
+    tree: &crate::v2::ContractExpr,
+    home: &str,
+) -> Option<String> {
+    let mut text = String::new();
+    let mut start = 0;
+    for node in tree.nodes() {
+        if !node
+            .canonical
+            .rsplit_once('.')
+            .is_some_and(|(package, _)| package != home)
+        {
+            continue;
+        }
+        let at = node.offset as usize;
+        let before = clause.source.get(start..at)?;
+        if !clause.source[at..].starts_with(&node.token) {
+            return None;
+        }
+        text.push_str(before);
+        text.push_str("@{");
+        text.push_str(&node.canonical);
+        text.push('}');
+        start = at + node.token.len();
+    }
+    text.push_str(&clause.source[start..]);
+    Some(text)
 }
 
 /// Calls `f` on each command or query clause.

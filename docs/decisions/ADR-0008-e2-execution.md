@@ -744,15 +744,17 @@ disagreeing sources is the correct one.
     changes. Returning what the pipeline already computed keeps the sequence in
     one place.
 
-    What is genuinely not available by another route is the **alias mapping**. A
-    lowered `Contract` carries only canonical source text, which spells the
-    locally bound name, so an alias can be resolved only through the resolver's
-    own symbol map. Reconstructing it by indexing declarations by their bare
-    name across packages is not equivalent and is rejected: it mis-binds under
-    an import alias, where the local name is the alias while the declaration
-    keeps its own, and under a cross-package name collision. For a correctness
-    tool an approximation that silently binds the wrong declaration is worse
-    than a visible skip.
+    What was genuinely not available by another route is the **alias mapping**
+    (amended 2027-01-01: `Contract.tree` now records the declaration that each
+    name means, so this reason applies to text-only snapshots and to the
+    evaluator, which parses the text). A lowered `Contract` then carried only
+    canonical source text, which spells the locally bound name, so an alias can
+    be resolved only through the resolver's own symbol map. Reconstructing it by
+    indexing declarations by their bare name across packages is not equivalent
+    and is rejected: it mis-binds under an import alias, where the local name is
+    the alias while the declaration keeps its own, and under a cross-package
+    name collision. For a correctness tool an approximation that silently binds
+    the wrong declaration is worse than a visible skip.
 
     _What it preserves._ Decision 9's tool-qualification boundary is unchanged.
     Both fields are outputs the pipeline already produced; nothing about

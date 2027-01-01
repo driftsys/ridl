@@ -48,13 +48,7 @@ list of earlier catalog hashes the toolchain judged compatible with the current
 catalog, and a provider accepts an `attach` that names one of them (frame
 specification §6.1). `ridl baseline` records the chain, `ridl build` emits the
 list from it, both through `ridl diff`'s classifier scoped to the unit, and a
-breaking change restarts it. **Amended 2027-01-01 — decision 15, resolved
-contract names.** Both hashes use the declaration names in `Contract.tree` when
-available. A transition from a text-only snapshot can restart compatible history
-even when the ordinary diff reports no change. ADR-0029 records the approved
-hash change.
-
-The reasoning trail is
+breaking change restarts it. The reasoning trail is
 [the catalog compatibility design note](../archive/2026-10-09-catalog-compat-design.md)
 (lane H stage H2, ruling R-1 of its driver); the implementation is its plan,
 tracked as driftsys/ridl#787. Decisions 1 to 14 are unchanged.
@@ -151,6 +145,11 @@ This ADR was accepted under the delegated authority recorded in
 [ADR-0005](ADR-0005-agent-enablement.md)'s working model — the design note was
 written for review, and execution of roadmap stories E9.1 to E9.3 needs the
 decisions fixed rather than pending.
+
+**Amended 2027-01-01 — decision 15, resolved contract names.** Both hashes use
+the declaration names in `Contract.tree` when available. A transition from a
+text-only snapshot can restart compatible history even when the ordinary diff
+reports no change. ADR-0029 records the approved hash change.
 
 ## Context
 
@@ -532,14 +531,15 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     in a test comment: prost's decode limit binds on IR this toolchain
     produces.** For legal source whose composite nesting sits between roughly 50
     levels (arrays; roughly 33 for tuples — decision 12's arithmetic against
-    prost's non-configurable limit of 100 message levels) and the 128 the parser
-    admits, `from_binary` refuses what `to_binary` wrote, while JSON now
-    round-trips the same package. Decision 9 names binary the canonical
-    encoding, so a canonical encoding that cannot round-trip a legal package is
-    a known limit worth stating — "the cap cannot bind on IR this toolchain
-    produces" above is a claim about JSON specifically. The limit predates this
-    amendment, and prost does not expose it for configuration, so it is
-    recorded, not fixed.
+    prost's non-configurable limit of 100 message levels; since 2027-01-01 also
+    from 96 chained operators in a contract clause, one level per operator) and
+    the 128 the parser admits, `from_binary` refuses what `to_binary` wrote,
+    while JSON now round-trips the same package. Decision 9 names binary the
+    canonical encoding, so a canonical encoding that cannot round-trip a legal
+    package is a known limit worth stating — "the cap cannot bind on IR this
+    toolchain produces" above is a claim about JSON specifically. The limit
+    predates this amendment, and prost does not expose it for configuration, so
+    it is recorded, not fixed.
 
     **Corrected 2026-09-22, on two facts.** First, the numbers. The limit is
     exact rather than "roughly": `from_binary` reads 100 message levels below
@@ -652,9 +652,10 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     kind, or if `signal_refs`, `param_refs` or `uses_result` differ. Also
     restart if the text side alone reaches a declaration, since the scan could
     include unrelated declarations. An interface that moved to another package
-    of the unit is compared with its clauses in the older package. This restart
-    prints a note and leaves the exit code at 0. An unchanged hash keeps its
-    history under the existing evidence rules below.
+    of the unit is compared with its clauses in the older package, by the
+    pairing of the diff. The text proves only a name that the older package
+    declares itself. This restart prints a note and leaves the exit code at 0.
+    An unchanged hash keeps its history under the existing evidence rules below.
 
     **The interface hash (amendment of 2026-12-31).** For each declared
     interface or inline service shape, hash the ASCII bytes of

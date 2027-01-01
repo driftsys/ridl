@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::classify::{contracts, find_old_interaction};
+use crate::classify::{contracts, same_clause};
 use ridl_ir::catalog_hash::reachable_decls;
 use ridl_ir::v2::{self, Package, unit_of};
 
@@ -96,45 +96,51 @@ impl<'a> UnitVerdicts<'a> {
     pub fn uncertain_contracts(&self, unit: &str) -> bool {
         let mut legacy_old = false;
         let mut legacy_new = false;
-        for new in self.new.iter().copied().filter(|p| unit_of(p) == unit) {
-            for shape in new.shapes() {
+        let of_unit = |packages: &[&'a Package]| -> Vec<&'a Package> {
+            let held = packages.iter().copied();
+            held.filter(|p| unit_of(p) == unit).collect()
+        };
+        let (olds, news) = (of_unit(&self.old), of_unit(&self.new));
+        // The pairs of the diff itself: an interface that moved to another
+        // package is one pair, and two packages that each hold an interface of
+        // one name are not.
+        let matching = crate::walk::Matching::new(&olds, &news);
+        for old in olds {
+            let same_name = news.iter().copied().find(|p| p.name == old.name);
+            let pairs = matching.pairs_for(old, same_name);
+            for shape in old.shapes() {
+                let Some((new, paired)) = pairs.get(&(shape.is_inline(), shape.name)) else {
+                    continue;
+                };
                 for member in &shape.interface.interactions {
-                    let Some(after) = contracts(member) else {
+                    let after = paired.interface.interactions.iter();
+                    let Some(before) = contracts(member) else {
                         continue;
                     };
-                    // An interface keeps its number when it moves to another
-                    // package of the unit, so look in every old package.
-                    for old in self.old.iter().copied().filter(|p| unit_of(p) == unit) {
-                        let Some(before) = find_old_interaction(old, new, shape.name, &member.name)
-                            .and_then(contracts)
-                        else {
-                            continue;
-                        };
-                        for a in before {
-                            for b in after
-                                .iter()
-                                .filter(|b| a.kind == b.kind && a.source == b.source)
-                            {
-                                let (tree, legacy) = match (&a.tree, &b.tree) {
-                                    (None, Some(tree)) => {
-                                        legacy_old = true;
-                                        (tree, old)
-                                    }
-                                    (Some(tree), None) => {
-                                        legacy_new = true;
-                                        (tree, new)
-                                    }
-                                    _ => continue,
-                                };
-                                if a.param_refs != b.param_refs
-                                    || a.signal_refs != b.signal_refs
-                                    || a.uses_result != b.uses_result
-                                    || tree.nodes().any(|node| {
-                                        !node.canonical.is_empty() && !legacy_declares(legacy, node)
-                                    })
-                                {
-                                    return true;
+                    let Some(after) = after
+                        .filter(|other| other.name == member.name)
+                        .find_map(contracts)
+                    else {
+                        continue;
+                    };
+                    for a in before {
+                        // A clause that differs otherwise is a change of its own.
+                        for b in after.iter().filter(|b| same_clause(a, b)) {
+                            let (tree, legacy) = match (&a.tree, &b.tree) {
+                                (None, Some(tree)) => {
+                                    legacy_old = true;
+                                    (tree, old)
                                 }
+                                (Some(tree), None) => {
+                                    legacy_new = true;
+                                    (tree, *new)
+                                }
+                                _ => continue,
+                            };
+                            if tree.nodes().any(|node| {
+                                !node.canonical.is_empty() && !legacy_means(legacy, node)
+                            }) {
+                                return true;
                             }
                         }
                     }
@@ -195,15 +201,14 @@ impl<'a> UnitVerdicts<'a> {
     }
 }
 
-// A declaration of another kind cannot establish the old binding.
-fn legacy_declares(package: &Package, node: &v2::ContractExpr) -> bool {
+/// Whether the clause text of `package`, which has no tree, means by this name
+/// the declaration the tree records. The text proves it only for a name that
+/// `package` declares itself, as the same kind of declaration.
+fn legacy_means(package: &Package, node: &v2::ContractExpr) -> bool {
     use v2::{contract_expr::Kind, decl::Kind as Decl};
-    let Some((owner, name)) = node.canonical.rsplit_once('.') else {
-        return false;
-    };
-    owner == package.name
+    node.canonical == format!("{}.{}", package.name, node.token)
         && package.decls.iter().any(|d| {
-            d.name == name
+            d.name == node.token
                 && matches!(
                     (node.kind(), &d.kind),
                     (Kind::Constant, Some(Decl::ConstDef(_)))

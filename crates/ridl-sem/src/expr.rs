@@ -1080,7 +1080,7 @@ fn normalize_literal(kind: SyntaxKind, text: &str) -> String {
 
 /// The references `expr` reads, resolved against `scope` in the same order
 /// [`check_contract_expr`] resolves them. The enum type name of an
-/// `Enum.MEMBER` access is not a read and is not collected.
+/// `Enum.MEMBER` access is not a read: it is collected in `enum_types` only.
 pub fn collect_refs(expr: &ast::Expr, scope: &ContractScope) -> ExprRefs {
     let mut refs = ExprRefs::default();
     walk_refs(expr, scope, &mut refs);

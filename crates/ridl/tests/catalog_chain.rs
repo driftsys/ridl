@@ -3346,10 +3346,66 @@ fn legacy_clause_history() {
     let (code, stderr) = baseline(&root);
     assert_eq!(code, 0, "{stderr}");
     assert!(
-        stderr.contains("the history of compatible catalogs restarts"),
-        "{stderr}"
+        !stderr.contains("the history of compatible catalogs restarts"),
+        "a breaking change draws no note: {stderr}"
     );
     let lines = history_lines(&root);
     assert_eq!(lines.len(), 1);
     assert_ne!(lines, first);
+}
+
+/// An unchanged source whose clause names an imported constant: the older
+/// snapshot does not show what the name meant, so both commands say so and
+/// drop the earlier catalogs, with exit 0.
+#[test]
+fn an_older_snapshot_with_an_imported_constant_restarts_the_history() {
+    let dir = TempDir::new("legacy-import");
+    let out = TempDir::new("legacy-import-out");
+    let source = "package veh.cluster\nimport veh.cluster.base.LIMIT\nimport veh.cluster.base.Count\ninterface Api { command set(level: Count) [require level <= LIMIT] @[..50ms] }";
+    dir.write(
+        "base/base.ridl",
+        "package veh.cluster.base\ntype Count: integer [0..100]\nconst LIMIT: Count = 10\n",
+    );
+    let root = set_source(&dir, source);
+    publish(&root);
+    // The snapshots and the history as the release before clause trees wrote them.
+    let packages: Vec<_> = ["veh.cluster", "veh.cluster.base"]
+        .into_iter()
+        .map(|name| {
+            let snapshot = baseline_dir(&root).join(format!("{name}.ir.json"));
+            let mut package = ridl_ir::v2::load_ir_json(&snapshot).unwrap();
+            for interface in &mut package.interfaces {
+                let Some(ridl_ir::v2::decl::Kind::CommandDef(set)) =
+                    &mut interface.interactions[0].kind
+                else {
+                    panic!("the fixture has one command")
+                };
+                set.contracts[0].tree = None;
+            }
+            std::fs::write(snapshot, ridl_ir::v2::to_json_pretty(&package).unwrap()).unwrap();
+            package
+        })
+        .collect();
+    let packages: Vec<_> = packages.iter().collect();
+    let context =
+        ridlc::baseline_context::capture_context(&packages, &[], &Default::default()).unwrap();
+    ridlc::baseline_context::write_context(&baseline_dir(&root), &context).unwrap();
+    let head: String = ridl_ir::catalog_hash::catalog_hash(UNIT, &packages)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let earlier = "ab".repeat(32);
+    std::fs::write(
+        baseline_dir(&root).join(format!("{UNIT}.catalogs")),
+        format!("# history rules: 1\n{head}\n{earlier}\n"),
+    )
+    .unwrap();
+    for stderr in history_notes(&root, out.path()) {
+        assert!(stderr.contains("lacks the resolved names"), "{stderr}");
+    }
+    let compatible = &describe(out.path(), UNIT)["compatible"];
+    assert_eq!(compatible.as_array().map(Vec::len), Some(0), "{compatible}");
+    let lines = history_lines(&root);
+    assert_eq!(lines.len(), 1);
+    assert_ne!(lines, [head]);
 }

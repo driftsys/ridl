@@ -317,12 +317,14 @@ differing only in the list have the same hash. The rule is
   that became another kind of declaration. The
   [CLI reference](../book/cli-reference.md#ridl-baseline) owns the recovery
   procedure for affected units, including type-only units. A changed hash with a
-  breaking or non-composing compatible change also restarts the chain. A unit
-  with no snapshot in the replaced baseline or no file starts with the one new
-  hash. A hash recorded at publication is never recomputed from a snapshot. The
-  file of a unit with a snapshot in the replaced baseline is read, and one that
-  cannot be read or parsed stops the publication, exit 2, naming the file and
-  the line; the file of a unit with no such snapshot is not read.
+  breaking or non-composing compatible change also restarts the chain, and so
+  does a changed hash when a snapshot without clause trees does not prove what a
+  name of a contract clause meant (ADR-0014 decision 15). A unit with no
+  snapshot in the replaced baseline or no file starts with the one new hash. A
+  hash recorded at publication is never recomputed from a snapshot. The file of
+  a unit with a snapshot in the replaced baseline is read, and one that cannot
+  be read or parsed stops the publication, exit 2, naming the file and the line;
+  the file of a unit with no such snapshot is not read.
 - **A chain is carried only when its head describes the snapshots beside it.**
   Before any of the rules above carries a file, its first hash is compared with
   the hash recomputed from the replaced baseline's own snapshots and context of
@@ -378,20 +380,21 @@ differing only in the list have the same hash. The rule is
   no proved podbuf break for the unit; decision 13 owns the evidence rule for
   affected units. The list is empty for a proved podbuf break, or for a remote
   struct held inline that became another kind of declaration, even when the hash
-  is unchanged. It is also empty for a `Breaking` verdict or a non-composing
-  compatible change when the current hash is not the file's first hash, for a
-  file whose first hash is not the hash recomputed from the baseline's own
-  snapshots and context of the unit, for a workspace with no `.ridl/baseline/`
-  directory or one holding no `.ir.json` snapshot, for a unit with no package in
-  the baseline (a file left under its name is not read), and for a unit with no
-  file. A tree with a proved podbuf break, or a changed catalog and a breaking
-  or non-composing compatible change, is built with an empty list, and the
-  recorded chain is not changed until the next publication. A baseline with at
-  least one `<unit>.catalogs` file that cannot be loaded, and a file that cannot
-  be read, are exit 2; a baseline with no such file is not loaded. A compile
-  with an error diagnostic gets no list, and its baseline is not read. When the
-  workspace names `[imports]` and a list is computed, the build prints a note
-  that a unit's list covers the workspace's own packages only.
+  is unchanged. It is also empty for a `Breaking` verdict, a non-composing
+  compatible change or a clause name that the baseline does not prove, when the
+  current hash is not the file's first hash, for a file whose first hash is not
+  the hash recomputed from the baseline's own snapshots and context of the unit,
+  for a workspace with no `.ridl/baseline/` directory or one holding no
+  `.ir.json` snapshot, for a unit with no package in the baseline (a file left
+  under its name is not read), and for a unit with no file. A tree with a proved
+  podbuf break, or a changed catalog and a breaking or non-composing compatible
+  change, is built with an empty list, and the recorded chain is not changed
+  until the next publication. A baseline with at least one `<unit>.catalogs`
+  file that cannot be loaded, and a file that cannot be read, are exit 2; a
+  baseline with no such file is not loaded. A compile with an error diagnostic
+  gets no list, and its baseline is not read. When the workspace names
+  `[imports]` and a list is computed, the build prints a note that a unit's list
+  covers the workspace's own packages only.
 - **One runtime reads the list.** The generated face compares only its own
   `CATALOG` (ADR-0023 decision 8), and no generated code accepts an `attach` on
   the strength of the list. The frame specification (its As-built note and §6.1)

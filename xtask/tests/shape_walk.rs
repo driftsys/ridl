@@ -676,9 +676,15 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-diff/tests/contracts.rs",
-        lines: 2,
-        why: "a test setting the number and the provisional flag of the single \
-              fixture interface, which moves to another package",
+        lines: 4,
+        why: "tests setting the number and the provisional flag of the single \
+              fixture interface, adding a second one, and editing one clause",
+    },
+    Allowed {
+        path: "crates/ridl/tests/catalog_chain.rs",
+        lines: 1,
+        why: "a test removing the clause tree of the single fixture interface, \
+              to write a snapshot as an earlier release did",
     },
     Allowed {
         path: "crates/ridl-diff/src/classify/classify_tests.rs",
