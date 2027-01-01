@@ -438,7 +438,7 @@ other entry below is Accepted.
   needs an allocator for its server face (driftsys/ridl#1554). Its 2026-12-23
   amendment, on decision 12, records that a participant is not excluded from
   what it sends, also over two separate port values of one attached instance. A
-  2027-01-01 amendment of decisions 2, 3 and 11 adds `Interface::HASH`,
+  2027-01-01 amendment of decisions 2, 3, 10 and 11 adds `Interface::HASH`,
   `PortSource::consumer_for` and `port::ScopedPort`, a port restricted to one
   side of one interface.
 

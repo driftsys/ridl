@@ -218,19 +218,21 @@ subscribes to events and makes calls. The provider side publishes signals,
 raises events and handles calls. Both sides preserve the encoding, clock and
 wake operations.
 
-Commit, acknowledgement, reply, settlement and stream operations by correlation
-or claim ID check only the side. They carry no interface number, so the runtime
-must isolate staged writes and call state on the handle.
+Commit, and every operation by correlation or claim ID, such as a reply, a
+settlement or `forget`, check only the side. They carry no interface number, so
+the runtime must isolate staged writes and call state on the handle.
 
 The wrapper skips an event of another interface, and settles a claim of another
 interface with `Contract::UnknownInteraction` before it reads the next one, so a
-foreign entry does not end the generated `serve`. If that settlement fails, the
-wrapper reports `ReadError::Detached`. `Short` and `ShortClaim` carry no
-interface number and are forwarded unchanged: a foreign entry that is longer
-than the buffer stays first in the queue, and the generated `serve` settles such
-a claim `Transport::Corrupt`. To exclude both, the runtime gives the wrapper a
-handle that has served and subscribed to nothing, and a provider calls
-`Handler::serve` before it reads a claim, as the generated `serve` does.
+foreign entry does not end the generated `serve`. These settlements do not count
+against the claim budget of `serve`. If such a settlement fails with an error
+other than `UnknownClaim`, the wrapper reports `ReadError::Detached`. `Short`
+and `ShortClaim` carry no interface number and are forwarded unchanged: a
+foreign entry that is longer than the buffer stays first in the queue, and the
+generated `serve` settles such a claim `Transport::Corrupt`. To exclude foreign
+entries, the runtime gives the wrapper a handle that has served and subscribed
+to nothing, and a provider calls `Handler::serve` before it reads a claim, as
+the generated `serve` does.
 
 ## The interaction descriptors
 

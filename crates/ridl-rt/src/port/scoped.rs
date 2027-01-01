@@ -18,17 +18,19 @@ pub enum Side {
 /// binding check. It performs no hash comparison.
 ///
 /// An operation that names an interface is forwarded only for this interface
-/// and its instances, and only on its side. An operation that names none —
-/// commit, acknowledgement, reply, settlement, the stream operations — checks
-/// only the side, because only the handle knows which calls and staged writes
+/// and its instances, and only on its side. A wake interest in an event or a
+/// claim is the exception: its interface is checked, its side is not. An
+/// operation that names no interface, such as a commit, a settlement or an
+/// operation by correlation, checks only the side, because only the handle knows which calls and staged writes
 /// it affects. [`Clock::now`] and the wake interests that name no interface
 /// are forwarded on both sides.
 ///
 /// [`EventSource::next`] skips an occurrence of another interface.
 /// [`Handler::next_claim`] settles a claim of another interface with
 /// [`Contract::UnknownInteraction`], so that its caller can finish, and reads
-/// the next one. Neither returns the bytes it skipped. A failed settlement is
-/// reported as [`ReadError::Detached`], and the runtime must close the handle.
+/// the next one. Neither returns the bytes it skipped. When the settlement fails
+/// and the claim may still be open, `next_claim` reports
+/// [`ReadError::Detached`], and the runtime must close the handle.
 ///
 /// [`ReadError::Short`] and [`ReadError::ShortClaim`] are forwarded as they
 /// are: they name no interface, so the wrapper cannot tell a foreign entry from

@@ -203,7 +203,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/descriptor_generation.rs",
-        lines: 7,
+        lines: 8,
         why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, not of \
               `Package::interfaces`: the model's list is lowered from \
               `Package::shapes()`, and the test finds the named `Cabin` \
@@ -400,7 +400,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-ir/src/catalog_hash.rs",
-        lines: 71,
+        lines: 72,
         why: "the reduced unit's own `interfaces` field, which the hash \
               fills from a `shapes()` walk over every package of the unit, or \
               from one shape and the shapes it nests, sorts and blanks; the rest are test fixtures that build or \

@@ -65,12 +65,12 @@ An `internal` interface's descriptors are `pub(crate)` (see "The consumer
 face"). For each interface shape reached through `Package::shapes()`, the
 emitter writes:
 
-- a unit struct with an `Interface` impl carrying `CATALOG`, `HASH`, `NUMBER`,
-  `PROVISIONAL`, `NAME` and `MEMBERS`, and `NESTED` for an interface that has a
-  nested member (see "Nested members" below), and one `Sizes<E>` impl per
-  encoding the package carries, the interface's size table in that encoding,
-  whose `MAX_BUFFER_SIZE` and `EVENT_SOURCE_BUFFER_SIZE` items size the claim
-  buffer and the next-event buffer;
+- a unit struct with an `Interface` impl carrying `CATALOG`, `HASH` when the
+  model has one, `NUMBER`, `PROVISIONAL`, `NAME` and `MEMBERS`, and `NESTED` for
+  an interface that has a nested member (see "Nested members" below), and one
+  `Sizes<E>` impl per encoding the package carries, the interface's size table
+  in that encoding, whose `MAX_BUFFER_SIZE` and `EVENT_SOURCE_BUFFER_SIZE` items
+  size the claim buffer and the next-event buffer;
 - a unit struct per interaction with an `Interaction` impl (`type Iface`,
   `const MEMBER`, `const ROW`) and the kind's trait — `Signal`, `Event`,
   `Command`, `Query` or `Fixed`;

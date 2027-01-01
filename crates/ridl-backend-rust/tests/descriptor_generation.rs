@@ -1382,6 +1382,8 @@ fn a_types_only_build_does_not_read_the_hashes() {
 #[test]
 fn interface_hash_is_optional_and_has_a_fixed_size() {
     for size in [31, 33] {
+        let errors = refused_with(|model| model.interfaces[0].hash.resize(size, 0));
+        assert!(errors[0].contains("Interface.hash"));
         let errors = refused_with(|model| {
             model.interfaces.last_mut().unwrap().hash.resize(size, 0);
         });

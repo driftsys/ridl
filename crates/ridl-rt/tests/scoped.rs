@@ -741,31 +741,34 @@ fn reports_the_program_catalog() {
     }
 }
 
-/// A port with a queue of entries, each named by its interface. It writes 42
-/// to every byte of the buffer it is given.
+/// What one read of a [`Queue`] gives: an entry of an interface with an id and
+/// a length, or an error, which consumes nothing of the output.
+type Entry = Result<(InterfaceNo, u64, usize), ReadError>;
+
+/// A port that gives `entries` in order. An entry fills its own length of the
+/// output with 42.
 struct Queue {
-    entries: Vec<InterfaceNo>,
+    entries: Vec<Entry>,
     settled: Vec<(ClaimId, Result<usize, CallError>)>,
     settlement: Result<(), SettleError>,
-    short: bool,
 }
 
-fn queue(entries: &[InterfaceNo]) -> Queue {
+fn queue(entries: &[Entry]) -> Queue {
     Queue {
         entries: entries.to_vec(),
         settled: Vec::new(),
         settlement: Ok(()),
-        short: false,
     }
 }
 
 impl Queue {
-    fn take(&mut self, out: &mut [u8]) -> Option<InterfaceNo> {
+    fn take(&mut self, out: &mut [u8]) -> Result<Option<(InterfaceNo, u64, usize)>, ReadError> {
         if self.entries.is_empty() {
-            return None;
+            return Ok(None);
         }
-        out.fill(42);
-        Some(self.entries.remove(0))
+        let entry = self.entries.remove(0)?;
+        out[..entry.2].fill(42);
+        Ok(Some(entry))
     }
 }
 
@@ -781,25 +784,23 @@ impl EventSource for &mut Queue {
     }
     fn unsubscribe(&mut self, _: InterfaceNo, _: &[Ordinal]) {}
     fn next(&mut self, out: &mut [u8]) -> Result<Option<RawOccurrence>, ReadError> {
-        Ok(self.take(out).map(event))
+        Ok(self.take(out)?.map(|(iface, _, len)| RawOccurrence {
+            len,
+            ..event(iface)
+        }))
     }
 }
-
-const SHORT: ReadError = ReadError::ShortClaim {
-    claim: ClaimId(9),
-    needed: 3,
-    trace: TRACE,
-};
 
 impl Handler for &mut Queue {
     fn serve(&mut self, _: InterfaceNo, _: &[Ordinal]) -> Result<(), ServeError> {
         unreachable!()
     }
     fn next_claim(&mut self, out: &mut [u8]) -> Result<Option<Claim>, ReadError> {
-        if self.short {
-            return Err(SHORT);
-        }
-        Ok(self.take(out).map(claim_data))
+        Ok(self.take(out)?.map(|(iface, id, len)| Claim {
+            id: ClaimId(id),
+            len,
+            ..claim_data(iface)
+        }))
     }
     fn settle(
         &mut self,
@@ -811,17 +812,35 @@ impl Handler for &mut Queue {
     }
 }
 
-const REFUSED: (ClaimId, Result<usize, CallError>) =
-    (ClaimId(9), Err(CallError::Contract(UNKNOWN)));
+/// The settlement that refuses the foreign claim `id`.
+fn refused(id: u64) -> (ClaimId, Result<usize, CallError>) {
+    (ClaimId(id), Err(CallError::Contract(UNKNOWN)))
+}
+
+const SHORT: ReadError = ReadError::Short { needed: 3 };
+const SHORT_CLAIM: ReadError = ReadError::ShortClaim {
+    claim: ClaimId(9),
+    needed: 3,
+    trace: TRACE,
+};
+
+/// Foreign entries of two bytes around one-byte entries of the scope.
+const MIXED: [Entry; 5] = [
+    Ok((OTHER, 1, 2)),
+    Ok((OTHER, 2, 2)),
+    Ok((NESTED, 3, 1)),
+    Ok((OUTER, 4, 1)),
+    Ok((OTHER, 5, 2)),
+];
 
 #[test]
 fn a_foreign_event_is_skipped_and_its_bytes_are_cleared() {
-    let mut inner = queue(&[OTHER, OTHER, NESTED, OUTER, OTHER]);
+    let mut inner = queue(&MIXED);
     let mut port = ScopedPort::new::<Outer>(&mut inner, Consumer);
     let mut out = [11; 2];
     assert_eq!(port.next(&mut out), Ok(Some(event(NESTED))));
+    assert_eq!(out, [42, 0]);
     assert_eq!(port.next(&mut out), Ok(Some(event(OUTER))));
-    assert_eq!(out, [42; 2]);
     assert_eq!(port.next(&mut out), Ok(None));
     assert_eq!(out, [0; 2]);
 }
@@ -830,40 +849,58 @@ fn a_foreign_event_is_skipped_and_its_bytes_are_cleared() {
 #[test]
 fn a_foreign_claim_is_settled_and_the_next_claim_is_read() {
     for settlement in [Ok(()), Err(SettleError::UnknownClaim)] {
-        let mut inner = queue(&[OTHER, OTHER, NESTED, OUTER, OTHER]);
+        let mut inner = queue(&MIXED);
         inner.settlement = settlement;
         let mut port = ScopedPort::new::<Outer>(&mut inner, Provider);
         let mut out = [11; 2];
-        assert_eq!(port.next_claim(&mut out), Ok(Some(claim_data(NESTED))));
-        assert_eq!(port.next_claim(&mut out), Ok(Some(claim_data(OUTER))));
-        assert_eq!(out, [42; 2]);
+        let claim = port.next_claim(&mut out).unwrap().unwrap();
+        assert_eq!((claim.id, claim.iface), (ClaimId(3), NESTED));
+        assert_eq!(out, [42, 0]);
+        let claim = port.next_claim(&mut out).unwrap().unwrap();
+        assert_eq!((claim.id, claim.iface), (ClaimId(4), OUTER));
         assert_eq!(port.next_claim(&mut out), Ok(None));
         assert_eq!(out, [0; 2]);
-        assert_eq!(inner.settled, [REFUSED; 3]);
+        assert_eq!(inner.settled, [1, 2, 5].map(refused));
     }
 }
 
 #[test]
 fn a_failed_settlement_of_a_foreign_claim_reports_a_detached_port() {
-    let mut inner = queue(&[OTHER, OUTER]);
-    inner.settlement = Err(SettleError::Detached);
-    let mut port = ScopedPort::new::<Outer>(&mut inner, Provider);
-    let mut out = [11; 2];
-    assert_eq!(port.next_claim(&mut out), Err(ReadError::Detached));
-    assert_eq!(out, [0; 2]);
-    assert_eq!(inner.settled, [REFUSED]);
-    assert_eq!(inner.entries, [OUTER]);
+    for failure in [SettleError::Detached, SettleError::TooLarge { cap: 1 }] {
+        let mut inner = queue(&MIXED);
+        inner.settlement = Err(failure);
+        let mut port = ScopedPort::new::<Outer>(&mut inner, Provider);
+        let mut out = [11; 2];
+        assert_eq!(port.next_claim(&mut out), Err(ReadError::Detached));
+        assert_eq!(out, [0; 2]);
+        assert_eq!(inner.settled, [refused(1)]);
+        assert_eq!(inner.entries, MIXED[1..]);
+    }
 }
 
+/// An error of the wrapped port is passed on as it is, on the first read and
+/// after a foreign entry. The output is not touched by the error.
 #[test]
-fn a_short_claim_is_forwarded_as_it_is() {
-    let mut inner = queue(&[OTHER]);
-    inner.short = true;
-    let mut port = ScopedPort::new::<Outer>(&mut inner, Provider);
-    let mut out = [11; 2];
-    assert_eq!(port.next_claim(&mut out), Err(SHORT));
-    assert_eq!(out, [11; 2]);
-    assert!(inner.settled.is_empty());
+fn an_error_of_the_wrapped_port_is_forwarded() {
+    for error in [SHORT, SHORT_CLAIM, ReadError::Detached] {
+        for (entries, bytes) in [
+            (vec![Err(error)], [11; 2]),
+            (vec![Ok((OTHER, 1, 2)), Err(error)], [0; 2]),
+        ] {
+            let mut out = [11; 2];
+            let mut inner = queue(&entries);
+            let mut port = ScopedPort::new::<Outer>(&mut inner, Consumer);
+            assert_eq!(port.next(&mut out), Err(error));
+            assert_eq!(out, bytes);
+
+            out = [11; 2];
+            let mut inner = queue(&entries);
+            let mut port = ScopedPort::new::<Outer>(&mut inner, Provider);
+            assert_eq!(port.next_claim(&mut out), Err(error));
+            assert_eq!(out, bytes);
+            assert_eq!(inner.settled.len(), entries.len() - 1);
+        }
+    }
 }
 
 /// The interests that name no interface reach the port on both sides.
