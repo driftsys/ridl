@@ -533,9 +533,9 @@ fn malformed(what: &str) -> EvalError {
 /// The `ast::Expr` of a one-line contract expression, parsed as the `require`
 /// clause of a minimal `ridl` file.
 ///
-/// `v2::Contract` carries a clause as canonical text and not as a tree
-/// ([`crate::expr::canonical_expr_text`]; the structured form does not exist yet), so a
-/// consumer that wants to evaluate a lowered contract parses it back. The
+/// The evaluator works on `ast::Expr`, so a consumer that wants to evaluate a
+/// lowered contract parses its canonical text back
+/// ([`crate::expr::canonical_expr_text`]); it does not read `Contract.tree`. The
 /// canonical rendering is idempotent, so this round-trips.
 ///
 /// Returns `None` when the text draws any parse diagnostic: a syntax error,

@@ -2673,10 +2673,9 @@ fn tombstones_hold_their_ordinals_in_both_interaction_stores() {
 /// The guaranteed expression subset (ridl §13) is exercised end to end.
 /// Comparison, boolean connectives, enum access, tuple-field access and
 /// duration comparison were already in the corpus; conjunction, arithmetic and
-/// a reference to a declared `const` were not. A change that restructures
-/// `Contract.source` from canonical text into an expression tree has this
-/// corpus as its regression set, so a form with no instance here is a form that
-/// restructure would land without ever having been exercised.
+/// a reference to a declared `const` were not. This corpus is the regression
+/// set of `Contract.source` and `Contract.tree`, so a form with no instance
+/// here is a form that no corpus test exercises.
 #[test]
 fn contract_clauses_cover_the_guaranteed_expression_subset() {
     let ir = checked_ir(Path::new("tests/corpus/veh-cluster"), "veh.cluster");

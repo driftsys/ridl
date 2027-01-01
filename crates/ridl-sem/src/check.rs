@@ -6011,9 +6011,11 @@ impl Checker<'_> {
             };
             let observer_id = format!("{interface}.{interaction}.{kind_text}[{index}]");
             *index += 1;
+            let (source, tree) = expr::lower(&clause, &refs, &self.resolution);
             contracts.push(v2::Contract {
                 kind: kind as i32,
-                source: expr::canonical_expr_text(&clause),
+                source,
+                tree: Some(tree),
                 signal_refs: refs
                     .signals
                     .iter()

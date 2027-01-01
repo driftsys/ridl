@@ -14,6 +14,8 @@ pub const FILE_SUFFIX: &str = ".catalogs";
 pub const HEADER: &str = "# catalogs of this unit's published baselines, newest first";
 
 /// Marks hashes judged under the current history rules (ADR-0014 decision 15).
+/// A snapshot without clause trees needs no marker of its own: the snapshot
+/// itself shows that the trees are absent.
 pub const RULE_MARKER: &str = "# history rules: 1";
 
 /// The hashes of a history file, newest first, with no duplicate.

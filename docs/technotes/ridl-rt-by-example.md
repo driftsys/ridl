@@ -971,8 +971,8 @@ stream parameters, or an upload with a byte or text reply stream, gets its
 descriptor but no method on the face.
 
 The clause translator is worth one extra sentence, because it fails loudly. The
-IR carries a contract clause only as canonical ridl text, not as an expression
-tree, so the translator accepts exactly one form —
+translator reads the canonical ridl text of a clause, not the expression tree of
+the IR, so it accepts exactly one form —
 `<subject> <comparison> <numeric literal>`, where the subject is the
 interaction's single non-stream parameter or `result` on an `ensure` — and
 **refuses every other form with a `GenerateError` rather than dropping it**. A

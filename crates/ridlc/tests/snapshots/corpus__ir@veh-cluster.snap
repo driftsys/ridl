@@ -1746,7 +1746,67 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                   "position"
                 ],
                 "usesResult": false,
-                "observerId": "VehicleStatus.setGear.require[0]"
+                "observerId": "VehicleStatus.setGear.require[0]",
+                "tree": {
+                  "kind": "KIND_BINARY",
+                  "token": "||",
+                  "offset": 30,
+                  "canonical": "",
+                  "operands": [
+                    {
+                      "kind": "KIND_BINARY",
+                      "token": "!=",
+                      "offset": 9,
+                      "canonical": "",
+                      "operands": [
+                        {
+                          "kind": "KIND_PARAMETER",
+                          "token": "position",
+                          "offset": 0,
+                          "canonical": "",
+                          "operands": []
+                        },
+                        {
+                          "kind": "KIND_ENUM_MEMBER",
+                          "token": "PARK",
+                          "offset": 25,
+                          "canonical": "",
+                          "operands": [
+                            {
+                              "kind": "KIND_ENUM_TYPE",
+                              "token": "GearPosition",
+                              "offset": 12,
+                              "canonical": "veh.common.GearPosition",
+                              "operands": []
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "KIND_BINARY",
+                      "token": "==",
+                      "offset": 46,
+                      "canonical": "",
+                      "operands": [
+                        {
+                          "kind": "KIND_SIGNAL",
+                          "token": "currentSpeed",
+                          "offset": 33,
+                          "canonical": "",
+                          "operands": []
+                        },
+                        {
+                          "kind": "KIND_LITERAL",
+                          "token": "0.0",
+                          "offset": 49,
+                          "canonical": "",
+                          "operands": []
+                        }
+                      ]
+                    }
+                  ]
+                }
               }
             ],
             "timing": {
@@ -1813,7 +1873,29 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                   "window"
                 ],
                 "usesResult": false,
-                "observerId": "VehicleStatus.getAverageSpeed.require[0]"
+                "observerId": "VehicleStatus.getAverageSpeed.require[0]",
+                "tree": {
+                  "kind": "KIND_BINARY",
+                  "token": ">",
+                  "offset": 7,
+                  "canonical": "",
+                  "operands": [
+                    {
+                      "kind": "KIND_PARAMETER",
+                      "token": "window",
+                      "offset": 0,
+                      "canonical": "",
+                      "operands": []
+                    },
+                    {
+                      "kind": "KIND_LITERAL",
+                      "token": "0ms",
+                      "offset": 9,
+                      "canonical": "",
+                      "operands": []
+                    }
+                  ]
+                }
               },
               {
                 "kind": "CONTRACT_KIND_ENSURE",
@@ -1821,7 +1903,29 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                 "signalRefs": [],
                 "paramRefs": [],
                 "usesResult": true,
-                "observerId": "VehicleStatus.getAverageSpeed.ensure[0]"
+                "observerId": "VehicleStatus.getAverageSpeed.ensure[0]",
+                "tree": {
+                  "kind": "KIND_BINARY",
+                  "token": ">=",
+                  "offset": 7,
+                  "canonical": "",
+                  "operands": [
+                    {
+                      "kind": "KIND_RESULT",
+                      "token": "result",
+                      "offset": 0,
+                      "canonical": "",
+                      "operands": []
+                    },
+                    {
+                      "kind": "KIND_LITERAL",
+                      "token": "0.0",
+                      "offset": 10,
+                      "canonical": "",
+                      "operands": []
+                    }
+                  ]
+                }
               }
             ],
             "timing": {
@@ -2705,7 +2809,37 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                         "t"
                       ],
                       "usesResult": false,
-                      "observerId": "veh.cluster.HvacCabin.setTarget.require[0]"
+                      "observerId": "veh.cluster.HvacCabin.setTarget.require[0]",
+                      "tree": {
+                        "kind": "KIND_BINARY",
+                        "token": ">=",
+                        "offset": 2,
+                        "canonical": "",
+                        "operands": [
+                          {
+                            "kind": "KIND_PARAMETER",
+                            "token": "t",
+                            "offset": 0,
+                            "canonical": "",
+                            "operands": []
+                          },
+                          {
+                            "kind": "KIND_PREFIX",
+                            "token": "-",
+                            "offset": 5,
+                            "canonical": "",
+                            "operands": [
+                              {
+                                "kind": "KIND_LITERAL",
+                                "token": "10.0",
+                                "offset": 6,
+                                "canonical": "",
+                                "operands": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
                     },
                     {
                       "kind": "CONTRACT_KIND_REQUIRE",
@@ -2715,7 +2849,37 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                       ],
                       "paramRefs": [],
                       "usesResult": false,
-                      "observerId": "veh.cluster.HvacCabin.setTarget.require[1]"
+                      "observerId": "veh.cluster.HvacCabin.setTarget.require[1]",
+                      "tree": {
+                        "kind": "KIND_BINARY",
+                        "token": ">=",
+                        "offset": 10,
+                        "canonical": "",
+                        "operands": [
+                          {
+                            "kind": "KIND_SIGNAL",
+                            "token": "cabinTemp",
+                            "offset": 0,
+                            "canonical": "",
+                            "operands": []
+                          },
+                          {
+                            "kind": "KIND_PREFIX",
+                            "token": "-",
+                            "offset": 13,
+                            "canonical": "",
+                            "operands": [
+                              {
+                                "kind": "KIND_LITERAL",
+                                "token": "40.0",
+                                "offset": 14,
+                                "canonical": "",
+                                "operands": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
                     }
                   ],
                   "timing": {
@@ -2904,7 +3068,14 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                       "signalRefs": [],
                       "paramRefs": [],
                       "usesResult": false,
-                      "observerId": "veh.cluster.HvacCabin.getBounds.require[0]"
+                      "observerId": "veh.cluster.HvacCabin.getBounds.require[0]",
+                      "tree": {
+                        "kind": "KIND_LITERAL",
+                        "token": "true",
+                        "offset": 0,
+                        "canonical": "",
+                        "operands": []
+                      }
                     },
                     {
                       "kind": "CONTRACT_KIND_ENSURE",
@@ -2912,7 +3083,45 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                       "signalRefs": [],
                       "paramRefs": [],
                       "usesResult": true,
-                      "observerId": "veh.cluster.HvacCabin.getBounds.ensure[0]"
+                      "observerId": "veh.cluster.HvacCabin.getBounds.ensure[0]",
+                      "tree": {
+                        "kind": "KIND_BINARY",
+                        "token": "<=",
+                        "offset": 11,
+                        "canonical": "",
+                        "operands": [
+                          {
+                            "kind": "KIND_FIELD",
+                            "token": "min",
+                            "offset": 7,
+                            "canonical": "",
+                            "operands": [
+                              {
+                                "kind": "KIND_RESULT",
+                                "token": "result",
+                                "offset": 0,
+                                "canonical": "",
+                                "operands": []
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "KIND_FIELD",
+                            "token": "max",
+                            "offset": 21,
+                            "canonical": "",
+                            "operands": [
+                              {
+                                "kind": "KIND_RESULT",
+                                "token": "result",
+                                "offset": 14,
+                                "canonical": "",
+                                "operands": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
                     }
                   ],
                   "timing": {
@@ -3091,7 +3300,59 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                         "level"
                       ],
                       "usesResult": false,
-                      "observerId": "veh.cluster.HvacCabin.setFan.require[0]"
+                      "observerId": "veh.cluster.HvacCabin.setFan.require[0]",
+                      "tree": {
+                        "kind": "KIND_BINARY",
+                        "token": "&&",
+                        "offset": 11,
+                        "canonical": "",
+                        "operands": [
+                          {
+                            "kind": "KIND_BINARY",
+                            "token": ">=",
+                            "offset": 6,
+                            "canonical": "",
+                            "operands": [
+                              {
+                                "kind": "KIND_PARAMETER",
+                                "token": "level",
+                                "offset": 0,
+                                "canonical": "",
+                                "operands": []
+                              },
+                              {
+                                "kind": "KIND_LITERAL",
+                                "token": "0",
+                                "offset": 9,
+                                "canonical": "",
+                                "operands": []
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "KIND_BINARY",
+                            "token": "<=",
+                            "offset": 20,
+                            "canonical": "",
+                            "operands": [
+                              {
+                                "kind": "KIND_PARAMETER",
+                                "token": "level",
+                                "offset": 14,
+                                "canonical": "",
+                                "operands": []
+                              },
+                              {
+                                "kind": "KIND_LITERAL",
+                                "token": "7",
+                                "offset": 23,
+                                "canonical": "",
+                                "operands": []
+                              }
+                            ]
+                          }
+                        ]
+                      }
                     }
                   ],
                   "timing": {
@@ -3136,7 +3397,44 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                         "level"
                       ],
                       "usesResult": false,
-                      "observerId": "veh.cluster.HvacCabin.trimFan.require[0]"
+                      "observerId": "veh.cluster.HvacCabin.trimFan.require[0]",
+                      "tree": {
+                        "kind": "KIND_BINARY",
+                        "token": "<=",
+                        "offset": 10,
+                        "canonical": "",
+                        "operands": [
+                          {
+                            "kind": "KIND_BINARY",
+                            "token": "+",
+                            "offset": 6,
+                            "canonical": "",
+                            "operands": [
+                              {
+                                "kind": "KIND_PARAMETER",
+                                "token": "level",
+                                "offset": 0,
+                                "canonical": "",
+                                "operands": []
+                              },
+                              {
+                                "kind": "KIND_LITERAL",
+                                "token": "1",
+                                "offset": 8,
+                                "canonical": "",
+                                "operands": []
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "KIND_LITERAL",
+                            "token": "7",
+                            "offset": 13,
+                            "canonical": "",
+                            "operands": []
+                          }
+                        ]
+                      }
                     },
                     {
                       "kind": "CONTRACT_KIND_REQUIRE",
@@ -3146,7 +3444,29 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                         "level"
                       ],
                       "usesResult": false,
-                      "observerId": "veh.cluster.HvacCabin.trimFan.require[1]"
+                      "observerId": "veh.cluster.HvacCabin.trimFan.require[1]",
+                      "tree": {
+                        "kind": "KIND_BINARY",
+                        "token": "<=",
+                        "offset": 6,
+                        "canonical": "",
+                        "operands": [
+                          {
+                            "kind": "KIND_PARAMETER",
+                            "token": "level",
+                            "offset": 0,
+                            "canonical": "",
+                            "operands": []
+                          },
+                          {
+                            "kind": "KIND_CONSTANT",
+                            "token": "MAX_FAN",
+                            "offset": 9,
+                            "canonical": "veh.cluster.MAX_FAN",
+                            "operands": []
+                          }
+                        ]
+                      }
                     }
                   ],
                   "timing": {
@@ -3183,7 +3503,44 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                       "signalRefs": [],
                       "paramRefs": [],
                       "usesResult": true,
-                      "observerId": "veh.cluster.HvacCabin.scaledFan.ensure[0]"
+                      "observerId": "veh.cluster.HvacCabin.scaledFan.ensure[0]",
+                      "tree": {
+                        "kind": "KIND_BINARY",
+                        "token": ">=",
+                        "offset": 11,
+                        "canonical": "",
+                        "operands": [
+                          {
+                            "kind": "KIND_BINARY",
+                            "token": "*",
+                            "offset": 7,
+                            "canonical": "",
+                            "operands": [
+                              {
+                                "kind": "KIND_RESULT",
+                                "token": "result",
+                                "offset": 0,
+                                "canonical": "",
+                                "operands": []
+                              },
+                              {
+                                "kind": "KIND_LITERAL",
+                                "token": "2",
+                                "offset": 9,
+                                "canonical": "",
+                                "operands": []
+                              }
+                            ]
+                          },
+                          {
+                            "kind": "KIND_LITERAL",
+                            "token": "0",
+                            "offset": 14,
+                            "canonical": "",
+                            "operands": []
+                          }
+                        ]
+                      }
                     }
                   ],
                   "timing": {

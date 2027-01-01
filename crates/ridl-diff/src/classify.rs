@@ -1075,10 +1075,11 @@ fn rpc_timing(decl: &v2::Decl) -> Option<Option<&v2::Timing>> {
 /// A `require` is a precondition the caller must meet: adding one, or rewriting
 /// one, rejects callers that were legal. An `ensure` is a postcondition the
 /// caller may rely on: removing one, or rewriting one, withdraws a guarantee.
-/// Clause text is compared verbatim — the classifier never tries to prove that
-/// one clause implies another (ADR-0008 decision 14), so a rewrite reads as an
-/// addition on the `require` side and as a removal on the `ensure` side, and
-/// both are breaking.
+/// Clause text is compared verbatim, and so is what each name of it means
+/// ([`same_clause`]). The classifier never tries to prove that one clause
+/// implies another (ADR-0008 decision 14), so a rewrite, or a name that means
+/// another declaration, reads as an addition on the `require` side and as a
+/// removal on the `ensure` side, and both are breaking.
 fn contract(change: &Change, old: &v2::Package, new: &v2::Package) -> Verdict {
     let Some((container, member)) = member_path(change) else {
         return Verdict::Breaking;
@@ -1093,46 +1094,57 @@ fn contract(change: &Change, old: &v2::Package, new: &v2::Package) -> Verdict {
         return Verdict::Breaking;
     };
 
-    let kind = |want: v2::ContractKind| {
-        move |clause: &&v2::Contract| v2::ContractKind::try_from(clause.kind) == Ok(want)
-    };
-    let sources = |clauses: &[v2::Contract], want: v2::ContractKind| -> Vec<String> {
-        let mut out: Vec<String> = clauses
-            .iter()
-            .filter(kind(want))
-            .map(|clause| clause.source.clone())
-            .collect();
-        out.sort();
-        out
-    };
-
-    let old_require = sources(old_clauses, v2::ContractKind::Require);
-    let new_require = sources(new_clauses, v2::ContractKind::Require);
-    let old_ensure = sources(old_clauses, v2::ContractKind::Ensure);
-    let new_ensure = sources(new_clauses, v2::ContractKind::Ensure);
-
-    if !covers(&old_require, &new_require) || !covers(&new_ensure, &old_ensure) {
+    if !covers(old_clauses, new_clauses, v2::ContractKind::Require)
+        || !covers(new_clauses, old_clauses, v2::ContractKind::Ensure)
+    {
         return Verdict::Breaking;
     }
     Verdict::Compatible
 }
 
-/// Whether every clause in `subset` appears in `superset`, counting duplicates.
-fn covers(superset: &[String], subset: &[String]) -> bool {
-    let mut remaining: Vec<&String> = superset.iter().collect();
-    for clause in subset {
-        match remaining.iter().position(|held| *held == clause) {
-            Some(index) => {
-                remaining.swap_remove(index);
-            }
-            None => return false,
+/// The same canonical text fixes the operators and literal values. Every
+/// snapshot records which signals and parameters the clause reads. Compare the
+/// resolved bindings, in source order, only when both sides have a tree.
+/// `signal_refs` holds `Interface.signal`, and a clause reads signals of its own
+/// interface only, so the interface name is left out: a rename keeps the clause.
+pub(crate) fn same_clause(a: &v2::Contract, b: &v2::Contract) -> bool {
+    a.kind == b.kind
+        && a.source == b.source
+        && signals(a).eq(signals(b))
+        && a.param_refs == b.param_refs
+        && a.uses_result == b.uses_result
+        && match (&a.tree, &b.tree) {
+            (Some(left), Some(right)) => left.nodes().map(binding).eq(right.nodes().map(binding)),
+            _ => true,
         }
+}
+
+fn signals(clause: &v2::Contract) -> impl Iterator<Item = &str> {
+    let name = |signal: &'_ String| signal.rfind('.').map_or(0, |dot| dot + 1);
+    clause
+        .signal_refs
+        .iter()
+        .map(move |signal| &signal[name(signal)..])
+}
+
+fn binding(node: &v2::ContractExpr) -> (i32, &str) {
+    (node.kind, &node.canonical)
+}
+
+/// Whether every clause of this kind appears in the superset, counting duplicates.
+fn covers(superset: &[v2::Contract], subset: &[v2::Contract], kind: v2::ContractKind) -> bool {
+    let mut remaining: Vec<_> = superset.iter().collect();
+    for clause in subset.iter().filter(|c| c.kind == kind as i32) {
+        let Some(index) = remaining.iter().position(|held| same_clause(held, clause)) else {
+            return false;
+        };
+        remaining.swap_remove(index);
     }
     true
 }
 
 /// The contract clauses of a command or query; `None` for kinds that carry none.
-fn contracts(decl: &v2::Decl) -> Option<&[v2::Contract]> {
+pub(crate) fn contracts(decl: &v2::Decl) -> Option<&[v2::Contract]> {
     use v2::decl::Kind;
     match &decl.kind {
         Some(Kind::CommandDef(def)) => Some(&def.contracts),
@@ -1654,7 +1666,8 @@ pub fn explain(category: Category) -> &'static str {
             "  breaking    a require added or its text changed, or an ensure removed or\n",
             "              its text changed. Clause text is compared verbatim: the\n",
             "              classifier does not prove that one clause implies another\n",
-            "              (ADR-0008 d14)"
+            "              (ADR-0008 d14). Also a name of an unchanged text that means\n",
+            "              another declaration, or became a signal or a parameter"
         ),
         Category::InteractionClassChanged => concat!(
             "A name-paired interaction's family or operation shape changed\n",
@@ -1715,7 +1728,8 @@ pub fn explain(category: Category) -> &'static str {
             "  breaking    any direction — the init is the value a consumer reads before\n",
             "              the first publish, so it is part of the contract (ridl 9.1)\n",
             "  remote      with per-side remote contexts, a changed init of a used remote\n",
-            "              scalar type is reported at the consumer path, with\n",
+            "              scalar type, or value of a remote constant that a contract\n",
+            "              clause names, is reported at the consumer path, with\n",
             "              `<remote declaration>: <init>` before and after (ADR-0031\n",
             "              decision 13)"
         ),

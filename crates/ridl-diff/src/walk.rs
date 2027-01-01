@@ -1592,15 +1592,7 @@ fn diff_interaction(
                     Some(params_str(&b.params)),
                 );
             }
-            if a.contracts != b.contracts {
-                emit(
-                    changes,
-                    path.to_string(),
-                    Category::ContractChanged,
-                    Some(contracts_str(&a.contracts)),
-                    Some(contracts_str(&b.contracts)),
-                );
-            }
+            diff_contracts(path, &a.contracts, &b.contracts, changes);
             // The declared RPC bounds travel as their own category, not as
             // `TimingChanged`: the `min` direction inverts on an RPC
             // (ADR-0015 decision 8).
@@ -1642,15 +1634,7 @@ fn diff_interaction(
                     Some(return_str(iface, new.ordinal, b.return_type.as_ref())),
                 );
             }
-            if a.contracts != b.contracts {
-                emit(
-                    changes,
-                    path.to_string(),
-                    Category::ContractChanged,
-                    Some(contracts_str(&a.contracts)),
-                    Some(contracts_str(&b.contracts)),
-                );
-            }
+            diff_contracts(path, &a.contracts, &b.contracts, changes);
             // As on a command: the declared RPC bounds are their own category
             // (ADR-0015 decision 8).
             if a.timing != b.timing {
@@ -2462,6 +2446,52 @@ fn params_str(params: &[v2::Param]) -> String {
         })
         .collect();
     format!("({})", rendered.join(", "))
+}
+
+/// Compares the clauses of one command or query in order.
+fn diff_contracts(path: &str, a: &[v2::Contract], b: &[v2::Contract], changes: &mut Vec<Change>) {
+    let same = |(a, b)| crate::classify::same_clause(a, b);
+    if a.len() == b.len() && a.iter().zip(b).all(same) {
+        return;
+    }
+    let (mut before, mut after) = (contracts_str(a), contracts_str(b));
+    if before == after {
+        before.push_str(&bindings_str(a));
+        after.push_str(&bindings_str(b));
+    }
+    emit(
+        changes,
+        path.to_string(),
+        Category::ContractChanged,
+        Some(before),
+        Some(after),
+    );
+}
+
+/// What the names of the clauses mean, for two clause lists with one text.
+fn bindings_str(contracts: &[v2::Contract]) -> String {
+    use v2::contract_expr::Kind;
+    let mut names = Vec::new();
+    for node in contracts
+        .iter()
+        .filter_map(|clause| clause.tree.as_ref())
+        .flat_map(v2::ContractExpr::nodes)
+    {
+        let meaning = match node.kind() {
+            Kind::Constant | Kind::EnumType => node.canonical.as_str(),
+            Kind::Signal => "a signal",
+            Kind::Parameter => "a parameter",
+            _ => continue,
+        };
+        let name = format!("{} is {meaning}", node.token);
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    if names.is_empty() {
+        return String::new();
+    }
+    format!(" where {}", names.join(", "))
 }
 
 fn contracts_str(contracts: &[v2::Contract]) -> String {

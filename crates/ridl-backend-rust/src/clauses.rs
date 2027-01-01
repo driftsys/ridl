@@ -1,9 +1,7 @@
 //! The narrow, total contract-clause translator.
 //!
-//! The IR carries a clause only as canonical ridl text in `Contract.source`,
-//! not as an expression tree — a later change replaces the text with
-//! one. So this translator accepts exactly one expression form and refuses
-//! every other:
+//! This translator reads the canonical text in `Contract.source`.
+//! It accepts one expression form and refuses every other form.
 //!
 //! - `<subject> <comparison> <numeric literal>`, where `<subject>` is the
 //!   interaction's single non-stream parameter, or `result` on an `ensure`
@@ -484,6 +482,7 @@ mod tests {
             signal_refs: Vec::new(),
             param_refs: Vec::new(),
             uses_result: false,
+            tree: None,
             observer_id: String::new(),
         }
     }

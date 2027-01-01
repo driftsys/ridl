@@ -675,6 +675,19 @@ const ALLOWED: &[Allowed] = &[
               package to provoke a verdict",
     },
     Allowed {
+        path: "crates/ridl-diff/tests/contracts.rs",
+        lines: 7,
+        why: "tests setting the number and the provisional flag of the single \
+              fixture interface, adding a second one, retiring one, editing one \
+              clause, and comparing the reduced interfaces of two fixtures",
+    },
+    Allowed {
+        path: "crates/ridl/tests/catalog_chain.rs",
+        lines: 1,
+        why: "a test removing the clause tree of the single fixture interface, \
+              to write a snapshot as an earlier release did",
+    },
+    Allowed {
         path: "crates/ridl-diff/src/classify/classify_tests.rs",
         lines: 21,
         why: "tests mutating fixture interfaces to provoke each category",

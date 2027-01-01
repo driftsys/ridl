@@ -14,8 +14,9 @@ snapshot and the built-in `ridl.std`, and any other type it cannot resolve is
 reported as breaking. Decision 14 was also amended in place on 2026-11-09, from
 the decision on driftsys/ridl#926: scalar widening is judged by consumer
 direction, and reached remote scalar constraint and representation changes are
-reported at consumer interaction paths. Each numbered decision below was taken
-to unblock the epic E2 execution plan, which lives at
+reported at consumer interaction paths. Decision 14 was amended on 2027-01-01 to
+compare resolved contract names. Each numbered decision below was taken to
+unblock the epic E2 execution plan, which lives at
 `docs/archive/2026-07-19-e2-ridl-interface-layer-plan.md` (moved from
 `docs/wip/` at epic close), and is reversible at the cost of a small refactor
 before a later epic builds on it. This ADR follows the pattern of ADR-0006 (E0)
@@ -646,9 +647,17 @@ disagreeing sources is the correct one.
     written by `ridl baseline`; `ridl diff` and the baseline-aware desk check
     read it (a registry or git ref can supply it later). This realizes general
     form §6.3's "baseline-aware ridlc" in the facade, not in `ridlc`, consistent
-    with decision 9. Contract clauses are carried in IR v2 as their canonical
-    source text; a full expression tree arrives when the E5.1 function layer
-    restructures the representation.
+    with decision 9.
+
+    **Amended (2027-01-01).** Compare clauses by kind and canonical source text.
+    When both clauses have expression trees, compare the resolved kind of each
+    name and the canonical name of each declaration too. A changed binding in
+    unchanged text is a breaking `contract_changed`, including a signal that
+    hides a constant. An alias edit still changes the text. The signals and
+    parameters that a clause reads, and its use of `result`, are compared with
+    or without trees, because every snapshot records them. If either tree is
+    absent, its absence alone produces no change. ADR-0014 decision 15 governs
+    compatible history for these snapshots.
 
     **Amended (2026-11-09), from the decision on driftsys/ridl#926:** a widened
     scalar constraint is breaking when any new-side interaction reaches the type
@@ -735,15 +744,17 @@ disagreeing sources is the correct one.
     changes. Returning what the pipeline already computed keeps the sequence in
     one place.
 
-    What is genuinely not available by another route is the **alias mapping**. A
-    lowered `Contract` carries only canonical source text, which spells the
-    locally bound name, so an alias can be resolved only through the resolver's
-    own symbol map. Reconstructing it by indexing declarations by their bare
-    name across packages is not equivalent and is rejected: it mis-binds under
-    an import alias, where the local name is the alias while the declaration
-    keeps its own, and under a cross-package name collision. For a correctness
-    tool an approximation that silently binds the wrong declaration is worse
-    than a visible skip.
+    What was genuinely not available by another route is the **alias mapping**
+    (amended 2027-01-01: `Contract.tree` now records the declaration that each
+    name means, so this reason applies to text-only snapshots and to the
+    evaluator, which parses the text). A lowered `Contract` then carried only
+    canonical source text, which spells the locally bound name, so an alias can
+    be resolved only through the resolver's own symbol map. Reconstructing it by
+    indexing declarations by their bare name across packages is not equivalent
+    and is rejected: it mis-binds under an import alias, where the local name is
+    the alias while the declaration keeps its own, and under a cross-package
+    name collision. For a correctness tool an approximation that silently binds
+    the wrong declaration is worse than a visible skip.
 
     _What it preserves._ Decision 9's tool-qualification boundary is unchanged.
     Both fields are outputs the pipeline already produced; nothing about

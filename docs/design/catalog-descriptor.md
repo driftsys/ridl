@@ -257,10 +257,8 @@ inline service shape carries the same 32-byte `hash` as the codegen model.
 shapes and instance numbers, so instance rows omit it. The reduction in
 [ADR-0014 decision 15](../decisions/ADR-0014-ir-encodings.md) clears
 `provisional` for this hash but keeps the number, so the hash moves when a
-provisional number does. Both hashes can miss a declaration that a clause names
-through an import alias, and an import that moves between two packages that
-declare the same name
-([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)).
+provisional number does. Both hashes follow the resolved declarations in
+contract clauses when the IR carries their trees.
 
 `Interface.compatible` is a vector of `EarlierCatalog` tables for earlier
 interface hashes. Writers omit it today. The verifier checks each present
@@ -310,21 +308,23 @@ differing only in the list have the same hash. The rule is
   build's scope (`catalog_scope`), so it equals the hash that
   `ridl build --emit catalog` writes. The following lines are copied from the
   file of the replaced baseline, as they are, when the unit's verdict from the
-  replaced snapshots to the fresh ones is `Compatible` or `Identical` and each
-  compatible change composes, or when the new hash is the first hash of that
-  file. Both cases require remote evidence meeting
-  [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13 and
-  no proved podbuf break for the unit. A proved podbuf break restarts the
+  replaced snapshots to the fresh ones is `Compatible` or `Identical`, each
+  compatible change composes and each clause name is proved, or when the new
+  hash is the first hash of that file. Both cases require remote evidence
+  meeting [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision
+  13 and no proved podbuf break for the unit. A proved podbuf break restarts the
   affected chain even at the same hash, and so does a remote struct held inline
   that became another kind of declaration. The
   [CLI reference](../book/cli-reference.md#ridl-baseline) owns the recovery
   procedure for affected units, including type-only units. A changed hash with a
-  breaking or non-composing compatible change also restarts the chain. A unit
-  with no snapshot in the replaced baseline or no file starts with the one new
-  hash. A hash recorded at publication is never recomputed from a snapshot. The
-  file of a unit with a snapshot in the replaced baseline is read, and one that
-  cannot be read or parsed stops the publication, exit 2, naming the file and
-  the line; the file of a unit with no such snapshot is not read.
+  breaking or non-composing compatible change also restarts the chain, and so
+  does a changed hash when a snapshot without clause trees does not prove what a
+  name of a contract clause meant (ADR-0014 decision 15). A unit with no
+  snapshot in the replaced baseline or no file starts with the one new hash. A
+  hash recorded at publication is never recomputed from a snapshot. The file of
+  a unit with a snapshot in the replaced baseline is read, and one that cannot
+  be read or parsed stops the publication, exit 2, naming the file and the line;
+  the file of a unit with no such snapshot is not read.
 - **A chain is carried only when its head describes the snapshots beside it.**
   Before any of the rules above carries a file, its first hash is compared with
   the hash recomputed from the replaced baseline's own snapshots and context of
@@ -372,28 +372,29 @@ differing only in the list have the same hash. The rule is
   `ridlc build` writes an empty list. For each unit that has an interface shape
   and a package in the baseline, `ridl build` reads the unit's `<unit>.catalogs`
   file and lists its hashes, less the current catalog's hash, when the unit's
-  verdict from the baseline to the tree is `Compatible` or `Identical` and each
-  compatible change composes, or when the current catalog's hash is the file's
-  first hash. Only the first hash is eligible without the rule marker. Both
-  cases require remote evidence meeting
+  verdict from the baseline to the tree is `Compatible` or `Identical`, each
+  compatible change composes and each clause name is proved, or when the current
+  catalog's hash is the file's first hash. Only the first hash is eligible
+  without the rule marker. Both cases require remote evidence meeting
   [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13 and
   no proved podbuf break for the unit; decision 13 owns the evidence rule for
   affected units. The list is empty for a proved podbuf break, or for a remote
   struct held inline that became another kind of declaration, even when the hash
-  is unchanged. It is also empty for a `Breaking` verdict or a non-composing
-  compatible change when the current hash is not the file's first hash, for a
-  file whose first hash is not the hash recomputed from the baseline's own
-  snapshots and context of the unit, for a workspace with no `.ridl/baseline/`
-  directory or one holding no `.ir.json` snapshot, for a unit with no package in
-  the baseline (a file left under its name is not read), and for a unit with no
-  file. A tree with a proved podbuf break, or a changed catalog and a breaking
-  or non-composing compatible change, is built with an empty list, and the
-  recorded chain is not changed until the next publication. A baseline with at
-  least one `<unit>.catalogs` file that cannot be loaded, and a file that cannot
-  be read, are exit 2; a baseline with no such file is not loaded. A compile
-  with an error diagnostic gets no list, and its baseline is not read. When the
-  workspace names `[imports]` and a list is computed, the build prints a note
-  that a unit's list covers the workspace's own packages only.
+  is unchanged. It is also empty for a `Breaking` verdict, a non-composing
+  compatible change or a clause name that the baseline does not prove, when the
+  current hash is not the file's first hash, for a file whose first hash is not
+  the hash recomputed from the baseline's own snapshots and context of the unit,
+  for a workspace with no `.ridl/baseline/` directory or one holding no
+  `.ir.json` snapshot, for a unit with no package in the baseline (a file left
+  under its name is not read), and for a unit with no file. A tree with a proved
+  podbuf break, or a changed catalog and a breaking or non-composing compatible
+  change, is built with an empty list, and the recorded chain is not changed
+  until the next publication. A baseline with at least one `<unit>.catalogs`
+  file that cannot be loaded, and a file that cannot be read, are exit 2; a
+  baseline with no such file is not loaded. A compile with an error diagnostic
+  gets no list, and its baseline is not read. When the workspace names
+  `[imports]` and a list is computed, the build prints a note that a unit's list
+  covers the workspace's own packages only.
 - **One runtime reads the list.** The generated face compares only its own
   `CATALOG` (ADR-0023 decision 8), and no generated code accepts an `attach` on
   the strength of the list. The frame specification (its As-built note and §6.1)
@@ -722,7 +723,6 @@ For these, the archived design note is the record of the agreed direction.
 | Narrow a string's byte capacity from an ASCII-only match pattern; #597 is implemented, #665 remains open                                                                                                                                      | driftsys/ridl#665  |
 | Streams (ridl §12): [D-30](ridl-transport-ws.md) records the WebSocket server's upload support; [D-23](ridl-transport-ws-ts.md) records the TypeScript methods and their limits. The Rust face omits calls with two or more stream parameters | driftsys/ridl#1224 |
 | debt(ridl-descriptor): Windows schema paths and an unpinned guard in the schema tooling                                                                                                                                                       | driftsys/ridl#670  |
-| debt(ridl-ir): catalog hash follow-ups deferred from the review of #676                                                                                                                                                                       | driftsys/ridl#679  |
 | debt: review follow-ups — one name resolver, one proto3 width table                                                                                                                                                                           | driftsys/ridl#684  |
 | debt: review follow-ups — shared proto3 refusal rules (all but `optional_repeated`), agreement tests                                                                                                                                          | driftsys/ridl#690  |
 | debt: deferred review items from PR #692 (the lowering and the catalog check)                                                                                                                                                                 | driftsys/ridl#693  |

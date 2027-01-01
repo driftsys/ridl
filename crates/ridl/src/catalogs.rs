@@ -282,7 +282,14 @@ impl Judgment {
         if head == Some(current) || verdicts.history_verdict(unit) != Verdict::Breaking {
             return true;
         }
-        if verdicts.verdict(unit) != Verdict::Breaking {
+        if verdicts.verdict(unit) == Verdict::Breaking {
+            return false;
+        }
+        if verdicts.uncertain_contracts(unit) {
+            errprintln!(
+                "note: unit `{unit}`: the history of compatible catalogs restarts because a snapshot lacks the resolved names needed to verify a contract clause."
+            );
+        } else {
             errprintln!(
                 "note: unit `{unit}`: the history of compatible catalogs restarts, although the change is compatible: a later compatible change may not be compatible with the earlier catalogs. A consumer built against an earlier catalog is not listed as compatible."
             );

@@ -212,7 +212,10 @@ unit has no file, and after a change that restarts the chain: a proved podbuf
 break, a remote struct held inline that became another kind of declaration, a
 change that changes the catalog and breaks any supported encoding, listed in the
 manifest or not, or one of two compatible changes that change it, opening a
-strict enum or enum set and lowering the count of a nested member. Of a file
+strict enum or enum set and lowering the count of a nested member. It is also
+empty after the hash changes when the baseline does not prove what a name of a
+contract clause meant
+([resolved contract names](stability.md#resolved-contract-names)). Of a file
 without the line `# history rules: 1`, only the first hash is used. The
 [CLI reference](cli-reference.md#ridl-baseline) owns the recovery procedure for
 affected units, including units that reach another unit's declarations. A file
@@ -233,13 +236,13 @@ rules.
 
 The catalog hash is a SHA-256 hash over the unit's interfaces, from every source
 package of the unit, their numbers, and every declaration they reach, in the
-unit or in another one. Doc comments, labels and `deprecated` do not change it;
-any other change to an interface or to a type it uses does, so a change in any
-source package of the unit that an interface reaches changes the one hash. A
-`[limits]` entry in the unit's `ridl.toml` that gives an interaction its payload
-limit changes the hash too, so adding, removing or editing such an entry changes
-the hash of the interaction's unit. The design record's [hash section][hash] has
-the exact input.
+unit or in another one. Doc comments, labels, `deprecated` and the alias of an
+import do not change it; any other change to an interface or to a declaration it
+uses does, so a change in any source package of the unit that an interface
+reaches changes the one hash. A `[limits]` entry in the unit's `ridl.toml` that
+gives an interaction its payload limit changes the hash too, so adding, removing
+or editing such an entry changes the hash of the interaction's unit. The design
+record's [hash section][hash] has the exact input.
 
 The generated Rust face carries the same unit name and hash as its `CATALOG`.
 When a face binds to a port, it compares its `CATALOG` with the catalog of that

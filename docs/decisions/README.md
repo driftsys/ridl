@@ -55,7 +55,8 @@ other entry below is Accepted.
   paths. Amended 2026-11-18 by ADR-0034: RIDL-142, which decision 21 reserved,
   is minted for a service name that is not one `CamelCase_id`, and RIDL-140 is
   retired. Decision 20 extended 2026-12-23: a duplicate `reserved` entry of an
-  interface body or an inline shape draws TYPL-211.
+  interface body or an inline shape draws TYPL-211. Decision 14 amended
+  2027-01-01 makes a change of binding in a resolved contract clause breaking.
 - **ADR-0009 — Toolchain pin and gate parity.** The pinned Rust toolchain, the
   justfile as the single definition of every gate command, and what happens when
   a tool the gate needs is absent. Not epic-scoped: it binds every contributor.
@@ -171,7 +172,9 @@ other entry below is Accepted.
   A rule-marker comment identifies histories judged for all supported encodings,
   and an unmarked history contributes only its head. Amended 2027-01-01,
   decision 15: a remote struct held inline that became another kind of
-  declaration restarts the chain.
+  declaration restarts the chain. Decision 15 amended 2027-01-01 follows
+  resolved clause names in both hashes and preserves the text rule for earlier
+  snapshots.
 
 - **ADR-0015 — QoS absorption, RPC bounds, and the interface as the unit.** ridl
   expresses QoS as semantic obligation, never as a transport knob, so it
@@ -614,7 +617,9 @@ other entry below is Accepted.
   2026-12-25 amendment extends this from 0.10.x to every series); and a table
   says which gate covers which surface. It owns the stability statements of the
   IR specification §6 and §7, ADR-0005 §7, ADR-0008 decision 9, ADR-0010,
-  ADR-0021 decision 10 and ADR-0025, which each gain a dated note.
+  ADR-0021 decision 10 and ADR-0025, which each gain a dated note. The
+  2027-01-01 amendment on resolved clauses records the stricter diff verdict and
+  the one-time hash change for affected units.
 
 - **ADR-0028 — Documentation in generated code.** Seven decisions: the design's
   D-1 to D-4, agreed in the brainstorming session of spec 2b, and its sections 1

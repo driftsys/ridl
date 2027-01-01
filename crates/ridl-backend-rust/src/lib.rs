@@ -656,8 +656,7 @@ fn skipped_interface_note(
         }
         // The owner lines say what was refused and what the source can change
         // to get a face. They cite no issue: a generated doc names none
-        // (the generated-code documentation design, "Maintainer notes"). The
-        // translator of driftsys/ridl#704 removes the clause gap.
+        // (the generated-code documentation design, "Maintainer notes").
         FaceGap::CallShape => {
             " A call the face cannot carry — a parameter with no declared type, \
              or a query whose reply is a fallible `T | E`. Give each parameter \

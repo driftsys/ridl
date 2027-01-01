@@ -497,15 +497,19 @@ Opening a strict enum or enum set restarts the history when the catalog hash
 changes, even though opening alone is compatible. Later appends can introduce
 values that a strict reader refuses. Lowering the count of a nested member
 restarts it too: raising the count again gives the instance a new number, which
-an earlier consumer does not use. A note on standard error names a unit whose
-history restarts for one of these reasons. The scope includes the unit's local
-packages and declarations its interfaces reach, including openings in remote
-declarations. A change to an unreached declaration normally retains history when
-the current hash equals the old head hash. A proved podbuf break overrides that
-shortcut, even when the hash is unchanged; it restarts only affected units at
-the current canonical hash. A remote struct held inline that became another kind
-of declaration does the same. Old and new hashes use their respective complete
-package contexts, with the same hash inputs as the emitted descriptor.
+an earlier consumer does not use. When the catalog hash changes, a snapshot from
+a release without
+[resolved contract names](stability.md#resolved-contract-names) also restarts
+the history if it does not prove what a name of a contract clause meant. A note
+on standard error names a unit whose history restarts for one of these reasons.
+The scope includes the unit's local packages and declarations its interfaces
+reach, including openings in remote declarations. A change to an unreached
+declaration normally retains history when the current hash equals the old head
+hash. A proved podbuf break overrides that shortcut, even when the hash is
+unchanged; it restarts only affected units at the current canonical hash. A
+remote struct held inline that became another kind of declaration does the same.
+Old and new hashes use their respective complete package contexts, with the same
+hash inputs as the emitted descriptor.
 
 The history judges every encoding supported by `ridl diff` (FlatBuffers, proto3
 and podbuf), regardless of the root manifest's encodings ([ADR-0031][adr-0031]
@@ -959,13 +963,16 @@ when the unit has no `<unit>.catalogs` file (or the baseline has none at all),
 and when the current hash differs from the file's first hash and the unit has a
 breaking change or a compatible change that does not compose with later
 compatible changes (opening an enum or enum set, or lowering the count of a
-nested member). A proved podbuf break, and a remote struct held inline that
-became another kind of declaration, override unchanged-hash carry. The build
-prints the same notes as `ridl baseline` when it drops the older hashes of an
-unmarked file and when a compatible change empties the list.
-[ADR-0031][adr-0031] decision 13 owns the remote evidence rule, and this
-reference owns the build procedure. If the build warns about missing or unusable
-historical or current remote evidence under that rule, follow
+nested member), or when the hash differs and the baseline does not prove what a
+name of a contract clause meant
+([resolved contract names](stability.md#resolved-contract-names)). A proved
+podbuf break, and a remote struct held inline that became another kind of
+declaration, override unchanged-hash carry. The build prints the same notes as
+`ridl baseline` when it drops the older hashes of an unmarked file and when a
+compatible change empties the list. [ADR-0031][adr-0031] decision 13 owns the
+remote evidence rule, and this reference owns the build procedure. If the build
+warns about missing or unusable historical or current remote evidence under that
+rule, follow
 [baseline publication and recovery](#baseline-publication-and-recovery) for
 historical evidence, or restore usable current remote evidence before building
 again. Both sides use their own complete context. The current canonical hash and
@@ -1938,14 +1945,16 @@ draw no remote-growth line, and neither do equal-size remote layout changes and
 shrinkage.
 
 With per-side remote context, `ridl diff` also compares each remote scalar type,
-struct, enum, enum set and union that a surviving old consumer use reaches by
-the rules of a local declaration. A change that is breaking for a local
-declaration without `--encoding` draws its category at the consumer path, once
-per path, remote declaration, member and category, with values that name the
-remote declaration, such as `dep.types.Reading/unit` for a removed field. This
-comparison draws no line for a compatible change; the scalar constraint and
-encoding rules report their own lines. [ADR-0031][adr-0031] decision 13 states
-the rule, the line values and the exceptions.
+constant, struct, enum, enum set and union that a surviving old consumer use
+reaches by the rules of a local declaration. A contract clause uses the
+constants and the enums it names, when the old snapshot records
+[resolved contract names](stability.md#resolved-contract-names). A change that
+is breaking for a local declaration without `--encoding` draws its category at
+the consumer path, once per path, remote declaration, member and category, with
+values that name the remote declaration, such as `dep.types.Reading/unit` for a
+removed field. This comparison draws no line for a compatible change; the scalar
+constraint and encoding rules report their own lines. [ADR-0031][adr-0031]
+decision 13 states the rule, the line values and the exceptions.
 
 These rules are owned by [ADR-0031][adr-0031] decisions 10 and 13,
 [ADR-0019](../decisions/ADR-0019-flatbuffers-projection-rules.md) decision 10

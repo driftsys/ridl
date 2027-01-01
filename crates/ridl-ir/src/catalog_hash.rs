@@ -45,9 +45,11 @@ pub fn reachable_decls<'a>(unit: &str, packages: &[&'a Package]) -> BTreeMap<Str
 /// full canonical names (`pkg.Name`, for the unit's own packages too, since
 /// two packages of one unit can declare the same short name), in
 /// canonical-name order, every type reference inside them rewritten to the
-/// canonical name of the declaration it resolves to, and every expression
-/// string left as written; doc strings, doc links and doc tags (`labels`,
-/// `deprecated`, `see`, `since`) blanked, a parameter's included; no
+/// canonical name of the declaration it resolves to, imported clause names
+/// marked with their canonical names and clause trees removed, except a tree
+/// where a name of another package is not at its offset (`reduce_contracts`).
+/// Doc strings, doc links
+/// and doc tags (`labels`, `deprecated`, `see`, `since`) blanked, a parameter's included; no
 /// services and no retired entries.
 ///
 /// `packages` is every package of the build; a package named twice is read
@@ -68,6 +70,7 @@ fn reduce(unit: &str, index: &Index<'_>, shapes: &[(usize, InterfaceShape<'_>)])
                 let mut decl = decl.clone();
                 decl.name = canonical;
                 visit_refs(&mut decl, &mut |name| index.canonicalize(name, owner));
+                reduce_contracts(&mut decl, &index.packages[owner].name);
                 blank_docs(&mut decl);
                 decl
             })
@@ -91,6 +94,7 @@ fn reduce(unit: &str, index: &Index<'_>, shapes: &[(usize, InterfaceShape<'_>)])
         interface.since.clear();
         for interaction in &mut interface.interactions {
             visit_refs(interaction, &mut |name| index.canonicalize(name, owner));
+            reduce_contracts(interaction, &index.packages[owner].name);
             blank_docs(interaction);
         }
         reduced.interfaces.push(interface);
@@ -335,19 +339,8 @@ impl<'a> Index<'a> {
         reached
     }
 
-    /// The declarations a name read inside an expression string of package
-    /// `context` may mean. A type reference is canonical in the IR, but an
-    /// expression is source text: it names a declaration of another package
-    /// by the name the file's import binds, and the contract checker accepts
-    /// only that form (it rejects a qualified `pkg.Name`, expr-core §3.1).
-    /// The IR records no imports, so a bare name that `context` does not
-    /// declare is looked up in every other package of the build, and every
-    /// match is returned. That can include a declaration the expression does
-    /// not mean, which widens what the hash covers. It also hides an import
-    /// that moves between two packages that declare `name`: both are returned
-    /// before and after (driftsys/ridl#679). An import alias
-    /// (`import a.B as C`, typl §3.2) binds a name no package declares, so a
-    /// declaration named through an alias is not found.
+    /// Legacy lookup for constant values and clauses without trees. A bare
+    /// name absent from the source package reaches every matching declaration.
     fn resolve_expr(&self, name: &str, context: usize) -> Vec<(String, usize, &'a Decl)> {
         if let Some(found) = self.resolve(name, context) {
             return vec![found];
@@ -380,16 +373,17 @@ type Pending = (String, usize, Origin);
 /// Where a pending name was read, which decides how it resolves.
 #[derive(Clone, Copy)]
 enum Origin {
-    /// A type reference field: canonical, resolved by [`Index::resolve`].
+    /// A type reference or resolved clause name, looked up by [`Index::resolve`].
     TypeRef,
     /// A name inside an expression string, or a constant's whole value:
     /// resolved by [`Index::resolve_expr`].
     Expr,
 }
 
-/// Pushes every type name `decl` references, every name chain inside its
-/// contract clauses, and a constant's value taken whole, each tagged with
-/// `context`, the package `decl` belongs to.
+/// Pushes every type name `decl` references, every declaration its contract
+/// clauses name, and a constant's value taken whole, each tagged with
+/// `context`, the package `decl` belongs to. A clause without a tree pushes
+/// every name chain of its text.
 fn collect_refs(decl: &Decl, context: usize, out: &mut Vec<Pending>) {
     // The visitor is written once, over `&mut`, so that the rewrite in
     // `reduced_unit` and this read share one exhaustive walk; the clone
@@ -405,17 +399,70 @@ fn collect_refs(decl: &Decl, context: usize, out: &mut Vec<Pending>) {
         let name = def.value.strip_prefix('-').unwrap_or(&def.value);
         out.push((name.to_owned(), context, Origin::Expr));
     }
-    visit_exprs(decl, &mut |source| {
-        expr_names(source, &mut |name| {
-            out.push((name.to_owned(), context, Origin::Expr));
-        });
+    visit_contracts(&mut copy, &mut |clause| {
+        if let Some(tree) = &clause.tree {
+            for node in tree.nodes().filter(|n| !n.canonical.is_empty()) {
+                out.push((node.canonical.clone(), context, Origin::TypeRef));
+            }
+        } else {
+            expr_names(&clause.source, &mut |name| {
+                out.push((name.to_owned(), context, Origin::Expr));
+            });
+        }
     });
 }
 
-/// Calls `f` on every expression string inside `decl`: the `source` of every
-/// `Contract` of a command or a query. These strings are hashed as written and
-/// never rewritten; the names inside them are only followed, so the
-/// declarations they name enter the closure.
+/// Replaces each clause with its text for the hash and clears its tree. The tree
+/// stays when a name of another package is not at its offset, so that the name is
+/// hashed. A local name is never marked, so its offset is not read.
+fn reduce_contracts(decl: &mut Decl, home: &str) {
+    visit_contracts(decl, &mut |clause| {
+        if let Some(text) = clause
+            .tree
+            .as_ref()
+            .and_then(|tree| marked(clause, tree, home))
+        {
+            clause.source = text;
+            clause.tree = None;
+        }
+    });
+}
+
+/// The text of a clause with each name of another package written as
+/// `@{package.Name}`. The expression grammar admits neither `@` nor `{` outside
+/// a string. Literals, with any marker inside quotes, and local names are
+/// copied. `None` when a token is not at its offset.
+fn marked(
+    clause: &crate::v2::Contract,
+    tree: &crate::v2::ContractExpr,
+    home: &str,
+) -> Option<String> {
+    let mut text = String::new();
+    let mut start = 0;
+    for node in tree.nodes() {
+        if !node
+            .canonical
+            .rsplit_once('.')
+            .is_some_and(|(package, _)| package != home)
+        {
+            continue;
+        }
+        let at = node.offset as usize;
+        let before = clause.source.get(start..at)?;
+        if !clause.source[at..].starts_with(&node.token) {
+            return None;
+        }
+        text.push_str(before);
+        text.push_str("@{");
+        text.push_str(&node.canonical);
+        text.push('}');
+        start = at + node.token.len();
+    }
+    text.push_str(&clause.source[start..]);
+    Some(text)
+}
+
+/// Calls `f` on each command or query clause.
 ///
 /// `ConstDef.value` is not an expression string. It normally holds a value:
 /// `lower_const` follows a chain of constants (`const B : Level = A`) and
@@ -438,16 +485,16 @@ fn collect_refs(decl: &Decl, context: usize, out: &mut Vec<Pending>) {
 /// are references, visited by [`visit_refs`].
 ///
 /// The `match` is exhaustive for the same reason as in [`visit_refs`].
-fn visit_exprs(decl: &Decl, f: &mut dyn FnMut(&str)) {
-    match &decl.kind {
+fn visit_contracts(decl: &mut Decl, f: &mut dyn FnMut(&mut crate::v2::Contract)) {
+    match &mut decl.kind {
         Some(decl::Kind::CommandDef(def)) => {
-            for contract in &def.contracts {
-                f(&contract.source);
+            for contract in &mut def.contracts {
+                f(contract);
             }
         }
         Some(decl::Kind::QueryDef(def)) => {
-            for contract in &def.contracts {
-                f(&contract.source);
+            for contract in &mut def.contracts {
+                f(contract);
             }
         }
         Some(decl::Kind::ConstDef(_))
@@ -465,7 +512,7 @@ fn visit_exprs(decl: &Decl, f: &mut dyn FnMut(&str)) {
     }
 }
 
-/// Calls `f` on every name chain in the expression text `source` (identifiers
+/// For a legacy clause only, calls `f` on every name chain in `source` (identifiers
 /// `[A-Za-z_][A-Za-z0-9_]*` joined by `.`) and on every dotted prefix of
 /// each chain: `Mode.off` yields `Mode` and `Mode.off`, and `a.b.MAX` yields
 /// `a`, `a.b` and `a.b.MAX`, because a package name contains dots and an
@@ -478,8 +525,6 @@ fn visit_exprs(decl: &Decl, f: &mut dyn FnMut(&str)) {
 /// is a number with its suffix or exponent (`1e3`, `10ms`). Anything else is
 /// scanned, so a parameter or a field named like a declaration also reaches
 /// that declaration. That over-inclusion only widens what the hash covers.
-/// A declaration named through an import alias is not reached (see
-/// [`Index::resolve_expr`]).
 fn expr_names(source: &str, f: &mut dyn FnMut(&str)) {
     let bytes = source.as_bytes();
     let is_start = |b: u8| b.is_ascii_alphabetic() || b == b'_';
@@ -526,10 +571,8 @@ fn expr_names(source: &str, f: &mut dyn FnMut(&str)) {
 /// `Constraint.pattern_const`,
 /// `StreamType::Named` and `FallibleType.ok`/`err`. `Contract.signal_refs`
 /// and `Contract.param_refs` name interactions and parameters of the same
-/// interface, not types, so they are not visited. Names inside expression
-/// strings (`Contract.source`) are followed by [`visit_exprs`], and a name
-/// that is the whole of `ConstDef.value` by [`collect_refs`]; neither is
-/// rewritten.
+/// interface, not types, so they are not visited. Clause names and constant values
+/// are followed separately by [`collect_refs`].
 ///
 /// The `match` is exhaustive on purpose: an IR variant added later is a
 /// compile error here, which is the reminder to decide whether the new
@@ -1615,10 +1658,8 @@ mod tests {
         assert_eq!(reached, vec!["fw.Gear", "p.Level", "p.Mode"]);
     }
 
-    /// A contract names a constant of another package by the name its
-    /// import binds, which is the constant's bare name: the checker rejects
-    /// the qualified `fw.LIMIT` in an expression. The IR records no imports,
-    /// so the bare name is looked up in every other package of the build.
+    /// A legacy clause has no record of its imports. Its bare name is
+    /// looked up in every other package of the build.
     #[test]
     fn an_imported_constant_named_in_a_contract_is_reached() {
         let p = guarded_fixture("level < LIMIT");
@@ -1694,7 +1735,7 @@ mod tests {
         assert_eq!(reached, vec!["p.Level"]);
     }
 
-    /// Expression strings are hashed as written: following a name does not
+    /// Legacy expressions are hashed as written: following a name does not
     /// rewrite it. Each string here is exactly one bare name that resolves
     /// to a declaration of the unit's package, whose canonical name is
     /// qualified, so a rewrite would be visible as `p.LIMIT` or `p.FLAG`.

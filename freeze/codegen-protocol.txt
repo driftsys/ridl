@@ -805,7 +805,25 @@ ridl.ir.v2.Contract.observer_id = 6 singular string
 ridl.ir.v2.Contract.param_refs = 4 repeated string
 ridl.ir.v2.Contract.signal_refs = 3 repeated string
 ridl.ir.v2.Contract.source = 2 singular string
+ridl.ir.v2.Contract.tree = 7 singular ridl.ir.v2.ContractExpr
 ridl.ir.v2.Contract.uses_result = 5 singular bool
+ridl.ir.v2.ContractExpr.Kind values KIND_BINARY KIND_CONSTANT KIND_ENUM_MEMBER KIND_ENUM_TYPE KIND_FIELD KIND_LITERAL KIND_PARAMETER KIND_PREFIX KIND_RESULT KIND_SIGNAL KIND_UNSPECIFIED
+ridl.ir.v2.ContractExpr.Kind.KIND_BINARY = 3
+ridl.ir.v2.ContractExpr.Kind.KIND_CONSTANT = 8
+ridl.ir.v2.ContractExpr.Kind.KIND_ENUM_MEMBER = 10
+ridl.ir.v2.ContractExpr.Kind.KIND_ENUM_TYPE = 9
+ridl.ir.v2.ContractExpr.Kind.KIND_FIELD = 7
+ridl.ir.v2.ContractExpr.Kind.KIND_LITERAL = 1
+ridl.ir.v2.ContractExpr.Kind.KIND_PARAMETER = 4
+ridl.ir.v2.ContractExpr.Kind.KIND_PREFIX = 2
+ridl.ir.v2.ContractExpr.Kind.KIND_RESULT = 6
+ridl.ir.v2.ContractExpr.Kind.KIND_SIGNAL = 5
+ridl.ir.v2.ContractExpr.Kind.KIND_UNSPECIFIED = 0
+ridl.ir.v2.ContractExpr.canonical = 4 singular string
+ridl.ir.v2.ContractExpr.kind = 1 singular ridl.ir.v2.ContractExpr.Kind
+ridl.ir.v2.ContractExpr.offset = 3 singular uint32
+ridl.ir.v2.ContractExpr.operands = 5 repeated ridl.ir.v2.ContractExpr
+ridl.ir.v2.ContractExpr.token = 2 singular string
 ridl.ir.v2.ContractKind values CONTRACT_KIND_ENSURE CONTRACT_KIND_REQUIRE CONTRACT_KIND_UNSPECIFIED
 ridl.ir.v2.ContractKind.CONTRACT_KIND_ENSURE = 2
 ridl.ir.v2.ContractKind.CONTRACT_KIND_REQUIRE = 1

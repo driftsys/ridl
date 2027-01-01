@@ -148,11 +148,9 @@ descriptor has no inherent constant of either name.
 
 ## The contract-clause translator
 
-The IR carries a `require`/`ensure` clause only as canonical ridl source text
-(`Contract.source`, e.g. `"window > 0"`), not as an expression tree;
-driftsys/ridl#704 tracks adding the tree. `src/clauses.rs` is a narrow, total
-translator built to make the two clause-driven settlement rows real without
-pre-empting the tree:
+The translator in `src/clauses.rs` reads canonical ridl source text
+(`Contract.source`, for example `"window > 0"`). It does not use the resolved
+expression tree.
 
 - **Accepted form:** `<subject> <comparison> <numeric literal>`, where
   `<subject>` is the interaction's single non-stream parameter (or `result` on a

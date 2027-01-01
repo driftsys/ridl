@@ -31,6 +31,9 @@ syntax = "proto3";
 // reference — never an import alias. Aliases are a source-level
 // convenience (typl §3.2) and would make ridl-diff comparisons dishonest.
 //
+// ContractExpr.canonical identifies a declaration in an expression and
+// always includes its package, even for a same-package reference.
+//
 // Field numbering scheme: envelope and data fields start at 1; oneof
 // members start at 10. The gaps v1 earmarked for the interaction layer are
 // allocated here; the remaining gaps stay commented, not `reserved`, because
@@ -787,12 +790,35 @@ enum ContractKind {
   CONTRACT_KIND_ENSURE = 2;
 }
 
-// One require/ensure clause (ridl §13), lowered as an observer stub
-// (the checker validates the clause against the guaranteed subset, and the
-// lowering stores its canonical text; `ridl test` evaluates a clause it can,
-// and reports a clause that reads live state, among others, as skipped). source
-// is the canonical expr text;
-// driftsys/ridl#704 tracks replacing it with a structured expr tree.
+// A node of the guaranteed expression subset. Operands are in source order.
+// A prefix, field or enum member has one operand. A binary operator has two.
+// Parentheses determine the structure and have no node of their own.
+message ContractExpr {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_LITERAL = 1;
+    KIND_PREFIX = 2;
+    KIND_BINARY = 3;
+    KIND_PARAMETER = 4;
+    KIND_SIGNAL = 5;
+    KIND_RESULT = 6;
+    KIND_FIELD = 7;
+    KIND_CONSTANT = 8;
+    KIND_ENUM_TYPE = 9;
+    KIND_ENUM_MEMBER = 10;
+  }
+  Kind kind = 1;
+  // Operator, literal or identifier as rendered in Contract.source.
+  string token = 2;
+  // Byte offset of token in the UTF-8 encoding of Contract.source.
+  uint32 offset = 3;
+  // Only for constants and enum types, including local ones (package.Name).
+  string canonical = 4;
+  repeated ContractExpr operands = 5;
+}
+
+// One checked require/ensure clause (ridl §13). The observer retains its
+// canonical source text. Earlier snapshots omit the resolved expression tree.
 message Contract {
   ContractKind kind = 1;
   string source = 2;
@@ -802,4 +828,5 @@ message Contract {
   bool uses_result = 5;
   // "<Interface>.<interaction>.<kind>[n]".
   string observer_id = 6;
+  ContractExpr tree = 7;
 }
