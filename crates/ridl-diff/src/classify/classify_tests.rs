@@ -4665,12 +4665,12 @@ fn open_decl(mut decl: v2::Decl) -> v2::Decl {
     decl
 }
 
-fn open_enum_set(backing: &str, bits: Vec<v2::EnumValue>) -> v2::Decl {
+fn open_enum_set(backing: Option<&str>, bits: Vec<v2::EnumValue>) -> v2::Decl {
     let mut decl = open_decl(enum_set_decl("S"));
     let Some(v2::decl::Kind::EnumSetDef(def)) = &mut decl.kind else {
         unreachable!()
     };
-    def.backing_enum = Some(backing.to_string());
+    def.backing_enum = backing.map(str::to_string);
     def.bits = bits;
     decl
 }
@@ -4759,10 +4759,42 @@ fn another_change_of_the_body_is_reported_beside_an_added_member() {
             ),
         ),
         (
+            "another name on a tombstone of a struct",
+            structs(
+                vec![field("a", 1, "A"), struct_tombstone("x", 2)],
+                vec![
+                    field("a", 1, "A"),
+                    struct_tombstone("y", 2),
+                    optional_field(field("b", 3, "A")),
+                ],
+            ),
+        ),
+        (
+            "another value on a tombstone of an enum",
+            (
+                open_decl(enum_decl("S", vec![value("a", 0)], vec![3])),
+                open_decl(enum_decl("S", vec![value("a", 0), value("b", 9)], vec![4])),
+            ),
+        ),
+        (
             "the backing enum of an enum set",
             (
-                open_enum_set("E", vec![value("a", 0)]),
-                open_enum_set("F", vec![value("a", 0), value("b", 1)]),
+                open_enum_set(Some("E"), vec![value("a", 0)]),
+                open_enum_set(Some("F"), vec![value("a", 0), value("b", 1)]),
+            ),
+        ),
+        (
+            "a backing enum given to an enum set",
+            (
+                open_enum_set(None, vec![value("a", 0)]),
+                open_enum_set(Some("F"), vec![value("a", 0), value("b", 1)]),
+            ),
+        ),
+        (
+            "a backing enum taken from an enum set",
+            (
+                open_enum_set(Some("E"), vec![value("a", 0)]),
+                open_enum_set(None, vec![value("a", 0), value("b", 1)]),
             ),
         ),
     ];
@@ -4823,6 +4855,22 @@ fn another_change_of_the_body_is_reported_beside_a_removed_member() {
             ),
             &both,
         ),
+        // A named tombstone retires by its name, wherever it stands.
+        (
+            old_struct(),
+            struct_decl("S", vec![struct_tombstone("b", 1), field("a", 2, "A")]),
+            &alone,
+        ),
+        (
+            old_struct(),
+            struct_decl("S", vec![field("a", 1, "A"), struct_tombstone("x", 2)]),
+            &both,
+        ),
+        (
+            open_enum_set(Some("E"), vec![enum_value("a", 0), enum_value("b", 1)]),
+            open_enum_set(Some("F"), vec![enum_value("a", 0)]),
+            &both,
+        ),
         (old_union(), new_union(vec![2]), &alone),
         (old_union(), new_union(vec![2, 3]), &both),
         (old_enum(), new_enum(vec![1]), &alone),
@@ -4833,6 +4881,40 @@ fn another_change_of_the_body_is_reported_beside_a_removed_member() {
             .map(|(_, category, _)| category)
             .collect();
         assert_eq!(&categories, expected);
+    }
+}
+
+/// Tombstones that only changed places are no change beside an addition.
+#[test]
+fn reordered_tombstones_beside_an_added_value_are_compatible() {
+    let old = enum_decl("S", vec![enum_value("a", 0)], vec![3, 4]);
+    let new = enum_decl(
+        "S",
+        vec![enum_value("a", 0), enum_value("b", 9)],
+        vec![4, 3],
+    );
+    let named = |first, second, rest: Vec<v2::StructMember>| {
+        let mut members = vec![
+            field("a", 1, "A"),
+            struct_tombstone(first, 2),
+            struct_tombstone(second, 3),
+        ];
+        members.extend(rest);
+        struct_decl("S", members)
+    };
+    let added = vec![optional_field(field("b", 4, "A"))];
+    for (old, new) in [
+        (open_decl(old), open_decl(new)),
+        (named("x", "y", vec![]), named("y", "x", added)),
+    ] {
+        assert_eq!(
+            decl_rows(old, new),
+            [(
+                "veh.cluster/S/b".to_string(),
+                Category::DeclAdded,
+                Verdict::Compatible
+            )]
+        );
     }
 }
 
@@ -4870,8 +4952,8 @@ fn a_renumbered_value_beside_an_added_one_is_breaking() {
             open_decl(enum_decl("S", vec![value("a", 2), value("b", 3)], vec![])),
         ),
         (
-            open_enum_set("E", vec![value("a", 1)]),
-            open_enum_set("E", vec![value("a", 2), value("b", 3)]),
+            open_enum_set(Some("E"), vec![value("a", 1)]),
+            open_enum_set(Some("E"), vec![value("a", 2), value("b", 3)]),
         ),
     ] {
         assert_eq!(

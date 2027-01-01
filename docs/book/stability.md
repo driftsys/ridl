@@ -216,8 +216,8 @@ not report the other changes of the same body. It now also reports a breaking
 
 - a field or an arm that both sides hold changed in more than its number, for
   example its type;
-- a `reserved` entry was added or dropped, except an entry that replaces a
-  removed member;
+- a `reserved` entry was added or dropped, except an entry that retires a
+  removed member by its name or, without a name, by its number;
 - the backing enum of an enum set changed.
 
 A compatible append with no other change keeps its one line and its verdict. A
