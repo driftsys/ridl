@@ -481,17 +481,17 @@ after the unit's manifest `name`, in the same directory. A file is a text file:
 a header line and the fixed comment line `# history rules: 1`, then one catalog
 hash per line as 64 lowercase hexadecimal characters, newest first. An empty
 line and a line that starts with `#` are skipped when reading hashes, and a hash
-is listed once. Without the rule marker, only the first hash is trusted, and a
-note on standard error says how many hashes are dropped. Earlier releases can
-read the file because the marker is a comment. If they rewrite it, the marker is
-lost and only the first hash is trusted again. A line may end with CRLF, as a
-checkout with `core.autocrlf` writes it. A line with any other padding, such as
-a space, is refused. The first hash is the catalog hash of the baseline being
-published, computed as [`ridl build --emit catalog`](#ridl-build) computes it.
-The hashes that follow are the ones of the file being replaced, copied as they
-are and never recomputed from a snapshot. They are carried over when
-`ridl diff`'s classifier, scoped to the unit, judges the change compatible or
-identical and all compatible changes compose with later compatible changes.
+is listed once. Without the rule marker, only the first hash is trusted; if the
+file lists more, a note on standard error says how many are dropped. Earlier
+releases can read the file because the marker is a comment. If they rewrite it,
+the marker is lost and only the first hash is trusted again. A line may end with
+CRLF, as a checkout with `core.autocrlf` writes it. A line with any other
+padding, such as a space, is refused. The first hash is the catalog hash of the
+baseline being published, computed as [`ridl build --emit catalog`](#ridl-build)
+computes it. The hashes that follow are the ones of the file being replaced,
+copied as they are and never recomputed from a snapshot. They are carried over
+when `ridl diff`'s classifier, scoped to the unit, judges the change compatible
+or identical and all compatible changes compose with later compatible changes.
 Opening a strict enum or enum set restarts the history when the catalog hash
 changes, even though opening alone is compatible. Later appends can introduce
 values that a strict reader refuses. Lowering the count of a nested member

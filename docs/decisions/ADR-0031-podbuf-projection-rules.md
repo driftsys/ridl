@@ -182,9 +182,11 @@ their wire width, from driftsys/ridl#1280.** Decision 5 states the rule.
 
 **Amended 2026-12-31 — decision 13, catalog-history encodings.** Publication and
 build judge the history for every supported encoding, regardless of the root
-manifest. Every remote context issue requires recovery. The explicit comparison
-and padding lint rules are unchanged. See [ADR-0014](ADR-0014-ir-encodings.md)
-decision 15 for the composition and rule-marker requirements.
+manifest. Missing or unusable remote evidence requires recovery. Amended
+2027-01-01: a remote struct that became another kind of declaration restarts the
+history instead. The explicit comparison and padding lint rules are unchanged.
+See [ADR-0014](ADR-0014-ir-encodings.md) decision 15 for the composition and
+rule-marker requirements.
 
 ## Context
 
