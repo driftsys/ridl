@@ -910,8 +910,8 @@ fn check_flags_a_struct_field_or_union_arm_removal_as_the_gate_does() {
 }
 
 /// A field or arm retired in place with `reserved` keeps its slot, the typl
-/// §7.4 discipline — but `ridl diff` matches a removal by name and does not
-/// read the body's `reserved` entries (the limit `diff_composite` records),
+/// §7.4 discipline — but `ridl diff` does not match a removal against the
+/// body's `reserved` entries (the limit `diff_composite` records),
 /// so it gates the retirement as breaking like a bare deletion. The desk
 /// check repeats the gate rather than disagree with it, says so, and points
 /// at the tombstone.

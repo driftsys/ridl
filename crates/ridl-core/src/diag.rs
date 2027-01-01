@@ -1151,8 +1151,8 @@ diag_codes! {
         /// or constraint change is breaking and silent (driftsys/ridl#590).
         /// The ones that draw a warning are a member
         /// inserted above a live one or into a retired slot; a member
-        /// removed, with or without a tombstone, because `ridl diff` matches
-        /// a composite member by name and does not yet read the body's
+        /// removed, with or without a tombstone, because `ridl diff` does
+        /// not yet match a removed composite member against the body's
         /// `reserved` entries — a tombstoned removal moves no ordinal, and
         /// the warning repeats the gate rather than disagree with it; a
         /// member whose ordinal moved in an edit that

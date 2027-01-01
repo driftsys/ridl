@@ -2386,9 +2386,9 @@ enum MemberDrift {
     /// holds. `name_kept` says the entry carries the member's name; a bare
     /// `reserved N`, or an entry under another name, holds the slot but
     /// leaves the name free to redeclare. `ridl diff` still reports it as a
-    /// breaking removal: its composite comparison matches by name and does
-    /// not read the `reserved` list (the limit `diff_composite` records), and
-    /// the desk repeats the gate rather than disagree with it.
+    /// breaking removal: it does not match a removal against the `reserved`
+    /// list (the limit `diff_composite` records), and the desk repeats the
+    /// gate rather than disagree with it.
     Retired {
         name_kept: bool,
         /// The surviving members whose ordinal changed in the same edit.
@@ -2805,7 +2805,7 @@ fn member_message(change: &ridl_diff::Change, drift: MemberDrift) -> String {
         } => format!(
             "`{name}` is retired{in_shape} with `reserved`, which keeps its ordinal \
              (typl §7.4), and `ridl diff` still reports the retirement as breaking: it \
-             matches a struct field or union arm by name and does not yet read the body's \
+             does not yet match a removed struct field or union arm against the body's \
              `reserved` entries, so it gates a tombstoned removal like a bare one. This \
              warning repeats the gate rather than disagree with it{}",
             moved_beside(&shifted),
@@ -2817,8 +2817,8 @@ fn member_message(change: &ridl_diff::Change, drift: MemberDrift) -> String {
             "`{name}` is gone{in_shape}, and a `reserved` entry holds its ordinal without its \
              name: the slot is kept (typl §7.4), but the name is not retired and could be \
              redeclared with a new meaning — write `reserved {name}` instead. `ridl diff` \
-             still reports the removal as breaking, because it matches a struct field or \
-             union arm by name and does not yet read the body's `reserved` entries; this \
+             still reports the removal as breaking, because it does not yet match a removed \
+             struct field or union arm against the body's `reserved` entries; this \
              warning repeats the gate rather than disagree with it{}",
             moved_beside(&shifted),
         ),

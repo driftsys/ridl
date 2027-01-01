@@ -1069,8 +1069,9 @@ fn change_lines(stdout: &str) -> Vec<&str> {
 }
 
 /// A removal that shifts a surviving field's ordinal reports the removal and
-/// nothing else, so no `member_reordered` row and no `constraint_changed` row:
-/// the ordinal comparison runs only when the name sets are equal.
+/// nothing else. There is no `member_reordered` row, because the ordinal
+/// comparison runs only when the name sets are equal, and no
+/// `constraint_changed` row, because the survivors changed in their ordinal only.
 #[test]
 fn a_removal_that_shifts_a_survivor_reports_no_member_reordered() {
     let dir = TempDir::new("remove-shift");
