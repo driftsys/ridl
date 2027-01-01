@@ -1021,6 +1021,8 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "zCVgJCQktDark1GcK6bDcKbyMj0xt/9BTH+D0fjfA7A=",
+      "compatible": [],
       "declared": {
         "declared": "DoorControl",
         "snake": "door_control",
@@ -1261,6 +1263,8 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "fbE/pMEQWUbiQd2nmDGK/cNy5HTGIqo9m0kGkN1TzP8=",
+      "compatible": [],
       "declared": {
         "declared": "Telemetry",
         "snake": "telemetry",
@@ -2871,6 +2875,8 @@ input_file: crates/ridlc/tests/corpus/services-workspace/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "4h7jhCPhRnrQk7bkm2GSYGLFld8nld9pEQDuY1nyr8k=",
+      "compatible": [],
       "service": {
         "dotted": "fleet.vehicle.Mirrors",
         "segments": [

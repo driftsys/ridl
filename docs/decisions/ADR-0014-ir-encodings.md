@@ -116,6 +116,11 @@ unresolved reference can still keep its written name in an enum set constant,
 whose value is unchecked, or in an untyped alias of one. The catalog hash rule
 is unchanged. Decisions 1 to 14 and 16 are unchanged.
 
+**Amended 2026-12-31 — decision 15, interface hashes.** Each declared interface
+and each inline service shape has a hash in the codegen model and the catalog
+descriptor. The unit's catalog hash is unchanged. `ridl-descriptor` declares no
+wrapper for the interface hash functions of `ridl-ir`.
+
 **Amended 2026-12-31 — decision 15, catalog history compatibility.** Compatible
 changes do not always compose. Opening a strict enum or enum set allows
 subsequent appends that its earlier strict readers refuse. Lowering the count of
@@ -563,9 +568,9 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     unit's interfaces, their numbers and the types they reach
     ([the rsdl rewrite decisions note](../archive/2026-09-12-rsdl-rewrite-decisions.md),
     D-7 and D-8). It is derived on every build and never recorded. There is one
-    such identity: the schema hash over the IR that driftsys/ridl#275 asked for
-    is this hash, so it does not depend on which wire schema a build emits —
-    proto3, FlatBuffers or both.
+    such identity for the whole unit. It is the schema hash over the IR that
+    driftsys/ridl#275 asked for, independent of which wire schemas a build
+    emits.
 
     **What is hashed.** `ridl_ir::v2::to_binary` of the package that
     `ridl_ir::catalog_hash::reduced_unit` returns. A unit is selected by the
@@ -608,16 +613,21 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       it is looked up in every other source package of the build and every match
       is reached. A name that matches a declaration it does not mean, such as a
       parameter named like a type or a bare name two packages declare, also
-      reaches that declaration, which widens what the hash covers. A declaration
-      named through an import alias (typl §3.2) is not reached, because the
-      alias is no declaration's name. The strings themselves are hashed as
-      written, while type references are rewritten to canonical names: a type
-      reference is a field that holds one name, so it can be replaced whole, but
-      an expression string is source text, and rewriting the names inside it
-      would need the expression parser, which `ridl-ir` does not depend on. The
-      IR's other value strings — declared and resolved inits, range bounds and
-      steps, timing bounds — hold resolved values, so a change to a constant
-      they were written with already changes them;
+      reaches that declaration, which widens what the hash covers. It can also
+      hide a change: when two packages declare the bare name and an import moves
+      from one to the other, the clause keeps its text and both declarations are
+      reached before and after, so the hash does not change although the clause
+      means another declaration
+      ([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)). A
+      declaration named through an import alias (typl §3.2) is not reached,
+      because the alias is no declaration's name. The strings themselves are
+      hashed as written, while type references are rewritten to canonical names:
+      a type reference is a field that holds one name, so it can be replaced
+      whole, but an expression string is source text, and rewriting the names
+      inside it would need the expression parser, which `ridl-ir` does not
+      depend on. The IR's other value strings — declared and resolved inits,
+      range bounds and steps, timing bounds — hold resolved values, so a change
+      to a constant they were written with already changes them;
     - the interaction's payload limit (`Decl.limit`, an optional `uint32` in
       bytes), set only when an entry of the manifest's `[limits]` table applies
       to the interaction (ADR-0030 decisions 12 and 13). A unit with no
@@ -630,9 +640,28 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
 
     A change to any source package of a unit that an interface of the unit
     reaches changes the unit's hash, and a change to a unit never changes the
-    hash of another unit that does not reach it. A unit has one identity: it is
-    versioned and released as a whole, so a unit whose parts change at different
-    rates is split into two units.
+    hash of another unit that does not reach it. A unit has one catalog
+    identity. It is versioned and released as a whole, so a unit whose parts
+    change at different rates is split into two units.
+
+    **The interface hash (amendment of 2026-12-31).** For each declared
+    interface or inline service shape, hash the ASCII bytes of
+    `ridl.interface.v1`, one zero byte and the protobuf binary of the reduced
+    unit with SHA-256. Restrict the reduction to that shape, every shape it
+    nests through members at any depth and the declarations those shapes reach
+    by the same rules. Keep each shape's catalog name and number and each
+    instance number. Clear `provisional` on all these shapes and instances only
+    for the interface hash. A provisional number is kept, so the hash moves when
+    that number does, for example when another interface is added before
+    `ridl lock`. Two gaps apply to both hashes: a declaration that a clause
+    names through an import alias, and an import that moves between two packages
+    that declare the same name
+    ([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)).
+
+    The codegen model and catalog descriptor carry the result in
+    `Interface.hash`. A nested instance has no hash of its own. Nothing compares
+    interface hashes yet
+    ([driftsys/ridl#1537](https://github.com/driftsys/ridl/issues/1537)).
 
     **What is not covered, and why.** `Package.retired`: the hash identifies
     what a peer can call, and the retired list is carried beside it, in the
@@ -667,10 +696,10 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     written and never read, and `to_binary` has no depth bound.
 
     **Where it is computed.** In `ridl-ir`
-    (`crates/ridl-ir/src/catalog_hash.rs`), because two artifacts carry it and
-    `ridl-ir` is the crate both depend on: the codegen model's `Catalog.hash`,
-    which the Rust backend writes into every generated `Interface::CATALOG`, and
-    the catalog descriptor, whose crate `ridl-descriptor` wraps the functions as
+    (`crates/ridl-ir/src/catalog_hash.rs`), because `ridl-ir` is the crate that
+    each producer depends on: the codegen model's `Catalog.hash`, which the Rust
+    backend writes into every generated `Interface::CATALOG`, and the catalog
+    descriptor, whose crate `ridl-descriptor` wraps the functions as
     `ridl_descriptor::hash`.
 
     **The golden-hash test.** `crates/ridl-descriptor/tests/golden_hash.rs`

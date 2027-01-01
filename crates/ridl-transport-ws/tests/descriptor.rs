@@ -50,6 +50,8 @@ fn catalog() -> Catalog {
                 member(5, ridl_descriptor::Kind::Fixed, None),
             ],
             reserved_ordinals: vec![6],
+            hash: None,
+            compatible: None,
             nested_in: None,
         }],
         retired: vec![RetiredInterface {

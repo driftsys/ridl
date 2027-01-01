@@ -25,6 +25,7 @@ use super::names::{dotted_name, joined_camel, spellings};
 use super::path::{Root, Step};
 use super::resolve::{Scope, is_foreign};
 use super::v1;
+use crate::catalog_hash::InterfaceHasher;
 use crate::name::camel_case;
 use crate::projection::flatbuffers as fb;
 use crate::projection::size::{self, AbsentCause, Ctx, Encoding, PayloadShape, SizeState};
@@ -1056,13 +1057,22 @@ impl<'a> Lowering<'a> {
     fn shapes(&mut self) -> Vec<v1::Interface> {
         let package = self.scope.package;
         let shapes: Vec<v2::InterfaceShape<'a>> = package.shapes().collect();
+        if shapes.is_empty() {
+            return Vec::new();
+        }
+        let packages: Vec<_> = self.scope.packages().collect();
+        let hasher = InterfaceHasher::new(v2::unit_of(package), &packages);
         shapes
             .iter()
             .enumerate()
-            .map(|(index, shape)| self.interface(package, index as u32, shape))
+            .map(|(index, shape)| v1::Interface {
+                hash: hasher.hash(package, shape).to_vec(),
+                ..self.interface(package, index as u32, shape)
+            })
             .collect()
     }
 
+    /// One interface, without its hash, which [`Self::shapes`] sets.
     fn interface(
         &mut self,
         home: &'a v2::Package,
@@ -1123,6 +1133,8 @@ impl<'a> Lowering<'a> {
                 .map(|position| position as u32)
         });
         v1::Interface {
+            hash: Vec::new(),
+            compatible: Vec::new(),
             number: interface.number,
             provisional: interface.provisional,
             visibility,

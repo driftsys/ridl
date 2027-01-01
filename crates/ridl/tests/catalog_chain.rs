@@ -3274,3 +3274,41 @@ fn only_a_restart_on_a_compatible_change_is_reported() {
         }
     }
 }
+
+/// The descriptor and the codegen model of one build carry the same interface
+/// hash when the interface reaches a type of a remote package, and a change of
+/// that type moves it.
+#[test]
+fn the_interface_hash_of_a_remote_type_is_the_same_in_both_outputs() {
+    let dir = TempDir::new("interface-hash-remote");
+    let home = TempDir::new("interface-hash-remote-home");
+    let out = TempDir::new("interface-hash-remote-out");
+    let root = dir.path();
+    let build = |max: u32| {
+        vendored_pin(&dir, &format!("type S: integer [0..{max}]\n"));
+        dir.write(
+            "cluster.ridl",
+            "package veh.cluster\nimport dep.S\ninterface I { signal read: S @10ms }\n",
+        );
+        remote_command(root, home.path(), &["lock"]);
+        remote_command(
+            root,
+            home.path(),
+            &[
+                "build",
+                "--emit",
+                "catalog,codegen-model",
+                "--out-dir",
+                out.path().to_str().unwrap(),
+            ],
+        );
+        let descriptor = hex_of_bytes(&describe(out.path(), UNIT)["interfaces"][0]["hash"]);
+        let model = std::fs::read_to_string(out.path().join(format!("{UNIT}.codegen.json")))
+            .expect("the codegen model is written");
+        let model: serde_json::Value = serde_json::from_str(&model).expect("the model is JSON");
+        let hash = model["interfaces"][0]["hash"].as_str().expect("a hash");
+        assert_eq!(base64_to_hex(hash), descriptor);
+        descriptor
+    };
+    assert_ne!(build(10), build(20));
+}

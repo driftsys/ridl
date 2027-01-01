@@ -322,7 +322,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/lower.rs",
-        lines: 17,
+        lines: 24,
         why: "the `vehicle()` helper, and three tests, each reading the catalog \
               descriptor's own `Catalog.interfaces` field back out of a \
               buffer, a test that zeroes the number of the one interface its \
@@ -334,7 +334,9 @@ const ALLOWED: &[Allowed] = &[
               buffer, and fixtures that edit the instance numbers of a named \
               interface's nested member, move a named interface to another \
               package, retarget its members, or add named interfaces to a \
-              package; the lowering itself walks `shapes()`",
+              package; and two tests that compare the interface hashes of the \
+              descriptor's rows with those of the codegen model's own \
+              `Model.interfaces` field; the lowering itself walks `shapes()`",
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/round_trip.rs",
@@ -346,10 +348,11 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/verify.rs",
-        lines: 3,
+        lines: 7,
         why: "test cases naming or walking the catalog descriptor's own \
-              `Catalog.interfaces` field, the last one in a descriptor written \
-              before streams, not a read of `Package::interfaces`",
+              `Catalog.interfaces` field, one in a descriptor written before \
+              streams and three that edit the interface hashes of an owned \
+              catalog, not a read of `Package::interfaces`",
     },
     Allowed {
         path: "crates/ridl-transport-ws/src/server/descriptor.rs",
@@ -395,10 +398,10 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-ir/src/catalog_hash.rs",
-        lines: 43,
+        lines: 71,
         why: "the reduced unit's own `interfaces` field, which the hash \
-              fills from a `shapes()` walk over every package of the unit, \
-              sorts and blanks; the rest are test fixtures that build or \
+              fills from a `shapes()` walk over every package of the unit, or \
+              from one shape and the shapes it nests, sorts and blanks; the rest are test fixtures that build or \
               edit a package's named interfaces, or read the reduced unit's \
               field back",
     },
@@ -607,11 +610,13 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridlc/tests/codegen_model.rs",
-        lines: 3,
+        lines: 5,
         why: "the reads are of `ridl_ir::codegen::v1::Model::interfaces`, not \
               of `Package::interfaces`: the model's list is lowered from \
-              `Package::shapes()` and already holds an inline shape, and the \
-              test asserts exactly that correspondence",
+              `Package::shapes()` and already holds an inline shape. One test \
+              asserts exactly that correspondence, and another compares the \
+              interface hashes with those of the catalog descriptor's own \
+              `Catalog.interfaces` field",
     },
     Allowed {
         path: "crates/ridlc/tests/corpus.rs",

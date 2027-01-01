@@ -178,15 +178,14 @@ the order given. It returns `Result<Vec<u8>, LowerError>`.
   its `members` and `reserved_ordinals` are those of the nested interface, sized
   in the context of the package that declares it, and its `nested_in` is a
   `NestedOf` table: `outer`, the outer interface's number; `member`, the member
-  name; and `index`, absent for the named form. `nested_in` is appended last to
-  `Interface` and not `required`, so it is absent on every other row and in a
-  file written before the field existed, `SCHEMA_VERSION` stays 1, and `verify`
-  walks it when it is present. The outer row lists no member for the nested
-  member's ordinal, which carries no channel. A nested member whose interface
-  does not resolve is `LowerError::MissingNestedTarget`, an internal error that
-  `ridlc` returns as an I/O error, so the build stops with exit code 2.
-  `ridl describe` prints the field as `nested_in`, with no `index` for the named
-  form.
+  name; and `index`, absent for the named form. `nested_in` is optional on
+  `Interface`, so it is absent on every other row and in a file written before
+  the field existed, `SCHEMA_VERSION` stays 1, and `verify` walks it when it is
+  present. The outer row lists no member for the nested member's ordinal, which
+  carries no channel. A nested member whose interface does not resolve is
+  `LowerError::MissingNestedTarget`, an internal error that `ridlc` returns as
+  an I/O error, so the build stops with exit code 2. `ridl describe` prints the
+  field as `nested_in`, with no `index` for the named form.
 - **The retired list** is the unit's: the `Package.retired` entries of every
   source package of the unit, copied as name and number and spelled as the lock
   spells them (`cluster.Old`, `Old`, `service:veh.X`), so an engine can refuse a
@@ -250,6 +249,26 @@ Not contained: type layouts, field lists, and constraints other than the bounds
 that size a payload. A consumer that needs a payload's shape reads the schema
 the wire backend emits.
 
+## The interface hash
+
+After `nested_in`, `Interface` has two optional fields. A declared interface or
+inline service shape carries the same 32-byte `hash` as the codegen model.
+`ridl describe` prints it as an array of bytes. The outer hash covers nested
+shapes and instance numbers, so instance rows omit it. The reduction in
+[ADR-0014 decision 15](../decisions/ADR-0014-ir-encodings.md) clears
+`provisional` for this hash but keeps the number, so the hash moves when a
+provisional number does. Both hashes can miss a declaration that a clause names
+through an import alias, and an import that moves between two packages that
+declare the same name
+([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)).
+
+`Interface.compatible` is a vector of `EarlierCatalog` tables for earlier
+interface hashes. Writers omit it today. The verifier checks each present
+interface hash, including each earlier hash, for a length of 32 bytes. Files
+without either field still verify at schema version 1. Nothing compares
+interface hashes yet
+([driftsys/ridl#1537](https://github.com/driftsys/ridl/issues/1537)).
+
 ## The catalog hash
 
 The hash is SHA-256 over `ridl_ir::v2::to_binary` of the package that
@@ -266,9 +285,9 @@ the one `catalog_hash` computes. A change to any source package of a unit that
 an interface of the unit reaches changes the unit's hash, and so every port
 bound to an interface of the unit fails its catalog check until it is rebuilt.
 ADR-0014 decision 15 is the full rule, with the determinism rule for the binary
-and the reason the canonical JSON is not the input. There is one identity: the
-schema hash driftsys/ridl#275 asked for is this hash, so it does not depend on
-which wire schema a build emits.
+and the reason the canonical JSON is not the input. The unit has one catalog
+identity. The schema hash driftsys/ridl#275 asked for is this hash, so it does
+not depend on which wire schema a build emits.
 
 **The compatible catalogs.** The hash identifies one catalog exactly. Beside it,
 the descriptor and the codegen model list the earlier hashes the toolchain
@@ -573,14 +592,17 @@ reader has gone.
 
 The JSON uses the schema's field names as keys, enum members by name, `hash` as
 an array of bytes, and every field of a `MaxSize` row, defaults included. It is
-**not** the view `flatc --json --strict-json --defaults-json` prints, in two
+**not** the view `flatc --json --strict-json --defaults-json` prints, in three
 ways:
 
 - the keys are in alphabetical order, because the workspace's `serde_json` has
   no `preserve_order` feature, and turning it on would change the key order of
   every other JSON writer in the workspace through feature unification;
-- an absent `timing`, `min_us`, `max_us` or `limit` is `null`, where `flatc`
-  omits it.
+- an absent `timing`, `min_us`, `max_us`, `limit` or stream `element` is `null`,
+  and an absent `streams` or `compatible` of the catalog is `[]`, where `flatc`
+  omits the field;
+- an entry of `compatible` is an array of bytes, where `flatc` prints a table
+  with the key `hash`.
 
 An excerpt of the corpus snapshot
 (`crates/ridl/tests/snapshots/describe_cli__corpus_catalog.snap`):

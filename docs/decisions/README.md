@@ -163,13 +163,15 @@ other entry below is Accepted.
   evidence rule; the [CLI reference](../book/cli-reference.md#ridl-baseline)
   owns the recovery procedure for affected units. The 2026-12-29 amendment to
   decision 15 clarifies when the IR keeps a constant's written reference. The
-  catalog hash rule is unchanged. Amended 2026-12-31, decision 15: compatible
-  changes must compose to carry a changed catalog's history. Opening an enum or
-  enum set, or lowering the count of a nested member, restarts the affected
-  chain when the catalog hash changes. A rule-marker comment identifies
-  histories judged for all supported encodings, and an unmarked history
-  contributes only its head. Amended 2027-01-01, decision 15: a remote struct
-  held inline that became another kind of declaration restarts the chain.
+  catalog hash rule is unchanged. The 2026-12-31 amendment to decision 15 adds a
+  hash for each interface, in the codegen model and the catalog descriptor.
+  Amended 2026-12-31, decision 15: compatible changes must compose to carry a
+  changed catalog's history. Opening an enum or enum set, or lowering the count
+  of a nested member, restarts the affected chain when the catalog hash changes.
+  A rule-marker comment identifies histories judged for all supported encodings,
+  and an unmarked history contributes only its head. Amended 2027-01-01,
+  decision 15: a remote struct held inline that became another kind of
+  declaration restarts the chain.
 
 - **ADR-0015 — QoS absorption, RPC bounds, and the interface as the unit.** ridl
   expresses QoS as semantic obligation, never as a transport knob, so it

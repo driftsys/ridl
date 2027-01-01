@@ -57,6 +57,8 @@ fn sample() -> Catalog {
                 streams: None,
             }],
             reserved_ordinals: vec![5],
+            hash: None,
+            compatible: None,
             nested_in: None,
         }],
         retired: vec![RetiredInterface {

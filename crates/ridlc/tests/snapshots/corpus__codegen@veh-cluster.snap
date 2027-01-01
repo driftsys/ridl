@@ -7514,6 +7514,8 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "U2pOaODZrmfFAB1pHU13pgjPTmCBeSWJurW4vjBvNJI=",
+      "compatible": [],
       "declared": {
         "declared": "VehicleStatus",
         "snake": "vehicle_status",
@@ -7797,6 +7799,8 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "1/6ocNzIuqMwNJvK/YF9vdQLTSR7Q3iZaDjujc4QJm0=",
+      "compatible": [],
       "declared": {
         "declared": "WheelHistory",
         "snake": "wheel_history",
@@ -8337,6 +8341,8 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "ucJUQrP9J0EeC8SLfv6A9uoeddWbvlUAjeQcA24jH4g=",
+      "compatible": [],
       "declared": {
         "declared": "WheelDiagnostics",
         "snake": "wheel_diagnostics",
@@ -8446,6 +8452,8 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "CX75SgyCX3wfgfDGTjWz5RY5bnbaVATJvX7f46EIErQ=",
+      "compatible": [],
       "declared": {
         "declared": "WheelSummary",
         "snake": "wheel_summary",
@@ -8641,6 +8649,8 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "bNZf7WP4PJOw84pW+SW9+KWOJNDxi38uWRk2uhR+wUM=",
+      "compatible": [],
       "declared": {
         "declared": "FaultLog",
         "snake": "fault_log",
@@ -8841,6 +8851,8 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "Eo3TtgbKt9VfKRJmQ9HOsaXY9TOsrYiS4Y7QMm3CJNY=",
+      "compatible": [],
       "service": {
         "dotted": "veh.cluster.Wheels",
         "segments": [
@@ -11007,6 +11019,8 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "dW/yxSzcQJTQrvjV0C87jDqNOAK/9jQwyAG9nXk4sNY=",
+      "compatible": [],
       "service": {
         "dotted": "veh.cluster.HvacCabin",
         "segments": [

@@ -314,6 +314,8 @@ input_file: crates/ridlc/tests/corpus/rsdl-appendix-a/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "Y7QX0KrR5C/RZsHikBsWALEllHujrgBZA/4awc2WbzE=",
+      "compatible": [],
       "declared": {
         "declared": "CruiseControl",
         "snake": "cruise_control",
@@ -423,6 +425,8 @@ input_file: crates/ridlc/tests/corpus/rsdl-appendix-a/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "eAc8HyXjklVP9E7PsffTkuAY9529inBY8WqgUU1NXYw=",
+      "compatible": [],
       "declared": {
         "declared": "LaneAssist",
         "snake": "lane_assist",
@@ -1532,6 +1536,8 @@ input_file: crates/ridlc/tests/corpus/rsdl-appendix-a/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "g+KTAcwXRPZ0XqoBjRzuDDFN9PmDHFppuVX2Kqacg54=",
+      "compatible": [],
       "service": {
         "dotted": "veh.diag.Access",
         "segments": [

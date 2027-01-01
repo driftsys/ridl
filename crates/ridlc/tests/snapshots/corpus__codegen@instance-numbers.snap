@@ -169,6 +169,8 @@ input_file: crates/ridlc/tests/corpus/instance-numbers/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "FZ76DJ1VHzPFqvtbMhSjqRlemax2fk4rRrcp9hdMDH0=",
+      "compatible": [],
       "service": {
         "dotted": "veh.adas.CruiseService",
         "segments": [
@@ -471,6 +473,8 @@ input_file: crates/ridlc/tests/corpus/instance-numbers/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "Qf+jHZh3IfbAwgscHaC9TlxvSQu0MFXGWY6N8XgkV1A=",
+      "compatible": [],
       "service": {
         "dotted": "veh.ego.Status",
         "segments": [

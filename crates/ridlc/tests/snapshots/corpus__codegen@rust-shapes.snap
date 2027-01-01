@@ -5287,6 +5287,8 @@ input_file: crates/ridlc/tests/corpus/rust-shapes/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "Od5+uYXEtK8c5uxJFl3m7vTytdhd7QXUtux0QW4gMEU=",
+      "compatible": [],
       "declared": {
         "declared": "Station",
         "snake": "station",
@@ -6062,6 +6064,8 @@ input_file: crates/ridlc/tests/corpus/rust-shapes/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "ZYeGR3KyiZ9LfnaN8rRmOSL9ye1HTZpPlGAMgU6yAe8=",
+      "compatible": [],
       "declared": {
         "declared": "Archive",
         "snake": "archive",
@@ -6274,6 +6278,8 @@ input_file: crates/ridlc/tests/corpus/rust-shapes/ridl.toml
       "see": [],
       "since": [],
       "rules": [],
+      "hash": "BhGx7shETFISB1z5XMVBgpZ0bFb/XIfTACFQa7vq2uo=",
+      "compatible": [],
       "declared": {
         "declared": "Probe",
         "snake": "probe",

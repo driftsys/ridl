@@ -61,7 +61,7 @@ targets stay one file per source package; only the catalog is per unit.
 ridl describe out/veh.cabin.catalog.binfb
 ```
 
-The top of the output for `examples/cabin`, with the 32 bytes of the hash left
+The top of the output for `examples/cabin`, with the 32 bytes of each hash left
 out. `toolchain` is the version of `ridl` that wrote the file, so it changes
 with each release; the excerpt shows it as `<version>`:
 
@@ -71,6 +71,7 @@ with each release; the excerpt shows it as `<version>`:
   "hash": [ ... ],
   "interfaces": [
     {
+      "hash": [ ... ],
       "members": [ ... ],
       "name": "Cabin",
       "number": 1,
@@ -136,17 +137,23 @@ toolchain does not read, makes `ridl describe` exit with code 2. The
   unit's `interfaces.lock`, the one lock file beside the unit's `ridl.toml`.
   `Cabin` above is provisional because `examples/cabin` has no lock file; a
   number becomes permanent when [`ridl lock`](cli-reference.md#ridl-lock)
-  records it. `reserved_ordinals` lists the ordinals that `reserved` tombstones
-  hold. The ridl reference,
+  records it. `hash` is the hash of this interface, the interfaces it nests and
+  the types they reach. A change of any other interface leaves it unchanged,
+  once the numbers are recorded: a provisional number can move when an interface
+  is added, and the hash moves with it.
+  [ADR-0014](../decisions/ADR-0014-ir-encodings.md) decision 15 has the full
+  rule. `reserved_ordinals` lists the ordinals that `reserved` tombstones hold.
+  The ridl reference,
   [section 11](reference/ridl.md#11-interaction-identity-and-evolution), is the
   rule for the names and the numbers.
 - **Each instance of a nested member**: an interface row of its own, named by
   the instance's lock key (`Screen.slots.2`), with its own `number` and
   `provisional` and the members of the nested interface, and a `nested_in` field
   with the outer interface's `number`, the `member` name and, for the indexed
-  form, the `index`. Every other row has no `nested_in`. The rows are in number
-  order with every other row, and the outer row lists no member for the nested
-  member's ordinal;
+  form, the `index`. An instance row has no `hash`, because the hash of the
+  outer interface covers it. Every other row has no `nested_in`. The rows are in
+  number order with every other row, and the outer row lists no member for the
+  nested member's ordinal;
   [Nested interface members](nested-members.md#what-is-generated) has the rest.
 - **Each member**: its `name`, its `ordinal` (its position in the interface
   body), its `kind`, its `payloads`, its `timing` when the member declares one,

@@ -2,12 +2,14 @@
 //! `docs/archive/2026-09-13-runtime-descriptors-design.md`, D-9): strict JSON
 //! built by walking the checked accessors. There is no JSON emit; this is a
 //! rendering of the binary. `flatc --json --strict-json --defaults-json` gives
-//! the same view with two differences. First, `flatc`
+//! the same view with three differences. First, `flatc`
 //! omits an absent `timing`, `min_us`, `max_us`, `limit` or stream `element`,
-//! which is `null` here, and an absent `streams`, which is `[]` here.
+//! which is `null` here, and an absent `streams` or `compatible` of the
+//! catalog, which is `[]` here.
 //! Second, `flatc` prints keys in schema order, and this view prints them in
 //! alphabetical order (the workspace's `serde_json` stores an object's keys
-//! sorted).
+//! sorted). Third, `flatc` prints an entry of `compatible` as a table with the
+//! key `hash`, and this view prints its bytes alone.
 
 use serde_json::{Value, json};
 
@@ -79,6 +81,17 @@ pub fn to_json(catalog: CatalogRef<'_>) -> planus::Result<Value> {
             "members": members,
             "reserved_ordinals": interface.reserved_ordinals()?.iter().collect::<Vec<u32>>(),
         });
+        // Absent for an instance row and in a file written before the field.
+        if let Some(hash) = interface.hash()? {
+            row["hash"] = json!(hash);
+        }
+        if let Some(earlier) = interface.compatible()? {
+            let mut hashes = Vec::new();
+            for entry in earlier {
+                hashes.push(entry?.hash()?);
+            }
+            row["compatible"] = json!(hashes);
+        }
         // Present only for an instance row, and `index` only for the
         // indexed form, as `flatc` prints the table.
         if let Some(of) = interface.nested_in()? {
@@ -227,6 +240,8 @@ mod tests {
                     streams: None,
                 }],
                 reserved_ordinals: vec![],
+                hash: None,
+                compatible: None,
                 nested_in: None,
             }],
             retired: vec![],
@@ -294,6 +309,8 @@ mod tests {
                     streams: None,
                 }],
                 reserved_ordinals: vec![1, 2],
+                hash: None,
+                compatible: None,
                 nested_in: None,
             }],
             retired: vec![RetiredInterface {
@@ -340,6 +357,8 @@ mod tests {
             provisional: false,
             members: vec![],
             reserved_ordinals: vec![],
+            hash: None,
+            compatible: None,
             nested_in: nested_in.map(Box::new),
         };
         let catalog = Catalog {
@@ -414,6 +433,8 @@ mod tests {
                 provisional: false,
                 members: vec![member("set", 1, Some(64)), member("reset", 2, None)],
                 reserved_ordinals: vec![],
+                hash: None,
+                compatible: None,
                 nested_in: None,
             }],
             retired: vec![],
@@ -467,6 +488,8 @@ mod tests {
                     ]),
                 }],
                 reserved_ordinals: vec![],
+                hash: None,
+                compatible: None,
                 nested_in: None,
             }],
             retired: vec![],

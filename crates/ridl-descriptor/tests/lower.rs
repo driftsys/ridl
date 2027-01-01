@@ -743,6 +743,21 @@ fn an_inline_service_shape_is_an_interface_under_the_service_name() {
     assert_eq!(hvac.number().unwrap(), 2);
     assert!(hvac.provisional().unwrap());
     assert_eq!(hvac.members().unwrap().len(), 1);
+    let model = ridl_ir::codegen::lower(&package, &[]);
+    let json = ridl_descriptor::describe::to_json(catalog).unwrap();
+    assert_eq!(model.interfaces.len(), 2);
+    for (index, shape) in package.shapes().enumerate() {
+        let expected = ridl_ir::catalog_hash::interface_hash(&package, &shape, &[]);
+        let row = interfaces.get(index).unwrap().unwrap();
+        assert_eq!(row.hash().unwrap(), Some(expected.as_slice()));
+        assert!(row.compatible().unwrap().is_none());
+        assert_eq!(model.interfaces[index].hash, expected);
+        assert!(model.interfaces[index].compatible.is_empty());
+        assert_eq!(
+            json["interfaces"][index]["hash"],
+            serde_json::json!(expected)
+        );
+    }
 }
 
 #[test]
@@ -898,6 +913,94 @@ fn importing_and_imported() -> (Package, Package) {
         ..Default::default()
     };
     (cluster, geo)
+}
+
+/// The interface hash covers a type of another package, in the descriptor and
+/// in the codegen model, and both give the same value.
+#[test]
+fn an_interface_hash_covers_a_type_of_another_package() {
+    let (cluster, mut geo) = importing_and_imported();
+    let hashes = |geo: &Package| {
+        let bytes = lower("veh.cluster", &[&cluster, geo], &[]).unwrap();
+        let row = verify(&bytes).unwrap().interfaces().unwrap().get(0);
+        let descriptor = row.unwrap().unwrap().hash().unwrap().unwrap().to_vec();
+        let model = ridl_ir::codegen::lower(&cluster, &[geo]);
+        assert_eq!(model.interfaces[0].hash, descriptor);
+        descriptor
+    };
+    let before = hashes(&geo);
+    let point = geo.decls.iter_mut().find(|d| d.name == "Point").unwrap();
+    let Some(decl::Kind::StructDef(def)) = &mut point.kind else {
+        unreachable!()
+    };
+    def.members.pop().unwrap();
+    assert_ne!(before, hashes(&geo));
+}
+
+/// Two packages of one unit declare an interface and a type with the same short
+/// names. The hash of each row covers the type of its own package, in both
+/// package orders, and equals the hash in the model of that package.
+#[test]
+fn an_interface_hash_reads_the_package_that_declares_the_interface() {
+    let package = |name: &str, number, fields: usize| Package {
+        name: name.to_owned(),
+        unit: "u".to_owned(),
+        decls: vec![
+            Decl {
+                name: "State".to_owned(),
+                kind: Some(decl::Kind::StructDef(StructDef {
+                    members: (1..=fields)
+                        .map(|ordinal| StructMember {
+                            member: Some(struct_member::Member::Field(Box::new(Field {
+                                name: format!("f{ordinal}"),
+                                ordinal: ordinal as u32,
+                                r#type: Some(named("Coord")),
+                                ..Default::default()
+                            }))),
+                        })
+                        .collect(),
+                    fixed_layout: false,
+                })),
+                ..Default::default()
+            },
+            coord(),
+        ],
+        interfaces: vec![Interface {
+            name: "Status".to_owned(),
+            number,
+            interactions: vec![interaction(
+                "v",
+                1,
+                decl::Kind::SignalDef(SignalDef {
+                    payload: "State".to_owned(),
+                    ..Default::default()
+                }),
+            )],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let hashes = |packages: &[&Package]| -> Vec<Vec<u8>> {
+        let bytes = lower("u", packages, &[]).unwrap();
+        let rows = verify(&bytes).unwrap().interfaces().unwrap();
+        rows.iter()
+            .map(|row| row.unwrap().hash().unwrap().unwrap().to_vec())
+            .collect()
+    };
+    let (a, b) = (package("u.a", 1, 1), package("u.b", 2, 2));
+    let before = hashes(&[&a, &b]);
+    assert_eq!(before, hashes(&[&b, &a]));
+    for (own, other, hash) in [(&a, &b, &before[0]), (&b, &a, &before[1])] {
+        let model = ridl_ir::codegen::lower(own, &[other]);
+        assert_eq!(&model.interfaces[0].hash, hash);
+    }
+    for after in [
+        hashes(&[&a, &package("u.b", 2, 3)]),
+        hashes(&[&package("u.b", 2, 3), &a]),
+    ] {
+        assert_eq!(after[0], before[0]);
+        assert_ne!(after[1], before[1]);
+    }
 }
 
 #[test]
@@ -1854,10 +1957,12 @@ fn an_instance_row_has_the_members_of_the_nested_interface() {
     let bytes = lower_app(&nested_packages()).unwrap();
     let catalog = verify(&bytes).unwrap();
     let widget = owned_row(catalog, "Widget");
+    assert!(widget.hash.is_some());
     assert_eq!(widget.members.len(), 2);
     assert_eq!(widget.reserved_ordinals, [3]);
     for name in ["Screen.slot0", "Screen.slots.0", "Screen.slots.1"] {
         let instance = owned_row(catalog, name);
+        assert!(instance.hash.is_none());
         assert_eq!(instance.members, widget.members, "{name}");
         assert_eq!(
             instance.reserved_ordinals, widget.reserved_ordinals,

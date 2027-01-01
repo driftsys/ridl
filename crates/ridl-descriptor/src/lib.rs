@@ -150,13 +150,23 @@ pub fn verify(bytes: &[u8]) -> Result<CatalogRef<'_>, VerifyError> {
     if version != SCHEMA_VERSION {
         return Err(VerifyError::WrongVersion(version));
     }
-    walk(catalog).map_err(VerifyError::Invalid)?;
+    walk(catalog, bytes).map_err(VerifyError::Invalid)?;
     Ok(catalog)
 }
 
 /// Touches every field once. planus checks each access; a walk over all
 /// of them is the whole-buffer verification of D-8.
-fn walk(catalog: CatalogRef<'_>) -> planus::Result<()> {
+fn walk(catalog: CatalogRef<'_>, bytes: &[u8]) -> planus::Result<()> {
+    let check_hash = |hash: &[u8], table| {
+        if hash.len() != 32 {
+            // The checked accessor returns a slice of the descriptor.
+            let offset = hash.as_ptr().addr() - bytes.as_ptr().addr();
+            return Err(
+                planus::errors::ErrorKind::InvalidLength.with_error_location(table, "hash", offset)
+            );
+        }
+        Ok(())
+    };
     catalog.name()?;
     catalog.hash()?;
     catalog.toolchain()?;
@@ -165,6 +175,14 @@ fn walk(catalog: CatalogRef<'_>) -> planus::Result<()> {
         interface.name()?;
         interface.number()?;
         interface.provisional()?;
+        if let Some(hash) = interface.hash()? {
+            check_hash(hash, "Interface")?;
+        }
+        if let Some(compatible) = interface.compatible()? {
+            for earlier in compatible {
+                check_hash(earlier?.hash()?, "EarlierCatalog")?;
+            }
+        }
         // A `u32` element reads without a check once the vector's bounds
         // are checked, which `reserved_ordinals()` does.
         interface.reserved_ordinals()?;

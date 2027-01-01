@@ -551,6 +551,10 @@ message Interface {
   // Always empty: `ridl_ir::rules::rules` has no `ItemRef` for this item.
   // The field keeps one layout on every doc carrier (ADR-0028).
   repeated Rule rules = 23;
+  // SHA-256 of this interface shape (ADR-0014 decision 15).
+  bytes hash = 24;
+  // Earlier compatible interface hashes. Empty today.
+  repeated bytes compatible = 25;
 }
 
 message InteractionSlot {
