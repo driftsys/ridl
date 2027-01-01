@@ -1567,11 +1567,10 @@ VISIBILITY interface Diagnostics {
 /// because visibility is part of what is hashed (ADR-0014 decision 15; the
 /// reduced unit in `crates/ridl-ir/src/catalog_hash.rs` keeps each interface's
 /// visibility), and so the `CATALOG` of every interface of the unit, the
-/// public one beside it included. Every other `impl` block is equal: the
-/// emitter rule (no face, crate-visible descriptors) touches only the
-/// visibility of the descriptor structs, which are not `impl` blocks.
+/// public one beside it included. Only the interface made internal changes
+/// its own hash. All other contents of the impl blocks stay equal.
 #[test]
-fn making_an_interface_internal_changes_only_the_catalog_hash() {
+fn making_an_interface_internal_changes_only_the_catalog_hash_and_its_own_hash() {
     let emit = |visibility: &str| {
         let source = ONE_MADE_INTERNAL.replace("VISIBILITY ", visibility);
         let output = ridlc::compile("made_internal.ridl", &source);
@@ -1619,8 +1618,8 @@ fn making_an_interface_internal_changes_only_the_catalog_hash() {
         "the public sibling's face module does not change"
     );
 
-    let (internal, internal_hashes) = impl_blocks(&internal_source);
-    let (public, public_hashes) = impl_blocks(&public_source);
+    let (mut internal, internal_hashes) = impl_blocks(&internal_source);
+    let (mut public, public_hashes) = impl_blocks(&public_source);
 
     assert_eq!(internal_hashes.len(), 2, "one CATALOG per interface");
     assert_eq!(public_hashes.len(), 2, "one CATALOG per interface");
@@ -1630,6 +1629,25 @@ fn making_an_interface_internal_changes_only_the_catalog_hash() {
     assert_ne!(
         internal_hashes[0], public_hashes[0],
         "visibility is hashed, so making an interface internal changes the hash"
+    );
+    // Leave Summary's hash in the comparison of the complete blocks.
+    let take_diagnostics_hash = |blocks: &mut [String]| {
+        let block = blocks
+            .iter_mut()
+            .find(|block| {
+                block.starts_with("impl ::ridl_rt::contract::Interface for Diagnostics {")
+            })
+            .expect("Diagnostics descriptor");
+        let start = block.find("InterfaceHash([").expect("interface hash");
+        let end = start + block[start..].find("])").expect("hash end");
+        block
+            .drain(start..end)
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+    };
+    assert_ne!(
+        take_diagnostics_hash(&mut internal),
+        take_diagnostics_hash(&mut public)
     );
     assert_eq!(internal.len(), 27, "{internal:#?}");
     assert_eq!(internal, public, "every other impl block is equal");

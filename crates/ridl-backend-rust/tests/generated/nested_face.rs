@@ -809,6 +809,12 @@ impl ::ridl_rt::contract::Interface for Widget {
             55, 172, 128, 149, 193, 8, 99, 215, 193, 107, 69, 231, 44, 175, 249,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            165, 145, 12, 33, 188, 226, 21, 27, 198, 48, 247, 242, 82, 38, 11, 197, 132,
+            4, 9, 110, 26, 35, 19, 188, 224, 211, 60, 137, 212, 230, 94, 21,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(
         10,
     );
@@ -1083,6 +1089,12 @@ impl ::ridl_rt::contract::Interface for Screen {
             55, 172, 128, 149, 193, 8, 99, 215, 193, 107, 69, 231, 44, 175, 249,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            129, 179, 62, 181, 239, 33, 5, 114, 230, 0, 177, 8, 50, 86, 45, 194, 102, 44,
+            222, 12, 35, 132, 26, 250, 164, 240, 84, 50, 171, 110, 162, 54,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(3);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Screen";
@@ -1324,6 +1336,12 @@ impl ::ridl_rt::contract::Interface for Panel {
             55, 172, 128, 149, 193, 8, 99, 215, 193, 107, 69, 231, 44, 175, 249,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            153, 15, 206, 129, 16, 111, 58, 89, 79, 20, 148, 126, 118, 73, 96, 204, 118,
+            147, 204, 233, 243, 198, 87, 41, 249, 81, 25, 149, 211, 165, 8, 23,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(1);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Panel";

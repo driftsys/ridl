@@ -336,6 +336,18 @@ declare a component that requires an interface it offers
 `ridl_rt::port` module documentation states the rule in full and the `identity`
 group of `ridl-rt-conformance` tests it; no signature changes.
 
+**Amended 2027-01-01 — decisions 2, 3 and 11.** `Interface::HASH` and
+`InterfaceUse::hash` carry the optional `InterfaceHash` of ADR-0014 decision 15.
+A nested instance has no separate hash. The enclosing interface covers it.
+`Component` requests consumer ports by interface through
+`PortSource::consumer_for`, which defaults to the existing catalog request. A
+runtime can use `port::ScopedPort` to report the program's catalog and restrict
+a handle to one side of an interface and its instances. No runtime in this
+workspace compares interface hashes yet
+([driftsys/ridl#1537](https://github.com/driftsys/ridl/issues/1537)). The
+[design record](../design/ridl-rt.md#a-port-is-bound-to-one-catalog) describes
+the checks and the handle isolation they require.
+
 ## Context
 
 `ridl-rt` 0.1 is the first crate a generated ridl package links and a runtime

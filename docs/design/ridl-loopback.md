@@ -1103,7 +1103,8 @@ to a node"; this section states how the crate carries them.
 - **A node hands out ports through a source.** `Node::source(who)` returns a
   `NodeSource`, the `ridl_rt::attach::PortSource` of the instance `who`.
   `producer::<I>()` attaches `who` to the catalog of `I`, and
-  `consumer(catalog)` attaches `who` to `catalog`. Each call attaches again and
+  `consumer(catalog)` attaches `who` to `catalog`; `consumer_for::<I>()` keeps
+  its default and attaches to the catalog of `I`. Each call attaches again and
   returns its own `Attachment`; a refusal of `attach` is the error of the call.
   Two limits separate it from a stricter runtime. The grant is per catalog, so a
   producer port and a consumer port of one instance both reach every interface

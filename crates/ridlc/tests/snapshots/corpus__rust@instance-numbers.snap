@@ -156,6 +156,12 @@ impl ::ridl_rt::contract::Interface for CruiseService {
             95, 167, 57, 220, 105, 117, 54, 26, 118, 233, 244, 161, 39, 112, 243,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            21, 158, 250, 12, 157, 85, 31, 51, 197, 170, 251, 91, 50, 20, 163, 169, 25,
+            94, 153, 172, 118, 126, 78, 43, 70, 183, 41, 246, 23, 76, 12, 125,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(1);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "CruiseService";
@@ -671,6 +677,12 @@ impl ::ridl_rt::contract::Interface for Status {
             40, 137, 248, 50, 191, 43, 93, 58, 149, 96, 55, 200, 53, 97, 67,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            65, 255, 163, 29, 152, 119, 33, 246, 192, 194, 11, 28, 29, 160, 189, 78, 92,
+            111, 73, 11, 180, 48, 85, 198, 89, 142, 141, 241, 120, 36, 87, 80,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(1);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Status";

@@ -46,6 +46,9 @@
 
 use core::task::Waker;
 
+mod scoped;
+pub use scoped::{ScopedPort, Side};
+
 pub use crate::contract::StreamNo;
 use crate::contract::{CatalogRef, InterfaceNo, Ordinal, Tolerance};
 use crate::encoding::Encoding;

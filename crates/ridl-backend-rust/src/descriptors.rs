@@ -359,6 +359,13 @@ fn one_interface_public(
     });
 
     let catalog_hash = catalog_hash(ctx)?;
+    let interface_hash = (!interface.hash.is_empty()).then(|| {
+        let bytes = interface.hash.iter().copied().map(Literal::u8_unsuffixed);
+        quote! {
+            const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> =
+                ::core::option::Option::Some(::ridl_rt::contract::InterfaceHash([#(#bytes),*]));
+        }
+    });
     let number = Literal::u32_unsuffixed(interface.number);
     let provisional = interface.provisional;
 
@@ -405,6 +412,7 @@ fn one_interface_public(
                     name: #catalog_name,
                     hash: ::ridl_rt::contract::CatalogHash([#(#catalog_hash),*]),
                 };
+            #interface_hash
             const NUMBER: ::ridl_rt::contract::InterfaceNo =
                 ::ridl_rt::contract::InterfaceNo(#number);
             const PROVISIONAL: ::core::primitive::bool = #provisional;

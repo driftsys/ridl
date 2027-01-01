@@ -2764,6 +2764,12 @@ impl ::ridl_rt::contract::Interface for Log {
             230, 119, 168, 185, 6, 244, 24, 106, 226, 114, 147, 49, 51, 230, 88, 225,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            241, 138, 127, 72, 212, 237, 122, 180, 183, 127, 90, 161, 169, 43, 84, 116,
+            219, 125, 4, 132, 20, 196, 242, 22, 202, 112, 255, 26, 47, 185, 7, 14,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(2);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Log";
@@ -3187,6 +3193,12 @@ impl ::ridl_rt::contract::Interface for Plain {
             230, 119, 168, 185, 6, 244, 24, 106, 226, 114, 147, 49, 51, 230, 88, 225,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            208, 49, 77, 141, 43, 199, 151, 36, 46, 54, 241, 199, 24, 23, 114, 37, 32,
+            247, 15, 130, 155, 112, 116, 116, 218, 162, 54, 20, 101, 254, 72, 117,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(3);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Plain";
@@ -3329,6 +3341,12 @@ impl ::ridl_rt::contract::Interface for Twin {
             230, 119, 168, 185, 6, 244, 24, 106, 226, 114, 147, 49, 51, 230, 88, 225,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            83, 234, 4, 118, 204, 215, 210, 115, 16, 35, 195, 38, 159, 45, 65, 213, 75,
+            23, 188, 150, 134, 50, 194, 35, 109, 217, 66, 221, 70, 110, 42, 70,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(5);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Twin";
@@ -3513,6 +3531,12 @@ impl ::ridl_rt::contract::Interface for Docs {
             230, 119, 168, 185, 6, 244, 24, 106, 226, 114, 147, 49, 51, 230, 88, 225,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            5, 249, 212, 181, 79, 119, 218, 22, 251, 69, 87, 226, 37, 166, 81, 112, 254,
+            194, 30, 159, 15, 68, 210, 42, 2, 119, 255, 95, 244, 156, 226, 151,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(1);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Docs";
@@ -3783,6 +3807,12 @@ impl ::ridl_rt::contract::Interface for RawQueries {
             230, 119, 168, 185, 6, 244, 24, 106, 226, 114, 147, 49, 51, 230, 88, 225,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            141, 57, 250, 26, 11, 151, 130, 30, 237, 147, 75, 209, 24, 254, 239, 139, 9,
+            167, 73, 113, 99, 76, 214, 38, 38, 158, 21, 66, 135, 148, 57, 127,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(4);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "RawQueries";

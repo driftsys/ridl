@@ -12408,6 +12408,12 @@ impl ::ridl_rt::contract::Interface for WheelHistory {
             137, 34, 113, 131, 54, 4, 230, 44, 147, 148, 87, 75, 150, 138, 21,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            215, 254, 168, 112, 220, 200, 186, 163, 48, 52, 155, 202, 253, 129, 125, 189,
+            212, 11, 77, 36, 123, 67, 120, 153, 104, 56, 238, 141, 206, 16, 38, 109,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(4);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "WheelHistory";
@@ -13168,6 +13174,12 @@ impl ::ridl_rt::contract::Interface for WheelSummary {
             137, 34, 113, 131, 54, 4, 230, 44, 147, 148, 87, 75, 150, 138, 21,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            9, 126, 249, 74, 12, 130, 95, 124, 31, 129, 240, 198, 78, 53, 179, 229, 22,
+            57, 110, 118, 218, 84, 4, 201, 189, 126, 223, 227, 161, 8, 18, 180,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(5);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "WheelSummary";
@@ -13596,6 +13608,12 @@ impl ::ridl_rt::contract::Interface for FaultLog {
             137, 34, 113, 131, 54, 4, 230, 44, 147, 148, 87, 75, 150, 138, 21,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            108, 214, 95, 237, 99, 248, 60, 147, 176, 243, 138, 86, 249, 37, 189, 248,
+            165, 142, 36, 208, 241, 139, 127, 46, 89, 25, 54, 186, 20, 126, 193, 67,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(1);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "FaultLog";
@@ -15053,6 +15071,12 @@ impl ::ridl_rt::contract::Interface for Wheels {
             137, 34, 113, 131, 54, 4, 230, 44, 147, 148, 87, 75, 150, 138, 21,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            18, 141, 211, 182, 6, 202, 183, 213, 95, 41, 18, 102, 67, 209, 206, 177, 165,
+            216, 245, 51, 172, 173, 136, 146, 225, 142, 208, 50, 109, 194, 36, 214,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(7);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Wheels";
