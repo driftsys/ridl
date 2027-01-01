@@ -139,6 +139,7 @@ pub(crate) fn diff_decl(
                     struct_slots(b),
                     "ordinal",
                     || !structs_equal(&struct_ignoring_order(a), &struct_ignoring_order(b)),
+                    || shared_fields_differ(a, b),
                     changes,
                 );
             }
@@ -182,6 +183,9 @@ pub(crate) fn diff_decl(
                             };
                             old_rest != new_rest
                         },
+                        // A value or a bit holds a name and a number only, and
+                        // the classifier reads the numbers.
+                        || false,
                         changes,
                     );
                 }
@@ -221,6 +225,9 @@ pub(crate) fn diff_decl(
                             };
                             old_rest != new_rest
                         },
+                        // A value or a bit holds a name and a number only, and
+                        // the classifier reads the numbers.
+                        || false,
                         changes,
                     );
                 }
@@ -234,6 +241,7 @@ pub(crate) fn diff_decl(
                     union_slots(b),
                     "ordinal",
                     || union_ignoring_order(a) != union_ignoring_order(b),
+                    || shared_arms_differ(a, b),
                     changes,
                 );
             }
@@ -296,9 +304,10 @@ fn emit_openness(changes: &mut Vec<Change>, path: &str, old_open: bool, new_open
 
 /// A coarse comparison of a composite type body (struct fields, enum values,
 /// enum-set bits, union arms) by member name, each member paired with its
-/// slot. A member present on one side is an addition or removal, and the
-/// comparison stops there: a reorder in the same edit as an addition or a
-/// removal reports no `MemberReordered`. The classifier reads the bodies
+/// slot. A member present on one side is an addition or removal. Beside one,
+/// the container's `ConstraintChanged` is reported when `shared_members_differ`
+/// says that a member both sides hold changed in more than its slot, and a
+/// reorder reports no `MemberReordered`. The classifier reads the bodies
 /// themselves to decide an addition's direction, so the append-only rule of
 /// typl §7.4 is judged there.
 ///
@@ -336,6 +345,7 @@ fn diff_composite(
     new: Vec<(String, i64)>,
     slot: &str,
     differs_beyond_slots: impl FnOnce() -> bool,
+    shared_members_differ: impl FnOnce() -> bool,
     changes: &mut Vec<Change>,
 ) {
     let old_set: BTreeSet<&String> = old.iter().map(|(name, _)| name).collect();
@@ -366,6 +376,15 @@ fn diff_composite(
         }
     }
     if structural {
+        if shared_members_differ() {
+            emit(
+                changes,
+                path.to_string(),
+                Category::ConstraintChanged,
+                None,
+                None,
+            );
+        }
         return;
     }
     // The member names match on both sides, so the difference is a moved slot,
@@ -1906,6 +1925,45 @@ fn structs_equal(old: &v2::StructDef, new: &v2::StructDef) -> bool {
         }
     }
     old == &new
+}
+
+/// Whether a field that both bodies hold, by name, differs in more than its
+/// ordinal.
+fn shared_fields_differ(old: &v2::StructDef, new: &v2::StructDef) -> bool {
+    fn fields(def: &v2::StructDef) -> impl Iterator<Item = &v2::Field> {
+        def.members
+            .iter()
+            .filter_map(|member| match &member.member {
+                Some(v2::struct_member::Member::Field(field)) => Some(&**field),
+                _ => None,
+            })
+    }
+    let new: BTreeMap<&str, &v2::Field> = fields(new).map(|f| (f.name.as_str(), f)).collect();
+    fields(old).any(|old| {
+        new.get(old.name.as_str()).is_some_and(|new| {
+            let mut aligned = (*new).clone();
+            aligned.ordinal = old.ordinal;
+            if field_types_equal(old.r#type.as_ref(), new.r#type.as_ref()) {
+                aligned.r#type = old.r#type.clone();
+            }
+            *old != aligned
+        })
+    })
+}
+
+/// Whether an arm that both bodies hold, by name, differs in more than its
+/// ordinal.
+fn shared_arms_differ(old: &v2::UnionDef, new: &v2::UnionDef) -> bool {
+    old.arms.iter().any(|old| {
+        new.arms.iter().any(|new| {
+            new.name == old.name
+                && *old
+                    != v2::UnionArm {
+                        ordinal: old.ordinal,
+                        ..new.clone()
+                    }
+        })
+    })
 }
 
 // The four `*_ignoring_order` helpers return a body with its member order

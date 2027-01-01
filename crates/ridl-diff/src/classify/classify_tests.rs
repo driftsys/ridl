@@ -4602,3 +4602,89 @@ fn moved_inline_field_with_legacy_constraint_reports_only_reorder() {
         }
     }
 }
+
+/// The report of one declaration that changes, as `(path, category, verdict)`.
+fn decl_rows(old: v2::Decl, new: v2::Decl) -> Vec<(String, Category, Verdict)> {
+    crate::diff_packages(&decl_pkg(vec![old]), &decl_pkg(vec![new]))
+        .changes
+        .into_iter()
+        .map(|change| (change.path, change.category, change.verdict))
+        .collect()
+}
+
+/// An added member does not hide a change of a member that both sides hold
+/// (driftsys/ridl#1671).
+#[test]
+fn a_changed_member_is_reported_beside_an_added_member() {
+    let optional = |mut member: v2::StructMember| {
+        let Some(v2::struct_member::Member::Field(field)) = &mut member.member else {
+            unreachable!("field builds a Field")
+        };
+        field.r#type.as_mut().unwrap().optional = true;
+        member
+    };
+    let structs = |old, new| (struct_decl("S", old), struct_decl("S", new));
+    for (old, new) in [
+        structs(
+            vec![field("a", 1, "A")],
+            vec![field("a", 1, "B"), optional(field("b", 2, "A"))],
+        ),
+        structs(
+            vec![optional(field("a", 1, "A"))],
+            vec![field("a", 1, "A"), optional(field("b", 2, "A"))],
+        ),
+        (
+            union_decl("S", vec![union_arm("a", 1, "A")], false),
+            union_decl(
+                "S",
+                vec![union_arm("a", 1, "B"), union_arm("b", 2, "A")],
+                false,
+            ),
+        ),
+    ] {
+        assert_eq!(
+            decl_rows(old, new),
+            [
+                (
+                    "veh.cluster/S/b".to_string(),
+                    Category::DeclAdded,
+                    Verdict::Compatible
+                ),
+                (
+                    "veh.cluster/S".to_string(),
+                    Category::ConstraintChanged,
+                    Verdict::Breaking
+                ),
+            ]
+        );
+    }
+}
+
+/// An append that leaves the other members as they are draws one line, and so
+/// does an insertion that only moves their ordinals.
+#[test]
+fn an_added_member_alone_reports_no_content_change() {
+    let added = |verdict| [("veh.cluster/S/b".to_string(), Category::DeclAdded, verdict)];
+    let arms = |arms| union_decl("S", arms, false);
+    assert_eq!(
+        decl_rows(
+            arms(vec![union_arm("a", 1, "A")]),
+            arms(vec![union_arm("a", 1, "A"), union_arm("b", 2, "A")]),
+        ),
+        added(Verdict::Compatible)
+    );
+    assert_eq!(
+        decl_rows(
+            arms(vec![union_arm("a", 1, "A")]),
+            arms(vec![union_arm("b", 1, "A"), union_arm("a", 2, "A")]),
+        ),
+        added(Verdict::Breaking)
+    );
+    assert_eq!(
+        decl_rows(
+            struct_decl("S", vec![field("a", 1, "A")]),
+            struct_decl("S", vec![field("b", 1, "A"), field("a", 2, "A")]),
+        ),
+        added(Verdict::Breaking)
+    );
+}
