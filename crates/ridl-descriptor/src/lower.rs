@@ -134,6 +134,7 @@ pub fn lower(
             .or_insert_with(|| Ctx::new(package, packages));
     }
 
+    let hasher = ridl_ir::catalog_hash::InterfaceHasher::new(unit, packages);
     let interfaces = rows
         .into_iter()
         .zip(bodies)
@@ -162,10 +163,9 @@ pub fn lower(
                     .filter(|decl| matches!(decl.kind, Some(decl::Kind::ReservedSlot(_))))
                     .map(|decl| decl.ordinal)
                     .collect(),
-                hash: nested_in.is_none().then(|| {
-                    ridl_ir::catalog_hash::interface_hash(row.package, &row.shape, packages)
-                        .to_vec()
-                }),
+                hash: nested_in
+                    .is_none()
+                    .then(|| hasher.hash(row.package, &row.shape).to_vec()),
                 compatible: None,
                 nested_in,
             })

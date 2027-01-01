@@ -256,9 +256,10 @@ inline service shape carries the same 32-byte `hash` as the codegen model.
 `ridl describe` prints it as an array of bytes. The outer hash covers nested
 shapes and instance numbers, so instance rows omit it. The reduction in
 [ADR-0014 decision 15](../decisions/ADR-0014-ir-encodings.md) clears
-`provisional` for this hash. Both hashes can miss a constant named through an
-import alias, and an import that moves between two packages that declare the
-same constant name
+`provisional` for this hash but keeps the number, so the hash moves when a
+provisional number does. Both hashes can miss a declaration that a clause names
+through an import alias, and an import that moves between two packages that
+declare the same name
 ([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)).
 
 `Interface.compatible` is a vector of `EarlierCatalog` tables for earlier
@@ -587,14 +588,16 @@ reader has gone.
 
 The JSON uses the schema's field names as keys, enum members by name, `hash` as
 an array of bytes, and every field of a `MaxSize` row, defaults included. It is
-**not** the view `flatc --json --strict-json --defaults-json` prints, in two
+**not** the view `flatc --json --strict-json --defaults-json` prints, in three
 ways:
 
 - the keys are in alphabetical order, because the workspace's `serde_json` has
   no `preserve_order` feature, and turning it on would change the key order of
   every other JSON writer in the workspace through feature unification;
 - an absent `timing`, `min_us`, `max_us` or `limit` is `null`, where `flatc`
-  omits it.
+  omits it;
+- an entry of `compatible` is an array of bytes, where `flatc` prints a table
+  with the key `hash`.
 
 An excerpt of the corpus snapshot
 (`crates/ridl/tests/snapshots/describe_cli__corpus_catalog.snap`):

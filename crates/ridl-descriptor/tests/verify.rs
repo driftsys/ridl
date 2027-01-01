@@ -405,8 +405,11 @@ fn full_with(shape: Shape) -> Vec<u8> {
                     },
                 ],
                 reserved_ordinals: vec![5, 6],
-                hash: None,
-                compatible: None,
+                hash: Some(vec![3; 32]),
+                compatible: Some(vec![
+                    EarlierCatalog { hash: vec![4; 32] },
+                    EarlierCatalog { hash: vec![5; 32] },
+                ]),
                 nested_in: Some(Box::new(NestedOf {
                     outer,
                     member: "slots".to_owned(),
@@ -443,6 +446,8 @@ const INTERFACE_PROVISIONAL: usize = 2;
 const INTERFACE_MEMBERS: usize = 3;
 const INTERFACE_RESERVED: usize = 4;
 const INTERFACE_NESTED_IN: usize = 5;
+const INTERFACE_HASH: usize = 6;
+const INTERFACE_COMPATIBLE: usize = 7;
 const NESTED_OUTER: usize = 0;
 const NESTED_MEMBER: usize = 1;
 const NESTED_INDEX: usize = 2;
@@ -569,7 +574,7 @@ fn damage(bytes: &mut [u8], table: usize, slot: usize, how: Damage) {
 /// shares it with a `RetiredInterface` whose `number` is present. A scalar
 /// case on the back reference therefore uses a buffer in which its vtable is
 /// its own: `OuterZero` for `index`, and `NoIndex`, whose retired interfaces
-/// have no `number`, for `outer`. An `Interface` (six fields) and a `Member`
+/// have no `number`, for `outer`. An `Interface` (eight fields) and a `Member`
 /// (seven fields) have vtables of different lengths and share none; the
 /// scalar cases on them use `NoTiming` and `NotProvisional`, which date from
 /// when the two had equal vtables.
@@ -602,6 +607,7 @@ struct Tables {
     stream_size: usize,
     retired: usize,
     earlier: usize,
+    earlier_interface: usize,
     nested_in: usize,
 }
 
@@ -617,6 +623,7 @@ fn locate(bytes: &[u8]) -> Tables {
     let stream_size = last_in(bytes, stream, STREAM_MAX_SIZES);
     let retired = last_in(bytes, catalog, CATALOG_RETIRED);
     let earlier = last_in(bytes, catalog, CATALOG_COMPATIBLE);
+    let earlier_interface = last_in(bytes, interface, INTERFACE_COMPATIBLE);
     let nested_in = follow(bytes, field(bytes, interface, INTERFACE_NESTED_IN));
     Tables {
         catalog,
@@ -629,6 +636,7 @@ fn locate(bytes: &[u8]) -> Tables {
         stream_size,
         retired,
         earlier,
+        earlier_interface,
         nested_in,
     }
 }
@@ -649,6 +657,7 @@ fn every_field_the_walk_reads_is_checked() {
     let stream_size: Pick = |t| t.stream_size;
     let retired: Pick = |t| t.retired;
     let earlier: Pick = |t| t.earlier;
+    let earlier_interface: Pick = |t| t.earlier_interface;
     let nested_in: Pick = |t| t.nested_in;
 
     let cases = [
@@ -759,6 +768,21 @@ fn every_field_the_walk_reads_is_checked() {
             Full,
             interface,
             INTERFACE_NESTED_IN,
+            Offset,
+        ),
+        ("interface.hash", Full, interface, INTERFACE_HASH, Offset),
+        (
+            "interface.compatible",
+            Full,
+            interface,
+            INTERFACE_COMPATIBLE,
+            Offset,
+        ),
+        (
+            "interface.compatible.hash",
+            Full,
+            earlier_interface,
+            EARLIER_HASH,
             Offset,
         ),
         ("nested_in.outer", NoIndex, nested_in, NESTED_OUTER, Scalar),
@@ -912,7 +936,10 @@ fn a_descriptor_written_before_streams_verifies_and_reads_no_streams() {
     let catalog = verify(&bytes).expect("a file written before the field verifies");
     let mut members = 0;
     for interface in catalog.interfaces().unwrap() {
-        for member in interface.unwrap().members().unwrap() {
+        let interface = interface.unwrap();
+        assert!(interface.hash().unwrap().is_none());
+        assert!(interface.compatible().unwrap().is_none());
+        for member in interface.members().unwrap() {
             let member = member.unwrap();
             assert!(
                 member.streams().unwrap().is_none(),
@@ -942,14 +969,36 @@ fn the_error_type_and_the_constants_are_present_without_std() {
     assert_eq!(ridl_descriptor::SCHEMA_VERSION, 1);
 }
 
+/// Asserts that `verify` accepts a hash of 32 bytes and names the place of any
+/// other one. `hash` is not the content of another field of the buffer.
+fn assert_hash_length_is_checked(bytes: &[u8], hash: &[u8], table: &str) {
+    let result = verify(bytes);
+    if hash.len() == 32 {
+        assert!(result.is_ok());
+        return;
+    }
+    let Err(VerifyError::Invalid(error)) = result else {
+        panic!("a hash of {} bytes is refused", hash.len());
+    };
+    assert!(matches!(
+        error.error_kind,
+        planus::errors::ErrorKind::InvalidLength
+    ));
+    assert_eq!(error.source_location.type_, table);
+    assert_eq!(error.source_location.method, "hash");
+    let offset = error.source_location.byte_offset;
+    assert_eq!(&bytes[offset..offset + hash.len()], hash);
+}
+
 #[test]
 fn interface_hash_lengths_are_checked_when_present() {
     let bytes = nested();
     let mut catalog = Catalog::try_from(verify(&bytes).unwrap()).unwrap();
     assert!(catalog.interfaces[0].hash.is_none());
     for length in [32, 0, 31, 33] {
-        catalog.interfaces[0].hash = Some(vec![1; length]);
-        assert_eq!(verify(&finish(&catalog)).is_ok(), length == 32);
+        let hash = vec![0xa5; length];
+        catalog.interfaces[0].hash = Some(hash.clone());
+        assert_hash_length_is_checked(&finish(&catalog), &hash, "Interface");
     }
 }
 
@@ -974,12 +1023,11 @@ fn earlier_interface_hash_lengths_are_checked_when_present() {
     let bytes = nested();
     let mut catalog = Catalog::try_from(verify(&bytes).unwrap()).unwrap();
     for length in [32, 0, 31, 33] {
+        let hash = vec![0xa5; length];
         catalog.interfaces[0].compatible = Some(vec![
             EarlierCatalog { hash: vec![0; 32] },
-            EarlierCatalog {
-                hash: vec![1; length],
-            },
+            EarlierCatalog { hash: hash.clone() },
         ]);
-        assert_eq!(verify(&finish(&catalog)).is_ok(), length == 32);
+        assert_hash_length_is_checked(&finish(&catalog), &hash, "EarlierCatalog");
     }
 }

@@ -398,7 +398,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-ir/src/catalog_hash.rs",
-        lines: 67,
+        lines: 70,
         why: "the reduced unit's own `interfaces` field, which the hash \
               fills from a `shapes()` walk over every package of the unit, or \
               from one shape and the shapes it nests, sorts and blanks; the rest are test fixtures that build or \

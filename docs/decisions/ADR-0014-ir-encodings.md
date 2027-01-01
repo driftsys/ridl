@@ -118,7 +118,8 @@ is unchanged. Decisions 1 to 14 and 16 are unchanged.
 
 **Amended 2026-12-31 — decision 15, interface hashes.** Each declared interface
 and each inline service shape has a hash in the codegen model and the catalog
-descriptor. The unit's catalog hash is unchanged.
+descriptor. The unit's catalog hash is unchanged. `ridl-descriptor` declares no
+wrapper for the interface hash functions of `ridl-ir`.
 
 The reasoning trail is
 [`docs/archive/2026-08-03-ir-protobuf-encodings-design.md`](../archive/2026-08-03-ir-protobuf-encodings-design.md),
@@ -633,9 +634,11 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     nests through members at any depth and the declarations those shapes reach
     by the same rules. Keep each shape's catalog name and number and each
     instance number. Clear `provisional` on all these shapes and instances only
-    for the interface hash. Two gaps apply to both hashes: a constant named
-    through an import alias, and an import that moves between two packages that
-    declare the same name
+    for the interface hash. A provisional number is kept, so the hash moves when
+    that number does, for example when another interface is added before
+    `ridl lock`. Two gaps apply to both hashes: a declaration that a clause
+    names through an import alias, and an import that moves between two packages
+    that declare the same name
     ([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)).
 
     The codegen model and catalog descriptor carry the result in

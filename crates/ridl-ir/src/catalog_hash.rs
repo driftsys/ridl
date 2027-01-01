@@ -103,54 +103,85 @@ fn reduce(unit: &str, index: &Index<'_>, shapes: &[(usize, InterfaceShape<'_>)])
 
 /// Hashes one shape of `home`, including nested shapes and all declarations
 /// they reach. Supply every other package of the build in `others`, which
-/// may also include `home`. Only the catalog hash includes provisional flags.
+/// may also include `home`. A caller that hashes several shapes of one unit
+/// builds one [`InterfaceHasher`].
 pub fn interface_hash(home: &Package, shape: &InterfaceShape<'_>, others: &[&Package]) -> [u8; 32] {
-    let unit = crate::v2::unit_of(home);
     let packages: Vec<_> = std::iter::once(home)
         .chain(others.iter().copied())
         .collect();
-    let index = Index::new(unit, &packages);
-    // The first package is home. A nested target is always a declaration
-    // of this unit, even when the member belongs to an inline shape.
-    let mut pending = vec![(0, *shape)];
-    let mut seen = BTreeSet::new();
-    let mut shapes = Vec::new();
-    while let Some((owner, current)) = pending.pop() {
-        if !seen.insert((owner, current.is_inline(), current.name)) {
-            continue;
-        }
-        shapes.push((owner, current));
-        for member in &current.interface.interactions {
-            let Some(decl::Kind::NestedMember(nested)) = &member.kind else {
-                continue;
-            };
-            let (package, name) = nested
-                .interface_ref
-                .rsplit_once('.')
-                .unwrap_or((&index.packages[owner].name, &nested.interface_ref));
-            if let Some((target, package)) = index.members().find(|(_, p)| p.name == package)
-                && let Some(child) = package.shapes().find(|s| !s.is_inline() && s.name == name)
-            {
-                pending.push((target, child));
-            }
+    InterfaceHasher::new(crate::v2::unit_of(home), &packages).hash(home, shape)
+}
+
+/// The interface hashes of one unit, over one index of the build's packages.
+/// Only the catalog hash includes provisional flags.
+pub struct InterfaceHasher<'a> {
+    unit: &'a str,
+    index: Index<'a>,
+}
+
+impl<'a> InterfaceHasher<'a> {
+    /// `packages` holds every package of the build, those of `unit` included.
+    /// A package named twice is read once.
+    pub fn new(unit: &'a str, packages: &[&'a Package]) -> Self {
+        Self {
+            unit,
+            index: Index::new(unit, packages),
         }
     }
-    let mut reduced = reduce(unit, &index, &shapes);
-    for interface in &mut reduced.interfaces {
-        interface.provisional = false;
-        for member in &mut interface.interactions {
-            if let Some(decl::Kind::NestedMember(nested)) = &mut member.kind {
-                for instance in &mut nested.instances {
-                    instance.provisional = false;
+
+    /// The hash of `shape`, a shape of `home`.
+    ///
+    /// # Panics
+    ///
+    /// When `home` is not one of the unit's packages.
+    pub fn hash(&self, home: &Package, shape: &InterfaceShape<'_>) -> [u8; 32] {
+        let index = &self.index;
+        let (owner, _) = index
+            .members()
+            .find(|(_, package)| package.name == home.name)
+            .expect("the package of the shape belongs to the unit");
+        // A nested target is always a declaration of this unit, even when the
+        // member belongs to an inline shape.
+        let mut pending = vec![(owner, *shape)];
+        let mut seen = BTreeSet::new();
+        let mut shapes = Vec::new();
+        while let Some((owner, current)) = pending.pop() {
+            if !seen.insert((owner, current.is_inline(), current.name)) {
+                continue;
+            }
+            shapes.push((owner, current));
+            for member in &current.interface.interactions {
+                let Some(decl::Kind::NestedMember(nested)) = &member.kind else {
+                    continue;
+                };
+                let (package, name) = nested
+                    .interface_ref
+                    .rsplit_once('.')
+                    .unwrap_or((&index.packages[owner].name, &nested.interface_ref));
+                if let Some((target, package)) = index.members().find(|(_, p)| p.name == package)
+                    && let Some(child) = package.shapes().find(|s| !s.is_inline() && s.name == name)
+                {
+                    pending.push((target, child));
                 }
             }
         }
+        let mut reduced = reduce(self.unit, index, &shapes);
+        for interface in &mut reduced.interfaces {
+            interface.provisional = false;
+            for member in &mut interface.interactions {
+                if let Some(decl::Kind::NestedMember(nested)) = &mut member.kind {
+                    for instance in &mut nested.instances {
+                        instance.provisional = false;
+                    }
+                }
+            }
+        }
+        Sha256::new()
+            .chain_update(b"ridl.interface.v1\0")
+            .chain_update(crate::v2::to_binary(&reduced))
+            .finalize()
+            .into()
     }
-    Sha256::new()
-        .chain_update(b"ridl.interface.v1\0")
-        .chain_update(crate::v2::to_binary(&reduced))
-        .finalize()
-        .into()
 }
 
 /// SHA-256 over the protobuf binary of [`reduced_unit`]. The numbers are
@@ -2862,5 +2893,45 @@ mod tests {
         let before = shape_hash(&root, &[&child], 0);
         child.interfaces[1].interactions[0].ordinal += 1;
         assert_ne!(before, shape_hash(&root, &[&child], 0));
+    }
+
+    /// Two nested interfaces with the same short name in two packages are two
+    /// shapes: a change of either moves the hash of the outer interface.
+    #[test]
+    fn interface_hash_covers_nested_interfaces_with_one_short_name() {
+        let nested = |target: &str| {
+            decl_of(
+                "slot",
+                decl::Kind::NestedMember(crate::v2::NestedMember {
+                    interface_ref: target.into(),
+                    count: None,
+                    instances: vec![],
+                }),
+            )
+        };
+        let members = vec![nested("p.x.Leaf"), nested("p.y.Leaf")];
+        let root = unit_package("p", "p", vec![], ("Top", 1, members));
+        let leaf = |name: &str, number| {
+            let value = vec![signal("value", "u8")];
+            unit_package(name, "p", vec![], ("Leaf", number, value))
+        };
+        let (x, y) = (leaf("p.x", 2), leaf("p.y", 3));
+        let before = shape_hash(&root, &[&x, &y], 0);
+        for changed in 0..2 {
+            let mut leaves = [x.clone(), y.clone()];
+            leaves[changed].interfaces[0].interactions[0].ordinal += 1;
+            assert_ne!(before, shape_hash(&root, &[&leaves[0], &leaves[1]], 0));
+        }
+    }
+
+    /// The number of a shape is hashed even while it is provisional, so a
+    /// provisional number that moves changes the hash.
+    #[test]
+    fn interface_hash_moves_with_a_provisional_number() {
+        let (mut p, fw) = fixture();
+        p.interfaces[0].provisional = true;
+        let before = shape_hash(&p, &[&fw], 0);
+        p.interfaces[0].number += 1;
+        assert_ne!(before, shape_hash(&p, &[&fw], 0));
     }
 }

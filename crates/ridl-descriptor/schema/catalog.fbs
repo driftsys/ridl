@@ -139,8 +139,9 @@ table RetiredInterface {
   number: uint32;
 }
 
-// A catalog or interface hash an earlier release published and this one still
-// speaks (ADR-0014 decision 15, 2026-10-09 amendment); 32 bytes.
+// The hash of an earlier catalog that this one is compatible with (ADR-0014
+// decision 15, 2026-10-09 amendment), or of an earlier interface, which nothing
+// writes yet; 32 bytes.
 table EarlierCatalog {
   hash: [ubyte] (required);
 }

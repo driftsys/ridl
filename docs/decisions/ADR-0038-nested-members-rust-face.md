@@ -316,16 +316,16 @@ table, the rsdl lowering and the Rust face. The design for the stage is
    `service:app.Doors.left` for an inline shape, the spelling of its lock key),
    its own `number` and `provisional`, and the `members` and `reserved_ordinals`
    of the nested interface. `table Interface` gains the optional field
-   `nested_in: NestedOf`, appended last, with `outer` (the outer interface's
-   number), `member` (the member name) and `index` (absent for the named form);
-   it is absent on every other row. A reader that ignores the field sees plain
-   interfaces. Every row, instance rows included, is sorted by (number, name),
-   so the instance rows of one member are not always next to each other or to
-   their outer row. The outer row lists no member for the nested ordinal. The
-   catalog hash does not change: `reduced_unit` already keeps the outer
-   interface's nested member with every instance number, and the hash that
-   `ridl_ir::catalog_hash` computes equals the hash in the emitted descriptor. A
-   contract without nested members keeps its catalog bytes and its hash.
+   `nested_in: NestedOf`, with `outer` (the outer interface's number), `member`
+   (the member name) and `index` (absent for the named form); it is absent on
+   every other row. A reader that ignores the field sees plain interfaces. Every
+   row, instance rows included, is sorted by (number, name), so the instance
+   rows of one member are not always next to each other or to their outer row.
+   The outer row lists no member for the nested ordinal. The catalog hash does
+   not change: `reduced_unit` already keeps the outer interface's nested member
+   with every instance number, and the hash that `ridl_ir::catalog_hash`
+   computes equals the hash in the emitted descriptor. A contract without nested
+   members keeps its catalog bytes and its hash.
 
 4. **Every face holds its interface number by value.** `Client` and `Publisher`
    hold a private `iface` field, which `new` sets from the type's `NUMBER`, and

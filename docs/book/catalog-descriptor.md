@@ -137,11 +137,13 @@ toolchain does not read, makes `ridl describe` exit with code 2. The
   unit's `interfaces.lock`, the one lock file beside the unit's `ridl.toml`.
   `Cabin` above is provisional because `examples/cabin` has no lock file; a
   number becomes permanent when [`ridl lock`](cli-reference.md#ridl-lock)
-  records it. `hash` is the hash of this interface alone: it does not change
-  when only another interface of the unit changes. Nothing compares it yet
-  ([driftsys/ridl#1537](https://github.com/driftsys/ridl/issues/1537)).
-  `reserved_ordinals` lists the ordinals that `reserved` tombstones hold. The
-  ridl reference,
+  records it. `hash` is the hash of this interface, the interfaces it nests and
+  the types they reach. A change of any other interface leaves it unchanged,
+  once the numbers are recorded: a provisional number can move when an interface
+  is added, and the hash moves with it.
+  [ADR-0014](../decisions/ADR-0014-ir-encodings.md) decision 15 has the full
+  rule. `reserved_ordinals` lists the ordinals that `reserved` tombstones hold.
+  The ridl reference,
   [section 11](reference/ridl.md#11-interaction-identity-and-evolution), is the
   rule for the names and the numbers.
 - **Each instance of a nested member**: an interface row of its own, named by

@@ -4504,7 +4504,7 @@ mod root {
             /// The table `EarlierCatalog` in the namespace `ridl.descriptor`
             ///
             /// Generated from these locations:
-            /// * Table `EarlierCatalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:144`
+            /// * Table `EarlierCatalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:145`
             #[derive(
                 Clone,
                 Debug,
@@ -4774,7 +4774,7 @@ mod root {
             /// The table `Catalog` in the namespace `ridl.descriptor`
             ///
             /// Generated from these locations:
-            /// * Table `Catalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:148`
+            /// * Table `Catalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:149`
             #[derive(
                 Clone,
                 Debug,
