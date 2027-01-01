@@ -314,9 +314,9 @@ change policy-frozen contracts of decisions 1, 3 and 4: the format of
 - Opening a strict enum or enum set, and lowering the count of a nested member,
   restart the history although the change is compatible. Both commands print a
   note.
-- A remote struct that became another kind of declaration restarts the history,
-  and `ridl baseline` exits 0. With podbuf listed it exited 2, under the
-  2026-11-02 amendment.
+- A remote struct held inline that became another kind of declaration restarts
+  the history, and `ridl baseline` exits 0. With podbuf listed it exited 2,
+  under the 2026-11-02 amendment.
 
 The output and the exit codes of `ridl diff` do not change, and neither do the
 wire layouts, the inputs of the catalog hash and the IR schema. These changes

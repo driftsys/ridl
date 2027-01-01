@@ -3,7 +3,9 @@
 //!
 //! Each remote declaration that a surviving old use reaches is compared by the
 //! rules of a local declaration, and each breaking change is reported at the
-//! consumer path, once per path, remote declaration, member and category.
+//! consumer path, once per path, remote declaration, member and category. A
+//! catalog history comparison also asks for the compatible changes that do not
+//! compose with later ones.
 //! Documentation and visibility draw no line.
 //! Beside those, reports `podbuf_remote_inline_growth`,
 //! `flatbuffers_width_change` and `proto3_width_change`, once per path and

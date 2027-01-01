@@ -296,8 +296,8 @@ differing only in the list have the same hash. The rule is
   file. Both cases require remote evidence meeting
   [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13 and
   no proved podbuf break for the unit. A proved podbuf break restarts the
-  affected chain even at the same hash, and so does a remote struct that became
-  another kind of declaration. The
+  affected chain even at the same hash, and so does a remote struct held inline
+  that became another kind of declaration. The
   [CLI reference](../book/cli-reference.md#ridl-baseline) owns the recovery
   procedure for affected units, including type-only units. A changed hash with a
   breaking or non-composing compatible change also restarts the chain. A unit
@@ -360,8 +360,8 @@ differing only in the list have the same hash. The rule is
   [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13 and
   no proved podbuf break for the unit; decision 13 owns the evidence rule for
   affected units. The list is empty for a proved podbuf break, or for a remote
-  struct that became another kind of declaration, even when the hash is
-  unchanged. It is also empty for a `Breaking` verdict or a non-composing
+  struct held inline that became another kind of declaration, even when the hash
+  is unchanged. It is also empty for a `Breaking` verdict or a non-composing
   compatible change when the current hash is not the file's first hash, for a
   file whose first hash is not the hash recomputed from the baseline's own
   snapshots and context of the unit, for a workspace with no `.ridl/baseline/`

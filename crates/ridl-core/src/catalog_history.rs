@@ -96,8 +96,9 @@ fn decode_hash(text: &str) -> Option<[u8; 32]> {
 }
 
 impl CatalogHistory {
-    /// Writes a history judged under the current rules: the header and rule
-    /// marker, then one lowercase hex line per hash.
+    /// Writes the header and the rule marker, then one lowercase hex line per
+    /// hash. The marker states that the current rules judged every hash, so the
+    /// caller first drops the hashes that an unmarked file cannot contribute.
     pub fn render(&self) -> String {
         let mut out = format!("{HEADER}\n{RULE_MARKER}\n");
         for hash in &self.hashes {
@@ -162,6 +163,25 @@ mod tests {
             parse_with_marker(&text.replace(RULE_MARKER, "# old rules")).unwrap();
         assert!(!marked);
         assert_eq!(legacy, parsed);
+    }
+
+    /// The marker is the whole line, on any line and with either line ending.
+    /// Another rule version is not the current one.
+    #[test]
+    fn only_the_exact_marker_line_marks_a_history() {
+        let hash = "ab".repeat(32);
+        let marked = |text: &str| parse_with_marker(text).unwrap().1;
+        assert!(marked(&format!("{RULE_MARKER}\n{hash}\n")));
+        assert!(marked(&format!(
+            "# a\r\n# b\r\n{RULE_MARKER}\r\n{hash}\r\n"
+        )));
+        assert!(marked(&format!("{hash}\n{RULE_MARKER}\n")));
+        for other in ["0", "2", "10", "1 ", ""] {
+            assert!(
+                !marked(&format!("# history rules: {other}\n{hash}\n")),
+                "{other}"
+            );
+        }
     }
 
     #[test]

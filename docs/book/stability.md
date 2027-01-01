@@ -222,11 +222,12 @@ with the current one. The results of `ridl diff` do not change.
 - **Existing histories are shortened once.** A `<unit>.catalogs` file now has
   the comment line `# history rules: 1`. Of a file without that line, only the
   first hash is used. The next `ridl baseline` writes the line.
-- **Two compatible changes restart the history:** opening a strict enum or enum
-  set, and lowering the count of a nested member.
-- **A remote struct that became another kind of declaration restarts the
-  history.** `ridl baseline` exits 0. When the manifest listed podbuf, it exited
-  2 and asked for evidence that was present.
+- **Two compatible changes restart the history when they change the catalog
+  hash:** opening a strict enum or enum set, and lowering the count of a nested
+  member.
+- **A remote struct held inline that became another kind of declaration restarts
+  the history.** `ridl baseline` exits 0. When the manifest listed podbuf, it
+  exited 2 and asked for evidence that was present.
 
 Both commands print a note that names the unit when they drop the older hashes
 of a file, and when a compatible change restarts the history. A consumer built

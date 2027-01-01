@@ -474,13 +474,14 @@ fn a_kind_change_restarts_the_history_at_an_unchanged_hash() {
         "package veh.body\ntype Level: integer [0..9]\ninterface Probe { signal reading: Level @10ms }\n",
     );
     let baseline = dir.path().join(".ridl/baseline");
-    let hashes = || {
+    let hashes_of = |unit: &str| {
         ridl_core::catalog_history::parse(
-            &std::fs::read_to_string(baseline.join("veh.cluster.catalogs")).unwrap(),
+            &std::fs::read_to_string(baseline.join(format!("{unit}.catalogs"))).unwrap(),
         )
         .unwrap()
         .hashes
     };
+    let hashes = || hashes_of("veh.cluster");
     dir.write(
         "cluster/cluster.ridl",
         &source("signal reading: Level @10ms"),
@@ -491,10 +492,16 @@ fn a_kind_change_restarts_the_history_at_an_unchanged_hash() {
         "cluster/cluster.ridl",
         &source("signal reading: Level @10ms\n signal b: Level @10ms"),
     );
+    dir.write(
+        "body/body.ridl",
+        "package veh.body\ntype Level: integer [0..9]\ninterface Probe { signal reading: Level @10ms\n signal b: Level @10ms }\n",
+    );
     command(dir.path(), home.path(), &["lock"], 0);
     command(dir.path(), home.path(), &["baseline"], 0);
     let before = hashes();
     assert_eq!(before.len(), 2);
+    let independent = hashes_of("veh.body");
+    assert_eq!(independent.len(), 2);
     change_remote_reading_kind(&dir, &home);
     command(
         dir.path(),
@@ -515,6 +522,11 @@ fn a_kind_change_restarts_the_history_at_an_unchanged_hash() {
     assert!(compatible(out.path(), home.path(), "veh.cluster").is_empty());
     command(dir.path(), home.path(), &["baseline"], 0);
     assert_eq!(hashes(), before[..1]);
+    assert_eq!(
+        hashes_of("veh.body"),
+        independent,
+        "a unit that does not use the declaration keeps its history"
+    );
 }
 
 /// A build lists no earlier catalog after a remote kind change, and does not

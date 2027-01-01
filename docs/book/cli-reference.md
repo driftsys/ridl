@@ -502,8 +502,8 @@ packages and declarations its interfaces reach, including openings in remote
 declarations. A change to an unreached declaration normally retains history when
 the current hash equals the old head hash. A proved podbuf break overrides that
 shortcut, even when the hash is unchanged; it restarts only affected units at
-the current canonical hash. A remote struct that became another kind of
-declaration does the same. Old and new hashes use their respective complete
+the current canonical hash. A remote struct held inline that became another kind
+of declaration does the same. Old and new hashes use their respective complete
 package contexts, with the same hash inputs as the emitted descriptor.
 
 The history judges every encoding supported by `ridl diff` (FlatBuffers, proto3
@@ -958,13 +958,13 @@ when the unit has no `<unit>.catalogs` file (or the baseline has none at all),
 and when the current hash differs from the file's first hash and the unit has a
 breaking change or a compatible change that does not compose with later
 compatible changes (opening an enum or enum set, or lowering the count of a
-nested member). A proved podbuf break, and a remote struct that became another
-kind of declaration, override unchanged-hash carry. The build prints the same
-notes as `ridl baseline` when it drops the older hashes of an unmarked file and
-when a compatible change empties the list. [ADR-0031][adr-0031] decision 13 owns
-the remote evidence rule, and this reference owns the build procedure. If the
-build warns about missing or unusable historical or current remote evidence
-under that rule, follow
+nested member). A proved podbuf break, and a remote struct held inline that
+became another kind of declaration, override unchanged-hash carry. The build
+prints the same notes as `ridl baseline` when it drops the older hashes of an
+unmarked file and when a compatible change empties the list.
+[ADR-0031][adr-0031] decision 13 owns the remote evidence rule, and this
+reference owns the build procedure. If the build warns about missing or unusable
+historical or current remote evidence under that rule, follow
 [baseline publication and recovery](#baseline-publication-and-recovery) for
 historical evidence, or restore usable current remote evidence before building
 again. Both sides use their own complete context. The current canonical hash and

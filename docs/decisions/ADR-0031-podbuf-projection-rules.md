@@ -183,10 +183,10 @@ their wire width, from driftsys/ridl#1280.** Decision 5 states the rule.
 **Amended 2026-12-31 — decision 13, catalog-history encodings.** Publication and
 build judge the history for every supported encoding, regardless of the root
 manifest. Missing or unusable remote evidence requires recovery. Amended
-2027-01-01: a remote struct that became another kind of declaration restarts the
-history instead. The explicit comparison and padding lint rules are unchanged.
-See [ADR-0014](ADR-0014-ir-encodings.md) decision 15 for the composition and
-rule-marker requirements.
+2027-01-01: a remote struct held inline that became another kind of declaration
+restarts the history instead. The explicit comparison and padding lint rules are
+unchanged. See [ADR-0014](ADR-0014-ir-encodings.md) decision 15 for the
+composition and rule-marker requirements.
 
 ## Context
 
@@ -1194,19 +1194,19 @@ a field is appended.
       warns and omits compatible catalogs for affected units, and normal
       publication refuses with exit 2 and keeps the prior baseline, including
       for type-only units. A podbuf head that cannot be laid out requires
-      recovery too. _Amended 2027-01-01:_ a remote struct that became another
-      kind of declaration does not. Both declarations are present, so it is a
-      proved break: publication restarts the history of each affected unit and
-      exits 0, and a build lists no earlier catalog, even when the hash is
-      unchanged and whatever encodings the manifest lists. Before, publication
-      refused it with exit 2 when podbuf was listed. This changes no `ridl diff`
-      or MCP comparison outcome. Explicit repair or reset is required for an
-      unjudgeable history; neither certifies earlier carried history. Proved
-      podbuf breaks and missing evidence override unchanged hashes, while
-      unaffected known units retain valid histories. Every reconstructed history
-      starts at the same current canonical hash the descriptor emits, using its
-      complete scope; canonical wire-hash inputs are unchanged. The CLI
-      reference owns
+      recovery too. _Amended 2027-01-01:_ a remote struct held inline that
+      became another kind of declaration does not. Both declarations are
+      present, so it is a proved break: publication restarts the history of each
+      affected unit and exits 0, and a build lists no earlier catalog, even when
+      the hash is unchanged and whatever encodings the manifest lists. Before,
+      publication refused it with exit 2 when podbuf was listed. This changes no
+      `ridl diff` or MCP comparison outcome. Explicit repair or reset is
+      required for an unjudgeable history; neither certifies earlier carried
+      history. Proved podbuf breaks and missing evidence override unchanged
+      hashes, while unaffected known units retain valid histories. Every
+      reconstructed history starts at the same current canonical hash the
+      descriptor emits, using its complete scope; canonical wire-hash inputs are
+      unchanged. The CLI reference owns
       [recovery procedure, retention and rollback limits](../book/cli-reference.md#baseline-publication-and-recovery).
 
 14. **What podbuf generates, and what it exposes (Sebastien).** Per type:

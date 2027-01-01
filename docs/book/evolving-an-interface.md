@@ -131,17 +131,18 @@ hash only. The last column states what the frame specification
 ([section 6.1](reference/frame.md#61-attach-and-attached)) specifies for an
 older consumer, built against the version before the change.
 
-| Kind of change                                                                                                                                                        | Verdict                                                   | The catalog hash | The list in the descriptor and in the history file                                | At `attach`, by §6.1                                            |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| None                                                                                                                                                                  | identical                                                 | unchanged        | unchanged                                                                         | accepted: the hash is the provider's own                        |
-| A doc comment, a label or `deprecated` changes                                                                                                                        | compatible                                                | unchanged        | unchanged                                                                         | accepted: the hash is the provider's own                        |
-| A declaration is added that no interface reaches                                                                                                                      | compatible                                                | unchanged        | unchanged                                                                         | accepted: the hash is the provider's own                        |
-| A compatible change to an interface, or to a declaration that an interface reaches, other than the next row                                                           | compatible                                                | changes          | the earlier hashes stay, and the previous one joins                               | accepted: the earlier hash is in the list                       |
-| A strict enum or enum set that an interface reaches is opened, or the count of a nested member is lowered                                                             | compatible; identical when the enum or enum set is remote | changes          | the descriptor's list is empty; the history file restarts with the new hash alone | refused with `catalog_mismatch`: the earlier hash is not listed |
-| A scalar constraint widened on a value the consumer only sends, without a wire-width change                                                                           | compatible                                                | changes          | the earlier hashes stay, and the previous one joins                               | accepted: the earlier hash is in the list                       |
-| A scalar constraint widened on a value the consumer receives                                                                                                          | breaking                                                  | changes          | the descriptor's list is empty; the history file restarts with the new hash alone | refused with `catalog_mismatch`: the earlier hash is not listed |
-| A breaking change to an interface, or to a declaration that an interface reaches                                                                                      | breaking                                                  | changes          | the descriptor's list is empty; the history file restarts with the new hash alone | refused with `catalog_mismatch`: the earlier hash is not listed |
-| A breaking change to a declaration of the unit that no interface reaches, with no proved podbuf break and remote evidence that meets [ADR-0031][adr-0031] decision 13 | breaking                                                  | unchanged        | unchanged: the hash did not change                                                | accepted: the hash is the provider's own                        |
+| Kind of change                                                                                                                                                                         | Verdict                                                   | The catalog hash | The list in the descriptor and in the history file                                | At `attach`, by §6.1                                            |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| None                                                                                                                                                                                   | identical                                                 | unchanged        | unchanged                                                                         | accepted: the hash is the provider's own                        |
+| A doc comment, a label or `deprecated` changes                                                                                                                                         | compatible                                                | unchanged        | unchanged                                                                         | accepted: the hash is the provider's own                        |
+| A declaration is added that no interface reaches                                                                                                                                       | compatible                                                | unchanged        | unchanged                                                                         | accepted: the hash is the provider's own                        |
+| A compatible change to an interface, or to a declaration that an interface reaches, other than the next two rows                                                                       | compatible                                                | changes          | the earlier hashes stay, and the previous one joins                               | accepted: the earlier hash is in the list                       |
+| A change that `ridl diff` judges compatible for the listed encodings, but that breaks an encoding the manifest does not list, such as a field append to a struct held inline in podbuf | compatible                                                | changes          | the descriptor's list is empty; the history file restarts with the new hash alone | refused with `catalog_mismatch`: the earlier hash is not listed |
+| A strict enum or enum set that an interface reaches is opened, or the count of a nested member is lowered                                                                              | compatible; identical when the enum or enum set is remote | changes          | the descriptor's list is empty; the history file restarts with the new hash alone | refused with `catalog_mismatch`: the earlier hash is not listed |
+| A scalar constraint widened on a value the consumer only sends, without a wire-width change                                                                                            | compatible                                                | changes          | the earlier hashes stay, and the previous one joins                               | accepted: the earlier hash is in the list                       |
+| A scalar constraint widened on a value the consumer receives                                                                                                                           | breaking                                                  | changes          | the descriptor's list is empty; the history file restarts with the new hash alone | refused with `catalog_mismatch`: the earlier hash is not listed |
+| A breaking change to an interface, or to a declaration that an interface reaches                                                                                                       | breaking                                                  | changes          | the descriptor's list is empty; the history file restarts with the new hash alone | refused with `catalog_mismatch`: the earlier hash is not listed |
+| A breaking change to a declaration of the unit that no interface reaches, with no proved podbuf break and remote evidence that meets [ADR-0031][adr-0031] decision 13                  | breaking                                                  | unchanged        | unchanged: the hash did not change                                                | accepted: the hash is the provider's own                        |
 
 A widened scalar constraint reached only through command or query parameters
 keeps the earlier hashes when no other breaking change occurs. A widening that
@@ -266,9 +267,10 @@ in a declaration of another unit that the unit does not reach leaves the unit's
 chain as it was, although `ridl diff` still exits 1 for the report as a whole. A
 breaking change in a declaration of the unit's own packages that no interface
 reaches is breaking for the unit, although the hash stays as it was. The chain
-is then carried only if remote evidence meets [ADR-0031][adr-0031] decision 13
-and no proved podbuf break affects the unit. A proved podbuf break overrides the
-unchanged hash; decision 13 also owns the missing-evidence rule.
+is then carried only if remote evidence meets [ADR-0031][adr-0031] decision 13,
+no proved podbuf break affects the unit, and no remote struct that the unit
+holds inline became another kind of declaration. A proved podbuf break overrides
+the unchanged hash; decision 13 also owns the missing-evidence rule.
 
 ## The compatible catalogs
 
@@ -306,8 +308,9 @@ matches its own snapshots and context, remote evidence meets
 proved podbuf break, even at an unchanged hash, or another breaking change that
 changes the hash restarts the file with the new hash alone. Opening a strict
 enum or enum set, or lowering the count of a nested member, also restarts the
-chain when the hash changes. An unmarked legacy file contributes only its first
-hash. The rules are in the
+chain when the hash changes. A remote struct held inline that became another
+kind of declaration restarts it even at an unchanged hash. An unmarked legacy
+file contributes only its first hash. The rules are in the
 [`ridl baseline` reference](cli-reference.md#ridl-baseline). Both commands judge
 the change for every supported encoding ([ADR-0031][adr-0031] decision 13). A
 struct held inline whose head reaches a type from a remote package (an
@@ -336,8 +339,9 @@ compatible or identical and each compatible change composes, or when the current
 hash equals the first hash of the file. Only the first hash of a file without
 the current rule marker is eligible for carry. Carrying the list also requires
 the file's first hash to match its own snapshots and context, remote evidence
-that meets [ADR-0031][adr-0031] decision 13 and no proved podbuf break for the
-unit. It writes the list into the descriptor, which `ridl describe` prints as
+that meets [ADR-0031][adr-0031] decision 13, no proved podbuf break for the
+unit, and no remote struct held inline that became another kind of declaration.
+It writes the list into the descriptor, which `ridl describe` prints as
 `compatible`, and into the `catalog.compatible` field of the codegen model that
 a plugin receives. The recorded file is not changed by a build; only
 `ridl baseline` changes it.
@@ -350,8 +354,8 @@ The list is empty in these cases:
 - the unit has no `<unit>.catalogs` file;
 - the file's first hash does not match its own snapshots and context;
 - a proved podbuf break affects the unit, even at an unchanged hash;
-- a remote struct that the unit uses became another kind of declaration, even at
-  an unchanged hash;
+- a remote struct that the unit holds inline became another kind of declaration,
+  even at an unchanged hash;
 - remote evidence for an affected unit does not meet [ADR-0031][adr-0031]
   decision 13;
 - the unit has a breaking or non-composing compatible change and the current

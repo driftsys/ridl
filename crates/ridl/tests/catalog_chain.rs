@@ -616,6 +616,22 @@ fn an_unchanged_catalog_carries_the_chain_whatever_the_verdict() {
     );
 }
 
+/// An opening that leaves the catalog hash as published carries the chain.
+#[test]
+fn opening_an_enum_that_no_interface_reaches_carries_the_chain() {
+    let dir = TempDir::new("unreached-opening");
+    let with = |source: &str, keyword: &str| format!("{source}{keyword}enum Mode {{ A = 1 }}\n");
+    let root = set_source(&dir, &with(BASE, ""));
+    publish(&root);
+    set_source(&dir, &with(APPENDED, ""));
+    publish(&root);
+    let before = history_lines(&root);
+    assert_eq!(before.len(), 2);
+    set_source(&dir, &with(APPENDED, "open "));
+    publish(&root);
+    assert_eq!(history_lines(&root), before);
+}
+
 /// A two-unit workspace: `veh.cluster` with `cluster_source` and `veh.body`
 /// with `body_source`.
 fn write_two_units(dir: &TempDir, cluster_source: &str, body_source: &str) -> PathBuf {
@@ -2937,6 +2953,31 @@ fn the_same_enum_set_append_ends_the_history_without_flatbuffers() {
     assert_eq!(history, vec![new_hash]);
 }
 
+/// A remote open enum set that a query returns directly grows from one byte to
+/// two in FlatBuffers only: podbuf and proto3 keep its layout.
+#[test]
+fn a_width_change_under_flatbuffers_alone_ends_the_history() {
+    let dir = TempDir::new("flatbuffers-only");
+    let home = TempDir::new("flatbuffers-only-home");
+    let root = dir.path();
+    let write = |bits: &str| {
+        vendored_pin(&dir, &format!("open enumset Flags {{\n{bits}}}\n"));
+        dir.write(
+            "cluster.ridl",
+            "package veh.cluster\nimport dep.Flags\ninterface I { query read(): Flags }\n",
+        );
+    };
+    write("  A = 0\n  B = 7\n");
+    remote_command(root, home.path(), &["lock"]);
+    remote_command(root, home.path(), &["baseline"]);
+    let old = history_lines(root);
+    write("  A = 0\n  B = 7\n  C = 8\n");
+    remote_command(root, home.path(), &["baseline"]);
+    let new = history_lines(root);
+    assert_eq!(new.len(), 1);
+    assert_ne!(new, old);
+}
+
 fn opening_restarts_history(kind: &str, first_value: u32, second_value: u32, remote: bool) {
     let dir = TempDir::new("opening-history");
     let home = TempDir::new("opening-home");
@@ -2992,6 +3033,10 @@ fn opening_restarts_history(kind: &str, first_value: u32, second_value: u32, rem
     assert!(compatible_of(out.path(), UNIT).is_empty());
     remote_command(root, home.path(), &["baseline"]);
     assert_eq!(history_lines(root), std::slice::from_ref(&opened_hash));
+    assert!(
+        !root.join(".ridl/baseline.previous.1").exists(),
+        "a compatible change preserves no prior baseline"
+    );
     write(&appended);
     build();
     let appended_hash = hex_of_bytes(&describe(out.path(), UNIT)["hash"]);
@@ -3019,6 +3064,11 @@ fn opening_an_enum_set_restarts_history_before_an_append() {
 #[test]
 fn opening_a_remote_enum_restarts_history_before_an_append() {
     opening_restarts_history("enum", 1, 2, true);
+}
+
+#[test]
+fn opening_a_remote_enum_set_restarts_history_before_an_append() {
+    opening_restarts_history("enumset", 0, 1, true);
 }
 
 /// Lowering a nested count retires an instance number, and raising the count

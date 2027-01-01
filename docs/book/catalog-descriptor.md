@@ -190,26 +190,30 @@ The `hash` identifies one version of the unit exactly. `compatible` lists, as
 scoped to the unit, judged compatible with this one, newest first. When the
 current hash is the newest published one, the published list is carried only if
 remote evidence meets
-[ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13 and no
-proved podbuf break affects the unit. The current hash is never in it. A reader
-built for one of those versions can be accepted by a provider that serves this
-one, which is the use the frame specification makes of the list
+[ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13, no
+proved podbuf break affects the unit, and no remote struct that the unit holds
+inline became another kind of declaration. The current hash is never in it. A
+reader built for one of those versions can be accepted by a provider that serves
+this one, which is the use the frame specification makes of the list
 ([section 6.1][attach]). No runtime in this repository accepts an `attach` on
 the strength of the list.
 
 The list comes from the published baseline. `ridl baseline` records, for each
 unit with an interface, a `<unit>.catalogs` file beside the snapshots, and
 `ridl build` reads it. The list is empty when there is no baseline, when the
-unit has no file, and after a proved podbuf break or a breaking change that
-changes the catalog, which restarts the chain. The
-[CLI reference](cli-reference.md#ridl-baseline) owns the recovery procedure for
-affected units, including units that reach another unit's declarations. A file
-is used only when its newest hash is the hash recomputed from the snapshots and
-context published beside it; a file that does not describe those snapshots, such
-as one left behind by a hand-edited baseline, restarts the chain instead. A
-breaking change that leaves the catalog hash as it was, such as the removal of a
-declaration no interface reaches, keeps the chain only if remote evidence meets
-ADR-0031 decision 13 and no proved podbuf break affects the unit. A change in
+unit has no file, and after a change that restarts the chain: a proved podbuf
+break, a remote struct held inline that became another kind of declaration, a
+breaking change that changes the catalog, or one of two compatible changes that
+change it, opening a strict enum or enum set and lowering the count of a nested
+member. Of a file without the line `# history rules: 1`, only the first hash is
+used. The [CLI reference](cli-reference.md#ridl-baseline) owns the recovery
+procedure for affected units, including units that reach another unit's
+declarations. A file is used only when its newest hash is the hash recomputed
+from the snapshots and context published beside it; a file that does not
+describe those snapshots, such as one left behind by a hand-edited baseline,
+restarts the chain instead. A breaking change that leaves the catalog hash as it
+was, such as the removal of a declaration no interface reaches, keeps the chain
+only under the same three conditions as an unchanged hash above. A change in
 another unit counts for this unit only when an interface of this unit reaches
 the changed declaration. `ridlc build` reads no baseline and writes an empty
 list. The [CLI reference](cli-reference.md#ridl-baseline) states the file format
