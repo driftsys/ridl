@@ -422,10 +422,27 @@ fn each_interaction_descriptor_has_its_row() {
         );
     }
 
-    let checks: String = descriptors
+    let mut checks: String = descriptors
         .iter()
         .map(|name| format!("    row_is_member::<{name}>();\n"))
         .collect();
+    let model = ridl_ir::codegen::lower(&package, &[]);
+    let cabin = model
+        .interfaces
+        .iter()
+        .find(|i| i.number == 1)
+        .expect("Cabin");
+    let panel = model
+        .interfaces
+        .iter()
+        .find(|i| i.inline_of_service.is_some())
+        .expect("the only inline shape");
+    for (name, interface) in [("Cabin", cabin), ("Panel", panel)] {
+        checks.push_str(&format!(
+            "assert_eq!(<{name} as ::ridl_rt::contract::Interface>::HASH, Some(::ridl_rt::contract::InterfaceHash({:?})));\n",
+            interface.hash
+        ));
+    }
     let program = format!(
         "#![allow(dead_code)]\n{face}\n\
          fn row_is_member<X: ::ridl_rt::contract::Interaction>() {{\n\
@@ -1334,13 +1351,16 @@ fn response_over(
     ridl_backend_rust::Backend.generate(&request)
 }
 
-/// A types-only build reads no catalog hash, so a model whose `Catalog.hash`
-/// is malformed is still emitted when the request names no encoding: the
-/// hash is checked only on the path that emits a descriptor.
+/// A types-only build reads no hash, so a model whose `Catalog.hash` and
+/// `Interface.hash` are malformed is still emitted when the request names no
+/// encoding: a hash is checked only on the path that emits a descriptor.
 #[test]
-fn a_types_only_build_does_not_read_the_catalog_hash() {
+fn a_types_only_build_does_not_read_the_hashes() {
     let response = response_over(
-        |model| model.catalog.as_mut().expect("a catalog").hash.truncate(31),
+        |model| {
+            model.catalog.as_mut().expect("a catalog").hash.truncate(31);
+            model.interfaces[0].hash.truncate(31);
+        },
         Vec::new(),
     );
     assert!(
@@ -1357,6 +1377,29 @@ fn a_types_only_build_does_not_read_the_catalog_hash() {
         })
         .expect("a file is written");
     assert!(text.contains("pub struct Temperature("), "got:\n{text}");
+}
+
+#[test]
+fn interface_hash_is_optional_and_has_a_fixed_size() {
+    for size in [31, 33] {
+        let errors = refused_with(|model| model.interfaces[0].hash.resize(size, 0));
+        assert!(errors[0].contains("Interface.hash"));
+        let errors = refused_with(|model| {
+            model.interfaces.last_mut().unwrap().hash.resize(size, 0);
+        });
+        assert!(errors[0].contains("Interface.hash"));
+    }
+    let response = response_over(
+        |model| {
+            for interface in &mut model.interfaces {
+                interface.hash.clear();
+            }
+        },
+        vec![encodings_option("flatbuffers")],
+    );
+    assert!(response.diagnostics.is_empty());
+    assert!(response.files.iter().any(|file| matches!(&file.content,
+        Some(v1::generated_file::Content::Text(text)) if text.contains("pub struct Cabin;") && !text.contains("const HASH"))));
 }
 
 /// A model whose `Catalog.hash` is not 32 bytes is malformed: the backend

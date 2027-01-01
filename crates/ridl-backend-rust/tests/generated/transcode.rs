@@ -8696,6 +8696,12 @@ impl ::ridl_rt::contract::Interface for Gauge {
             15, 69, 111, 121, 7, 172, 47, 11, 37, 30, 147, 171, 106, 93, 248, 192,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            187, 254, 161, 126, 2, 50, 252, 12, 20, 107, 248, 127, 138, 170, 211, 99, 12,
+            233, 106, 202, 131, 142, 209, 159, 48, 51, 182, 121, 206, 26, 2, 21,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(1);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Gauge";

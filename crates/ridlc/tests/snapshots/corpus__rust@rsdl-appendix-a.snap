@@ -16,6 +16,12 @@ impl ::ridl_rt::contract::Interface for CruiseControl {
             125, 243, 105, 240, 48, 15, 245, 199, 157, 237, 118, 123, 209, 107, 21,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            203, 28, 58, 4, 158, 128, 192, 106, 62, 46, 104, 16, 122, 152, 52, 195, 207,
+            24, 123, 11, 33, 164, 40, 62, 187, 241, 72, 187, 211, 214, 174, 49,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(1);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "CruiseControl";
@@ -1367,6 +1373,12 @@ impl ::ridl_rt::contract::Interface for LaneAssist {
             125, 243, 105, 240, 48, 15, 245, 199, 157, 237, 118, 123, 209, 107, 21,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            15, 227, 66, 91, 201, 191, 191, 142, 198, 100, 220, 172, 81, 143, 184, 7,
+            155, 102, 139, 217, 30, 161, 234, 6, 207, 194, 203, 134, 144, 190, 166, 35,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(2);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "LaneAssist";
@@ -2645,6 +2657,12 @@ impl ::ridl_rt::contract::Interface for Access {
             233, 111, 8, 68, 229, 173, 57, 102, 227, 114, 38, 38, 0, 99, 146,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            238, 27, 247, 243, 55, 160, 132, 34, 4, 252, 252, 83, 48, 103, 218, 71, 50,
+            63, 72, 223, 186, 15, 63, 214, 227, 235, 109, 196, 193, 152, 107, 38,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(3);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Access";

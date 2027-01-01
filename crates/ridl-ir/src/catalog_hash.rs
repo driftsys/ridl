@@ -2896,6 +2896,9 @@ mod tests {
         let mut changed = p.clone();
         changed.interfaces[1].interactions[0].ordinal += 1;
         assert_ne!(before, hash(&changed, &child));
+        changed = p.clone();
+        changed.interfaces[1].visibility = crate::v2::Visibility::Internal as i32;
+        assert_ne!(before, hash(&changed, &child));
         child.interfaces[0].interactions[0].ordinal += 1;
         assert_ne!(before, hash(&p, &child));
         child.interfaces[0].interactions[0].ordinal -= 1;

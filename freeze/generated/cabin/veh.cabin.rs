@@ -2681,6 +2681,12 @@ impl ::ridl_rt::contract::Interface for Cabin {
             139, 7, 172, 241, 146, 116, 74, 247, 242, 3, 62, 203, 41, 66, 222,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            64, 99, 245, 177, 39, 97, 14, 154, 174, 254, 140, 251, 125, 187, 86, 122, 42,
+            236, 211, 127, 95, 52, 241, 152, 70, 155, 244, 222, 160, 103, 53, 19,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(1);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Cabin";
@@ -4943,6 +4949,12 @@ impl ::ridl_rt::contract::Interface for Horn {
             139, 7, 172, 241, 146, 116, 74, 247, 242, 3, 62, 203, 41, 66, 222,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            41, 245, 133, 41, 192, 255, 149, 107, 227, 4, 171, 247, 233, 154, 211, 63,
+            216, 178, 35, 207, 187, 149, 166, 120, 255, 16, 112, 78, 3, 141, 231, 100,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(2);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Horn";

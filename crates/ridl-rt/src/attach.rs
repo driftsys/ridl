@@ -16,7 +16,7 @@
 //! The structs are `#[non_exhaustive]` and have `const` constructors, because
 //! generated code builds them in a `const` from another crate.
 
-use crate::contract::{CatalogRef, Interface, InterfaceNo, Member, NestedInstance};
+use crate::contract::{CatalogRef, Interface, InterfaceHash, InterfaceNo, Member, NestedInstance};
 use crate::face::{Bind, ConsumerFace, ProviderFace};
 
 /// The role a component has on an interface.
@@ -38,6 +38,8 @@ pub enum Role {
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub struct InterfaceUse {
+    /// The interface hash. The outer interface hash covers nested instance rows.
+    pub hash: Option<InterfaceHash>,
     /// The catalog that holds the interface.
     pub catalog: &'static CatalogRef,
     /// The interface's number in its catalog.
@@ -56,6 +58,7 @@ impl InterfaceUse {
     pub const fn of<I: Interface>(role: Role) -> Self {
         Self {
             catalog: I::CATALOG,
+            hash: I::HASH,
             number: I::NUMBER,
             name: I::NAME,
             members: I::MEMBERS,
@@ -69,6 +72,7 @@ impl InterfaceUse {
     pub const fn instance<I: Interface>(instance: &'static NestedInstance, role: Role) -> Self {
         Self {
             catalog: I::CATALOG,
+            hash: None,
             number: instance.number,
             name: instance.name,
             members: instance.members,
@@ -121,6 +125,11 @@ pub trait PortSource {
 
     /// A port that consumes from `catalog`. Each call returns its own port.
     fn consumer(&self, catalog: &CatalogRef) -> Result<Self::Port, Self::Error>;
+
+    /// Opens a consumer port for `I`. By default this requests its whole catalog.
+    fn consumer_for<I: Interface>(&self) -> Result<Self::Port, Self::Error> {
+        self.consumer(I::CATALOG)
+    }
 }
 
 /// The system declares that the component provides `I`.
@@ -246,7 +255,7 @@ pub trait Component {
     }
 
     /// Binds a consumer face (a client) of an interface the component
-    /// requires, over a new consumer port of the interface's catalog.
+    /// requires, over a new consumer port for the interface.
     ///
     /// The face must be a [`ConsumerFace`] of an interface the component
     /// [`Requires`]. In the examples, `Cruise` provides `Brake` and requires
@@ -346,7 +355,7 @@ pub trait Component {
         F: Bind<Port = S::Port> + ConsumerFace,
         Self: Requires<F::Interface>,
     {
-        source.consumer(F::Interface::CATALOG).map(F::new)
+        source.consumer_for::<F::Interface>().map(F::new)
     }
 
     /// The producer port of `I`, for `serve`, which takes the user's provider.
@@ -490,7 +499,7 @@ pub trait Component {
         S: PortSource,
         Self: Requires<I>,
     {
-        source.consumer(I::CATALOG)
+        source.consumer_for::<I>()
     }
 }
 
@@ -548,6 +557,7 @@ mod tests {
     struct Seats;
 
     impl Interface for Seats {
+        const HASH: Option<super::InterfaceHash> = Some(super::InterfaceHash([7; 32]));
         const CATALOG: &'static CatalogRef = &CATALOG;
         const NUMBER: InterfaceNo = InterfaceNo(4);
         const PROVISIONAL: bool = false;
@@ -563,6 +573,8 @@ mod tests {
     #[test]
     fn an_instance_use_copies_the_instance() {
         const U: InterfaceUse = InterfaceUse::instance::<Seats>(&Seats::NESTED[0], Role::Provided);
+        assert_eq!(InterfaceUse::of::<Seats>(Role::Provided).hash, Seats::HASH);
+        assert_eq!(U.hash, None);
         assert_eq!(U.number, InterfaceNo(7));
         assert_eq!(U.name, "S.slots.0");
         assert!(core::ptr::eq(U.members, SLOT_MEMBERS));
@@ -649,6 +661,30 @@ mod tests {
                 }
                 Ok(Port::Consumer(name))
             }
+        }
+
+        #[test]
+        fn both_consumer_methods_request_the_interface() {
+            struct PerInterface;
+            impl PortSource for PerInterface {
+                type Port = Port;
+                type Error = Failed;
+                fn producer<I: Interface>(&self) -> Result<Port, Failed> {
+                    Err(Failed)
+                }
+                fn consumer(&self, _: &CatalogRef) -> Result<Port, Failed> {
+                    Err(Failed)
+                }
+                fn consumer_for<I: Interface>(&self) -> Result<Port, Failed> {
+                    Ok(Port::Consumer(I::NAME))
+                }
+            }
+            let client = Cruise::require::<SpeedClient<Port>, _>(&PerInterface);
+            assert_eq!(client.map(|c| c.0), Ok(Port::Consumer(Speed::NAME)));
+            assert_eq!(
+                Cruise::consumer_port::<Speed, _>(&PerInterface),
+                Ok(Port::Consumer(Speed::NAME))
+            );
         }
 
         struct SpeedClient<P>(P);

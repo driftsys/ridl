@@ -33,8 +33,8 @@ adds:
 | `encoding`    | `Encoding` (sealed), `FlatBuffers`, `Proto3`, `Podbuf`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `payload`     | `Payload<E>`, `check`, `Ref`, `View<'a>`, `Encoded`, `EncodeError`, `VerifyError`, `Malformed`, `Violation`, `Rule`, `TranscodeError`, `transcode`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `sample`      | `Timestamp`, `Duration`, `Envelope`, `Provenance`, `Cause`, `Detection`, `Freshness`, `Sample`, `Occurrence`, `EventSeqTracker`, `Continuity`, `TrackerFull`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `contract`    | `Ordinal`, `InterfaceNo`, `CatalogHash`, `CatalogRef`, `Kind`, `Interface`, `NestedInstance`, `NestedMember`, `Instance`, `Interaction`, `Signal`, `Event`, `Command`, `Query`, `Fixed`, `Member`, `Timing`, `TimingMode`, `Tolerance`, `ToleranceError`, `PayloadInfo`, `Sizes<E>`, `reservation`, `table_budget`; `SIGNAL_EVENT_CEILING`, `CALL_CEILING`, `FIXED_CEILING` and `default_ceiling`, the default ceilings of the catalog rule                                                                                                                                                                                                           |
-| `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `EventRaiseAt`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, `Borrowed`, the port errors                                                                                                                                                                                                                                                                                                     |
+| `contract`    | `Ordinal`, `InterfaceNo`, `CatalogHash`, `InterfaceHash`, `CatalogRef`, `Kind`, `Interface`, `NestedInstance`, `NestedMember`, `Instance`, `Interaction`, `Signal`, `Event`, `Command`, `Query`, `Fixed`, `Member`, `Timing`, `TimingMode`, `Tolerance`, `ToleranceError`, `PayloadInfo`, `Sizes<E>`, `reservation`, `table_budget`; `SIGNAL_EVENT_CEILING`, `CALL_CEILING`, `FIXED_CEILING` and `default_ceiling`, the default ceilings of the catalog rule                                                                                                                                                                                          |
+| `port`        | `Attached`, `Encoded`, `Clock`, `Check`, `SignalReader`, `SignalWriter`, `EventSource`, `EventSink`, `EventRaiseAt`, `Caller`, `Handler`, `FixedReader`, `ScannableSignals`, `CoherentSignals`, `SignalWake`, `RawSample`, `RawOccurrence`, `Claim`, `ClaimId`, `ClaimForget`, `Correlation`, `Watermark`, `Changed`, `Borrowed`, `ScopedPort`, `Side`, the port errors                                                                                                                                                                                                                                                                               |
 | `correlate`   | since the call-table move: `Table`, `Settled`, `Forgotten`, `Waiters`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `error`       | `Contract`, `Transport`, `CallError`, `ClientError`, `ProviderError`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `face`        | since 2026-09-28 (driftsys/ridl#580): `Bind`, `Events`, `Publish`, `Face`, `ProviderFace`, `ConsumerFace`; `Timeout` under the `std` feature — the traits a generated face implements; `Source`, `ByteSource`, `Consumer`, `ByteConsumer` and `Interrupted`, the stream traits and interruption an application supplies — the section "The face traits" below                                                                                                                                                                                                                                                                                         |
@@ -171,6 +171,7 @@ task that polls `serve` is the one that waits when the stream's window is full.
 pub struct Ordinal(pub u32);          // a member's position in the interface body, from 1 (ridl §11)
 pub struct InterfaceNo(pub u32);      // an interface's number in its catalog: frozen, or provisional
 pub struct CatalogHash(pub [u8; 32]); // SHA-256 over the catalog's interfaces, their numbers, and the types they reach
+pub struct InterfaceHash(pub [u8; 32]);
 pub struct CatalogRef { pub name: &'static str, pub hash: CatalogHash }
 #[repr(u8)] pub enum Kind { Signal = 1, Event = 2, Command = 3, Query = 4, Fixed = 5 }
 ```
@@ -200,6 +201,39 @@ two catalogs holds one port set per catalog and commits each; nothing atomic is
 lost, because generation is already per interface. The rejected alternatives are
 in ADR-0021 decision 3.
 
+`Component::require` and `Component::consumer_port` ask for
+`PortSource::consumer_for::<I>()`. Its default calls `consumer(I::CATALOG)`. An
+override can inspect `I::HASH`, which `InterfaceUse::of` also copies. The outer
+hash covers nested instances, so `InterfaceUse::instance` sets `hash` to `None`.
+Older generated interfaces inherit `None`. A comparison must never treat two
+missing hashes as equal. No runtime in this workspace compares interface hashes
+yet ([driftsys/ridl#1537](https://github.com/driftsys/ridl/issues/1537)).
+
+After accepting an interface, a runtime can give
+`port::ScopedPort::new::<I>(handle, side)` a dedicated handle. The wrapper
+reports `I::CATALOG` for the binding check. It accepts numbers from `I::NUMBER`
+and `I::NESTED`, including in wake interests. A scan with any other number
+leaves all marks unchanged. The consumer side reads signals and fixed values,
+subscribes to events and makes calls. The provider side publishes signals,
+raises events and handles calls. Both sides preserve the encoding, clock and
+wake operations.
+
+Commit, and every operation by correlation or claim ID, such as a reply, a
+settlement or `forget`, check only the side. They carry no interface number, so
+the runtime must isolate staged writes and call state on the handle.
+
+The wrapper skips an event of another interface, and settles a claim of another
+interface with `Contract::UnknownInteraction` before it reads the next one, so a
+foreign entry does not end the generated `serve`. These settlements do not count
+against the claim budget of `serve`. If such a settlement fails with an error
+other than `UnknownClaim`, the wrapper reports `ReadError::Detached`. `Short`
+and `ShortClaim` carry no interface number and are forwarded unchanged: a
+foreign entry that is longer than the buffer stays first in the queue, and the
+generated `serve` settles such a claim `Transport::Corrupt`. To exclude foreign
+entries, the runtime gives the wrapper a handle that has served and subscribed
+to nothing, and a provider calls `Handler::serve` before it reads a claim, as
+the generated `serve` does.
+
 ## The interaction descriptors
 
 A descriptor is a zero-sized marker type with constants — the per-member form of
@@ -208,6 +242,7 @@ number and the catalog hash:
 
 ```rust
 pub trait Interface {
+    const HASH: Option<InterfaceHash> = None;
     const CATALOG: &'static CatalogRef;
     const NUMBER: InterfaceNo;
     const PROVISIONAL: bool;

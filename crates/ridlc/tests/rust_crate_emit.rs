@@ -3201,6 +3201,20 @@ macro_rules! round_trip {
 
 fn main() {
     let catalog = *<Inside as Interface>::CATALOG;
+    use ridl_rt::port::{Attached, ScopedPort, Side};
+    use ridl_rt::face::Bind;
+    let mut different = catalog;
+    different.hash.0[0] ^= 1;
+    let other = Loopback::new(different);
+    let consumer = ScopedPort::new::<Inside>(other.attach(), Side::Consumer);
+    assert_eq!(consumer.catalog(), &catalog);
+    let client = <inside::Client<_> as Bind>::new(consumer);
+    let producer = ScopedPort::new::<Inside>(other.attach(), Side::Provider);
+    let mut publisher = <inside::Publisher<_> as Bind>::new(producer);
+    publisher.temperature(level(19)).unwrap();
+    publisher.commit();
+    assert_eq!(client.temperature().unwrap().value.get(), 19);
+
     let store = Loopback::new(catalog);
     round_trip!("store", Store(&store));
 

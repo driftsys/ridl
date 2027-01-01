@@ -551,13 +551,24 @@ pub(crate) type BuiltInterface<'m> = (
 /// encodings of the build. This function does not test the list for emptiness,
 /// so the caller decides what an empty list means.
 ///
-/// A malformed catalog hash refuses the whole model; inside the per-interface
-/// walk it would only skip each interface. The pipeline returns that error and
-/// the attach tables treat it as no typed interface.
+/// A malformed catalog or interface hash refuses the whole model. A failure
+/// inside the descriptor emitter would only skip the affected interface.
+/// The pipeline returns the error and the attach tables treat it as no
+/// typed interface.
 pub(crate) fn built_interfaces<'m>(
     ctx: &Ctx<'m>,
 ) -> Result<Vec<BuiltInterface<'m>>, GenerateError> {
     descriptors::catalog_hash(ctx)?;
+    for interface in &ctx.model.interfaces {
+        let len = interface.hash.len();
+        if !matches!(len, 0 | 32) {
+            return Err(GenerateError {
+                message: format!(
+                    "malformed codegen model: `Interface.hash` is {len} bytes, expected 0 or 32"
+                ),
+            });
+        }
+    }
     Ok(ctx
         .model
         .interfaces
