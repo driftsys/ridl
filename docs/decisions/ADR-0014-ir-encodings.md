@@ -595,16 +595,21 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       it is looked up in every other source package of the build and every match
       is reached. A name that matches a declaration it does not mean, such as a
       parameter named like a type or a bare name two packages declare, also
-      reaches that declaration, which widens what the hash covers. A declaration
-      named through an import alias (typl §3.2) is not reached, because the
-      alias is no declaration's name. The strings themselves are hashed as
-      written, while type references are rewritten to canonical names: a type
-      reference is a field that holds one name, so it can be replaced whole, but
-      an expression string is source text, and rewriting the names inside it
-      would need the expression parser, which `ridl-ir` does not depend on. The
-      IR's other value strings — declared and resolved inits, range bounds and
-      steps, timing bounds — hold resolved values, so a change to a constant
-      they were written with already changes them;
+      reaches that declaration, which widens what the hash covers. It can also
+      hide a change: when two packages declare the bare name and an import moves
+      from one to the other, the clause keeps its text and both declarations are
+      reached before and after, so the hash does not change although the clause
+      means another declaration
+      ([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)). A
+      declaration named through an import alias (typl §3.2) is not reached,
+      because the alias is no declaration's name. The strings themselves are
+      hashed as written, while type references are rewritten to canonical names:
+      a type reference is a field that holds one name, so it can be replaced
+      whole, but an expression string is source text, and rewriting the names
+      inside it would need the expression parser, which `ridl-ir` does not
+      depend on. The IR's other value strings — declared and resolved inits,
+      range bounds and steps, timing bounds — hold resolved values, so a change
+      to a constant they were written with already changes them;
     - the interaction's payload limit (`Decl.limit`, an optional `uint32` in
       bytes), set only when an entry of the manifest's `[limits]` table applies
       to the interaction (ADR-0030 decisions 12 and 13). A unit with no
@@ -628,8 +633,9 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     nests through members at any depth and the declarations those shapes reach
     by the same rules. Keep each shape's catalog name and number and each
     instance number. Clear `provisional` on all these shapes and instances only
-    for the interface hash. The same gap for a constant named through an import
-    alias applies to both hashes
+    for the interface hash. Two gaps apply to both hashes: a constant named
+    through an import alias, and an import that moves between two packages that
+    declare the same name
     ([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)).
 
     The codegen model and catalog descriptor carry the result in

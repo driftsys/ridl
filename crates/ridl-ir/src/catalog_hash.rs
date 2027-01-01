@@ -312,7 +312,9 @@ impl<'a> Index<'a> {
     /// The IR records no imports, so a bare name that `context` does not
     /// declare is looked up in every other package of the build, and every
     /// match is returned. That can include a declaration the expression does
-    /// not mean, which only widens what the hash covers. An import alias
+    /// not mean, which widens what the hash covers. It also hides an import
+    /// that moves between two packages that declare `name`: both are returned
+    /// before and after (driftsys/ridl#679). An import alias
     /// (`import a.B as C`, typl §3.2) binds a name no package declares, so a
     /// declaration named through an alias is not found.
     fn resolve_expr(&self, name: &str, context: usize) -> Vec<(String, usize, &'a Decl)> {

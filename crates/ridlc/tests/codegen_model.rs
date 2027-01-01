@@ -127,6 +127,54 @@ fn the_model_is_positionally_aligned_with_the_ir_it_was_lowered_from() {
     assert!(checked > 0, "the corpus must offer packages to check");
 }
 
+/// The codegen model and the catalog descriptor carry one interface hash per
+/// shape, and the two are equal, over the whole corpus. Each side is given the
+/// scope the build gives it.
+#[test]
+fn the_model_and_the_descriptor_carry_the_same_interface_hash() {
+    let mut checked = 0usize;
+    let mut refused = std::collections::BTreeSet::new();
+    for (entry, packages) in corpus_packages() {
+        let others: Vec<&v2::Package> = packages.iter().collect();
+        for package in &packages {
+            if package.shapes().next().is_none() {
+                continue;
+            }
+            let model = codegen::lower(package, &others);
+            // An entry with an error diagnostic can hold a partial shape, for
+            // which a build writes no descriptor.
+            let Ok(bytes) = ridl_descriptor::lower(v2::unit_of(package), &others, &[]) else {
+                refused.insert(entry.clone());
+                continue;
+            };
+            let rows = ridl_descriptor::verify(&bytes)
+                .expect("the descriptor verifies")
+                .interfaces()
+                .expect("the interface rows");
+            for (shape, lowered) in package.shapes().zip(&model.interfaces) {
+                let row = rows
+                    .iter()
+                    .map(|row| row.expect("an interface row"))
+                    .find(|row| row.number().expect("a number") == shape.interface.number)
+                    .expect("one row per shape");
+                assert_eq!(
+                    row.hash().expect("a readable hash"),
+                    Some(lowered.hash.as_slice()),
+                    "{entry}: package {}: interface {}",
+                    package.name,
+                    shape.name
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 0, "the corpus must offer interfaces to check");
+    assert_eq!(
+        refused.into_iter().collect::<Vec<_>>(),
+        ["ridl-diag-showcase"]
+    );
+}
+
 /// Every named induced tuple carries a FlatBuffers table, over the whole
 /// corpus.
 ///

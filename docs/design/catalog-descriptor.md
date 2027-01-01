@@ -257,7 +257,9 @@ inline service shape carries the same 32-byte `hash` as the codegen model.
 shapes and instance numbers, so instance rows omit it. The reduction in
 [ADR-0014 decision 15](../decisions/ADR-0014-ir-encodings.md) clears
 `provisional` for this hash. Both hashes can miss a constant named through an
-import alias ([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)).
+import alias, and an import that moves between two packages that declare the
+same constant name
+([driftsys/ridl#679](https://github.com/driftsys/ridl/issues/679)).
 
 `Interface.compatible` is a vector of `EarlierCatalog` tables for earlier
 interface hashes. Writers omit it today. The verifier checks each present
