@@ -1390,7 +1390,7 @@ pub fn explain(category: Category) -> &'static str {
             "  caveat      a composite member retired the sanctioned way — replaced by\n",
             "              a `reserved` tombstone in its own slot (typl 7.4) — is also\n",
             "              reported breaking today. The body comparison is keyed on\n",
-            "              member names and does not read the `reserved` list, so it\n",
+            "              member names and does not match the `reserved` list, so it\n",
             "              cannot yet tell that retirement from a bare deletion. This\n",
             "              errs on the safe side; carried as debt, see the note on\n",
             "              `diff_composite`. The interaction-level tombstone IS\n",

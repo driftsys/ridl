@@ -324,9 +324,8 @@ fn emit_openness(changes: &mut Vec<Change>, path: &str, old_open: bool, new_open
 /// slot. A member present on one side is an addition or removal. Beside one,
 /// the container's `ConstraintChanged` is reported when `rest_differs` says that
 /// the bodies differ in something else than a slot, and a reorder reports no
-/// `MemberReordered`. The classifier reads the bodies
-/// themselves to decide an addition's direction, so the append-only rule of
-/// typl §7.4 is judged there.
+/// `MemberReordered`. The classifier reads the bodies themselves to decide an
+/// addition's direction, so the append-only rule of typl §7.4 is judged there.
 ///
 /// The caller calls this only for two bodies that differ. With the same member
 /// names on both sides, a member whose slot changed is one `MemberReordered`
@@ -345,9 +344,10 @@ fn emit_openness(changes: &mut Vec<Change>, path: &str, old_open: bool, new_open
 /// detail.
 ///
 /// **Known limitation (carried debt).** This comparison is keyed on member
-/// names and never reads the body's `reserved` list, so it cannot tell a bare
-/// deletion from typl §7.4's sanctioned "delete by tombstone" — both arrive at
-/// the classifier as `DeclRemoved`, which classifies breaking. That errs in the
+/// names and does not match a removal against the body's `reserved` list, which
+/// only `rest_differs` reads, so its report does not tell a bare deletion from
+/// typl §7.4's sanctioned "delete by tombstone" — both arrive at the classifier
+/// as `DeclRemoved`, which classifies breaking. That errs in the
 /// safe direction, but it makes a sanctioned retirement gate CI, so a team that
 /// retires a struct field correctly still has to override the gate. Closing it
 /// means matching removals against the container's `reserved` entries — the IR
