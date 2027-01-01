@@ -19,7 +19,8 @@ flag.
 
 One rule case holds rows that no toolchain writes: a nested instance with a hash
 of its own, and a number that is both listed and retired. A reader must refuse
-both. Equal catalog hashes accept without a lookup of the number.
+both, whatever the role. Equal catalog hashes accept without a lookup of the
+number, and a table without hashes gives `whole` for such a number too.
 
 No source case depends on the role, because no tool writes the earlier hashes of
 an interface. The rule cases cover the roles.

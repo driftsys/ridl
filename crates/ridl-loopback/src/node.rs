@@ -867,6 +867,26 @@ mod tests {
         let mut outer = source.producer::<Outer>().unwrap();
         let claim = outer.next_claim(&mut [0; 4]).unwrap().unwrap();
         assert_eq!(claim.iface, InterfaceNo(8));
+        // A provider that served a member is presented that member alone.
+        outer.serve(InterfaceNo(7), &[ord]).unwrap();
+        caller.command(InterfaceNo(8), ord, &[4], None).unwrap();
+        assert_eq!(outer.next_claim(&mut [0; 4]), Ok(None));
+    }
+
+    #[cfg(feature = "debug")]
+    #[test]
+    fn a_twin_and_a_listener_are_restricted_to_the_interface_too() {
+        use ridl_rt::port::*;
+        let node = exact_node(descriptor(&[platform(2)], &["api"], &[]));
+        let listener = node.source(InstanceNo::LISTENER);
+        let call = (InterfaceNo(8), Ordinal(1));
+        let mut eight = listener.consumer_for::<App<8, 8>>().unwrap();
+        eight.command(call.0, call.1, &[1], None).unwrap();
+        let twin = node.source(InstanceNo::new(1).unwrap().twin().unwrap());
+        let mut provider = twin.producer::<App<7, 7>>().unwrap();
+        assert_eq!(provider.next_claim(&mut [0; 4]), Ok(None));
+        let mut seven = listener.consumer_for::<App<7, 7>>().unwrap();
+        assert!(seven.command(call.0, call.1, &[2], None).is_err());
     }
 
     #[test]

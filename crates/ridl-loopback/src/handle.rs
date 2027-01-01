@@ -712,8 +712,7 @@ impl<E: Encoding> Caller for CallerHandle<E> {
 /// generated `dispatch` never calls `serve`
 /// (`crates/ridl-backend-rust/src/face/dispatch.rs`), so a handler that always filtered
 /// would be presented nothing at all by it. `serve` with an empty slice
-/// records nothing and so leaves the handler unfiltered, the same as never
-/// having called it. [`served`](HandlerHandle::served) reads the set back.
+/// records nothing and so leaves the handler as it was. [`served`](HandlerHandle::served) reads the set back.
 ///
 /// The served set is kept twice: here, for `served` to return a slice, and in
 /// the store, where `next_claim` filters by it and a caller's send reads it to

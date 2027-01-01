@@ -1000,7 +1000,7 @@ Two more that are the runtime's own shape rather than the descriptor's:
   The generated face's poll methods are `pub(crate)` since the async client, so
   a program that calls through the generated face never holds a correlation.
 - **`serve` with an empty slice records nothing**, so it leaves the handler as
-  it was, the same as never having called it.
+  it was.
 
 Two behaviours are recorded here because they are decisions rather than
 absences:

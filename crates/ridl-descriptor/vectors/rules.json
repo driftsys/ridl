@@ -325,9 +325,17 @@
             "number": 4,
             "hash": null,
             "compatible": []
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "compatible": [],
+            "outer": 1
           }
         ],
-        "retired": []
+        "retired": [
+          6
+        ]
       },
       "app": {
         "hash": 1,
@@ -361,6 +369,18 @@
             "hash": 90,
             "role": "required",
             "expected": "accepted"
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "role": "required",
+            "expected": "accepted"
+          },
+          {
+            "number": 6,
+            "hash": 60,
+            "role": "required",
+            "expected": "accepted"
           }
         ]
       }
@@ -374,15 +394,35 @@
             "number": 1,
             "hash": 10,
             "compatible": []
+          },
+          {
+            "number": 2,
+            "hash": 20,
+            "compatible": [],
+            "outer": 1
           }
         ],
-        "retired": []
+        "retired": [
+          3
+        ]
       },
       "app": {
         "hash": 2,
         "interfaces": [
           {
             "number": 1,
+            "hash": null,
+            "role": "required",
+            "expected": "whole"
+          },
+          {
+            "number": 2,
+            "hash": null,
+            "role": "required",
+            "expected": "whole"
+          },
+          {
+            "number": 3,
             "hash": null,
             "role": "required",
             "expected": "whole"
@@ -399,9 +439,17 @@
             "number": 1,
             "hash": null,
             "compatible": []
+          },
+          {
+            "number": 2,
+            "hash": null,
+            "compatible": [],
+            "outer": 1
           }
         ],
-        "retired": []
+        "retired": [
+          3
+        ]
       },
       "app": {
         "hash": 2,
@@ -409,6 +457,18 @@
           {
             "number": 1,
             "hash": 10,
+            "role": "required",
+            "expected": "whole"
+          },
+          {
+            "number": 2,
+            "hash": 20,
+            "role": "required",
+            "expected": "whole"
+          },
+          {
+            "number": 3,
+            "hash": 30,
             "role": "required",
             "expected": "whole"
           }
@@ -540,6 +600,18 @@
             "number": 7,
             "hash": 70,
             "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "role": "provided",
+            "expected": "refused"
+          },
+          {
+            "number": 7,
+            "hash": 70,
+            "role": "provided",
             "expected": "refused"
           }
         ]
