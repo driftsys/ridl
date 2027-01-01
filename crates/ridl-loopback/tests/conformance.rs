@@ -21,10 +21,11 @@ use ridl_rt_conformance::Factory;
 #[cfg(feature = "node")]
 struct Reservation;
 #[cfg(feature = "node")]
+#[expect(dead_code, reason = "the base suite constructs only Ports::Plain")]
 #[path = "../src/node/attachment.rs"]
 mod attachment;
 #[cfg(feature = "node")]
-use attachment::Attachment;
+use attachment::{Attachment, Ports};
 
 /// The loopback as the suite builds it: the aggregate, the additional role
 /// handles `Loopback` hands out, its call table's size, and its two test
@@ -84,6 +85,21 @@ mod identity {
     use super::*;
     use ridl_rt_conformance::identity::IdentityFactory;
 
+    // The base suite drives an unrestricted attachment.
+    fn plain(runtime: &Attachment) -> &Loopback {
+        let Ports::Plain(port) = &runtime.ports else {
+            unreachable!()
+        };
+        port
+    }
+
+    fn plain_mut(runtime: &mut Attachment) -> &mut Loopback {
+        let Ports::Plain(port) = &mut runtime.ports else {
+            unreachable!()
+        };
+        port
+    }
+
     struct NodeFactory;
     impl Factory for NodeFactory {
         type Runtime = Attachment;
@@ -95,30 +111,30 @@ mod identity {
 
         fn runtime(catalog: CatalogRef) -> Attachment {
             Attachment {
-                ports: Loopback::new(catalog),
+                ports: Ports::Plain(Loopback::new(catalog)),
                 _reservation: Reservation,
                 listener: false,
             }
         }
 
         fn source(runtime: &Attachment) -> SourceHandle {
-            runtime.ports.source()
+            plain(runtime).source()
         }
 
         fn caller(runtime: &Attachment) -> CallerHandle {
-            runtime.ports.caller()
+            plain(runtime).caller()
         }
 
         fn handler(runtime: &Attachment) -> HandlerHandle {
-            runtime.ports.handler()
+            plain(runtime).handler()
         }
 
         fn advance(runtime: &mut Attachment, by: Duration) {
-            runtime.ports.advance(by);
+            plain_mut(runtime).advance(by);
         }
 
         fn fail_next_settle(runtime: &mut Attachment) {
-            runtime.ports.fail_next_settle();
+            plain_mut(runtime).fail_next_settle();
         }
     }
 

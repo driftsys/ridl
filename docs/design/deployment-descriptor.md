@@ -232,6 +232,12 @@ reaches only the components that share that node.
   Attaching an instance that is not placed on the machine fails with
   `UnknownInstance`, a catalog with no local store fails with `UnknownCatalog`,
   and a catalog outside the grant fails with `CatalogNotGranted`.
+- **A port for one interface.** `NodeSource::producer` and
+  `NodeSource::consumer_for` also accept an app whose catalog hash has no local
+  store, when a granted store of the same catalog name accepts the interface. A
+  refused interface fails with `InterfaceRefused`.
+  [The loopback record](ridl-loopback.md#the-node-and-its-attachments) states
+  how the store is chosen.
 - **The twin.** With the `debug` feature, the twin `-N` of a placed instance `N`
   receives exactly the grant of `N`. Without the feature, a negative number is
   an unknown instance.

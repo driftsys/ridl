@@ -1102,15 +1102,19 @@ to a node"; this section states how the crate carries them.
   does nothing.
 - **A node hands out ports through a source.** `Node::source(who)` returns a
   `NodeSource`, the `ridl_rt::attach::PortSource` of the instance `who`.
-  `producer::<I>()` attaches `who` to the catalog of `I`, and
-  `consumer(catalog)` attaches `who` to `catalog`; `consumer_for::<I>()` keeps
-  its default and attaches to the catalog of `I`. Each call attaches again and
-  returns its own `Attachment`; a refusal of `attach` is the error of the call.
-  Two limits separate it from a stricter runtime. The grant is per catalog, so a
-  producer port and a consumer port of one instance both reach every interface
-  of the catalog, whichever interface the bind named. And the node does not
-  refuse a second producer port for one interface: two calls of `producer` for
-  the same interface both succeed.
+  `consumer(catalog)` uses `Node::attach`. Both require an exact catalog and
+  leave the port unrestricted within it, subject to the listener permissions.
+  `producer::<I>()` and `consumer_for::<I>()` prefer that same exact match.
+  Otherwise the node applies the
+  [interface acceptance rule](../../crates/ridl-descriptor/src/acceptance.rs) to
+  granted stores of the same name. Only `consumer_for` sets the requires-only
+  flag. The node returns `InterfaceRefused` for a refused interface or multiple
+  accepting stores. If the whole-catalog rule applies, the missing exact match
+  gives `UnknownCatalog`. Each successful typed request wraps a fresh handle in
+  [`ScopedPort`](ridl-rt.md#a-port-is-bound-to-one-catalog), even for an exact
+  match. The port reports the app catalog and permits only the requested side of
+  the interface and its nested instances. Listener restrictions still apply. The
+  node permits several producer ports for the same interface.
 - **The descriptor dependency is optional.** Without `node`, the crate does not
   link `ridl-descriptor`. The packaged crate leaves out `tests/node.rs`, which
   reads the conformance fixture from outside the package; it runs in the

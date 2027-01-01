@@ -80,8 +80,9 @@
 //! [`Loopback::register_with`] and [`Loopback::set_signal_tolerance`], and
 //! `Node::set_tolerance` with `node`); `Tolerance::EXACT` gives the bound of
 //! the contract alone. `Node::source` hands out
-//! the ports of one instance as a `ridl_rt::attach::PortSource`, with the two
-//! limits that `NodeSource` states. A `Loopback::new` store
+//! the ports of one instance as a `ridl_rt::attach::PortSource`, and accepts an
+//! app built for another version of the catalog interface by interface, as
+//! `NodeSource` states. A `Loopback::new` store
 //! holds no table of members. It has no ordinal it can call unknown, no member
 //! it can call unowned, and no timing annotation it can measure a call's
 //! remaining time against. It measures a signal's freshness only against a

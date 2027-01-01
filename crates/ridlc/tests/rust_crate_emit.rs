@@ -3225,6 +3225,13 @@ fn main() {
     .expect("the node of the machine");
     let unit = InstanceNo::new(UNIT).expect("a positive instance number");
     round_trip!("node", node.source(unit));
+
+    let newer = Node::from_descriptor(
+        include_bytes!("../../newer/veh.own.bench.deployment.binfb"),
+        "Hpc",
+    ).unwrap();
+    assert_ne!(newer.catalogs().next().unwrap().hash, catalog.hash);
+    round_trip!("newer", newer.source(unit));
 }
 "#;
 
@@ -3247,6 +3254,26 @@ fn a_component_that_requires_an_interface_it_offers_binds_both_faces() {
     )
     .expect("build runs");
     assert!(!run.has_error(), "{:?}", run.diagnostics);
+
+    // Keep the generated app and change only Outside in the platform.
+    let path = entry.join("own.ridl");
+    let source = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(
+        path,
+        source.replace(
+            "signal level: Level @10ms",
+            "event level: Level @[100ms..1s]",
+        ),
+    )
+    .unwrap();
+    let newer = ridlc::run_build(
+        &entry,
+        &workspace.path().join("newer"),
+        &[Emit::Deployment],
+        false.into(),
+    )
+    .unwrap();
+    assert!(!newer.has_error(), "{:?}", newer.diagnostics);
 
     let instances = dense(&out.join("__ridl_instances.rs"));
     for expected in [
@@ -3322,7 +3349,7 @@ fn a_component_that_requires_an_interface_it_offers_binds_both_faces() {
         "the program must complete:\n{stdout}{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let expected: Vec<String> = ["store", "node"]
+    let expected: Vec<String> = ["store", "node", "newer"]
         .iter()
         .flat_map(|name| {
             [
