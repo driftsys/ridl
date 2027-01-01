@@ -230,7 +230,7 @@ every crate the workspace holds — see `AGENTS.md` for that.
   `classify` says which direction it moved and settles the `Verdict`, so one
   structural category can carry opposite verdicts depending on direction
   (ADR-0008 decisions 9 and 14). The exit contract is 0 compatible, 1 breaking,
-  2 error. Three matches over `Category` deny `clippy::wildcard_enum_match_arm`
+  2 error. Four matches over `Category` deny `clippy::wildcard_enum_match_arm`
   and `clippy::match_wildcard_for_single_variants`, which is why `just build`
   runs `just lint`: a new variant swept into a wildcard arm compiles and passes
   the whole test suite. `unit_verdict` restricts a report's verdict to one unit:

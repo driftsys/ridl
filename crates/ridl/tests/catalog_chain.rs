@@ -1,7 +1,7 @@
 //! Integration tests for the `<unit>.catalogs` files `ridl baseline` publishes
 //! beside the snapshots: the catalog hash of the baseline being published,
 //! then the earlier hashes a consumer built against still works with, back to
-//! the last breaking change.
+//! the last history restart.
 
 mod remote_support;
 
@@ -614,6 +614,22 @@ fn an_unchanged_catalog_carries_the_chain_whatever_the_verdict() {
         vec![second_hash, first_hash],
         "the publication carries the chain"
     );
+}
+
+/// An opening that leaves the catalog hash as published carries the chain.
+#[test]
+fn opening_an_enum_that_no_interface_reaches_carries_the_chain() {
+    let dir = TempDir::new("unreached-opening");
+    let with = |source: &str, keyword: &str| format!("{source}{keyword}enum Mode {{ A = 1 }}\n");
+    let root = set_source(&dir, &with(BASE, ""));
+    publish(&root);
+    set_source(&dir, &with(APPENDED, ""));
+    publish(&root);
+    let before = history_lines(&root);
+    assert_eq!(before.len(), 2);
+    set_source(&dir, &with(APPENDED, "open "));
+    publish(&root);
+    assert_eq!(history_lines(&root), before);
 }
 
 /// A two-unit workspace: `veh.cluster` with `cluster_source` and `veh.body`
@@ -1577,7 +1593,7 @@ fn a_build_with_imports_and_an_empty_list_still_gets_the_note() {
 }
 
 // ==========================================================================
-// The root manifest's encodings judge the history (driftsys/ridl#1095)
+// History judgments cover every encoding
 // ==========================================================================
 
 /// `MANIFEST` with a `rust` backend table that lists `podbuf`.
@@ -1684,21 +1700,12 @@ fn a_podbuf_break_ends_the_history_when_the_manifest_lists_podbuf() {
     assert_eq!(history, vec![new_hash], "ridl baseline restarts the chain");
 }
 
-/// The same append with no backend table listing `podbuf` is compatible, so
-/// both commands carry the chain.
+/// History judges the break regardless of the manifest.
 #[test]
-fn the_same_append_carries_the_history_without_podbuf() {
-    let (baseline_hash, built, history, new_hash) = judge_edit("no-podbuf", MANIFEST, INLINE_GROWN);
-    assert_eq!(
-        built,
-        vec![baseline_hash.clone()],
-        "ridl build carries the chain"
-    );
-    assert_eq!(
-        history,
-        vec![new_hash, baseline_hash],
-        "ridl baseline carries the chain"
-    );
+fn the_same_append_ends_the_history_without_podbuf() {
+    let (_, built, history, new_hash) = judge_edit("no-podbuf", MANIFEST, INLINE_GROWN);
+    assert!(built.is_empty());
+    assert_eq!(history, vec![new_hash]);
 }
 
 /// Under podbuf, an appended field that fits in the pad bytes of the old head
@@ -1720,9 +1727,7 @@ fn an_append_that_fits_in_the_pads_carries_the_history_under_podbuf() {
 }
 
 /// `MANIFEST` with three backend tables, `podbuf` listed only in the middle
-/// one in name order (`a`, `c`, `rust`), so the encodings are the union over
-/// every table: not the first table's list, not the last one's, and not the
-/// `rust` table's.
+/// one in name order (`a`, `c`, `rust`).
 const PODBUF_IN_MIDDLE_TABLE_MANIFEST: &str = "[package]\nname = \"veh.cluster\"\nversion = \"1.0.0\"\n\n\
                                                [backend.a]\nencodings = [\"proto3\"]\n\n\
                                                [backend.c]\nencodings = [\"podbuf\"]\n\n\
@@ -1732,8 +1737,7 @@ const PODBUF_IN_MIDDLE_TABLE_MANIFEST: &str = "[package]\nname = \"veh.cluster\"
 const FLATBUFFERS_MANIFEST: &str = "[package]\nname = \"veh.cluster\"\nversion = \"1.0.0\"\n\n\
                                     [backend.rust]\nencodings = [\"flatbuffers\"]\n";
 
-/// The encodings are the union over every backend table: `podbuf` listed in
-/// the middle table only still ends the history at a podbuf break.
+/// A podbuf break ends history even with several backend tables.
 #[test]
 fn podbuf_in_any_backend_table_ends_the_history() {
     let (_, built, history, new_hash) = judge_edit(
@@ -1745,27 +1749,16 @@ fn podbuf_in_any_backend_table_ends_the_history() {
     assert_eq!(history, vec![new_hash], "ridl baseline restarts the chain");
 }
 
-/// A backend table that lists an encoding other than `podbuf` adds no podbuf
-/// rule, so the same append carries the chain.
+/// History judges the break regardless of the manifest.
 #[test]
-fn a_table_without_podbuf_carries_the_history() {
-    let (baseline_hash, built, history, new_hash) =
+fn a_table_without_podbuf_still_ends_the_history() {
+    let (_, built, history, new_hash) =
         judge_edit("flatbuffers-only", FLATBUFFERS_MANIFEST, INLINE_GROWN);
-    assert_eq!(
-        built,
-        vec![baseline_hash.clone()],
-        "ridl build carries the chain"
-    );
-    assert_eq!(
-        history,
-        vec![new_hash, baseline_hash],
-        "ridl baseline carries the chain"
-    );
+    assert!(built.is_empty());
+    assert_eq!(history, vec![new_hash]);
 }
 
-/// A snapshot does not record encodings. The step from a baseline published
-/// before `podbuf` was listed to the tree is judged by the podbuf rules once
-/// it is, so a podbuf break ends the history.
+/// A manifest change that lists podbuf does not hide a podbuf break.
 #[test]
 fn the_step_from_a_baseline_published_before_podbuf_is_judged_under_podbuf() {
     let dir = TempDir::new("before-podbuf");
@@ -1807,12 +1800,9 @@ interface Sensors {
 }
 ";
 
-/// Only the step from the latest published snapshots is judged for the
-/// current encodings. A podbuf break published before `podbuf` was listed was
-/// judged without the podbuf rules, so the hashes carried across it stay in
-/// the history once `podbuf` is listed.
+/// A podbuf break ends the history even before podbuf is listed.
 #[test]
-fn hashes_carried_before_podbuf_was_listed_stay_in_the_history() {
+fn hashes_before_a_podbuf_break_are_discarded_even_without_podbuf_listed() {
     let dir = TempDir::new("carried-before-podbuf");
     let first = TempDir::new("carried-before-podbuf-first");
     let second = TempDir::new("carried-before-podbuf-second");
@@ -1823,16 +1813,18 @@ fn hashes_carried_before_podbuf_was_listed_stay_in_the_history() {
     set_workspace(&dir, MANIFEST, INLINE_GROWN);
     publish(&root);
     let grown_hash = describe_hash(&root, second.path(), UNIT);
+    assert_ne!(base_hash, grown_hash);
+    assert_eq!(history_lines(&root), std::slice::from_ref(&grown_hash));
     set_workspace(&dir, PODBUF_MANIFEST, INLINE_GROWN_APPENDED);
     build_catalog(&root, out.path());
     assert_eq!(
         compatible_of(out.path(), UNIT),
-        vec![grown_hash.clone(), base_hash.clone()],
-        "the hash carried before podbuf was listed stays"
+        std::slice::from_ref(&grown_hash),
+        "only the hash after the break is carried"
     );
     let new_hash = hex_of_bytes(&describe(out.path(), UNIT)["hash"]);
     publish(&root);
-    assert_eq!(history_lines(&root), vec![new_hash, grown_hash, base_hash]);
+    assert_eq!(history_lines(&root), vec![new_hash, grown_hash]);
 }
 
 /// A two-unit workspace whose root manifest lists `podbuf`: `veh.cluster`
@@ -1887,10 +1879,9 @@ fn a_podbuf_break_in_one_unit_leaves_the_other_chain_carried() {
     );
 }
 
-/// A `.ridl` file given as the entry reads the encodings of the root manifest
-/// around the file.
+/// A podbuf break ends the history when a source file is the entry.
 #[test]
-fn a_file_entry_is_judged_for_the_root_manifest_encodings() {
+fn a_file_entry_ends_history_on_a_podbuf_break() {
     let dir = TempDir::new("podbuf-file-entry");
     let out = TempDir::new("podbuf-file-entry-out");
     let root = set_workspace(&dir, PODBUF_MANIFEST, INLINE_BASE);
@@ -1927,11 +1918,9 @@ fn write_podbuf_workspace(dir: &TempDir, source: &str) -> PathBuf {
     root
 }
 
-/// `ridl build <member>` and `ridl baseline <member>` read the encodings from
-/// the root manifest of the workspace around the member, so a podbuf break
-/// ends the history when the entry is the member.
+/// A podbuf break ends the history when the entry is a workspace member.
 #[test]
-fn a_member_entry_is_judged_for_the_root_manifest_encodings() {
+fn a_member_entry_ends_history_on_a_podbuf_break() {
     let dir = TempDir::new("podbuf-member");
     let first = TempDir::new("podbuf-member-first");
     let out = TempDir::new("podbuf-member-out");
@@ -2910,7 +2899,7 @@ interface Sensors {
 ";
 
 /// `FLAGS_BIT_7` with a flag appended at bit 8: the FlatBuffers integer grows
-/// from one byte to two. The append is compatible under every other encoding.
+/// from one byte to two, and so does the podbuf integer.
 const FLAGS_BIT_8: &str = "package veh.cluster
 open enumset Flags {
   A = 0
@@ -2946,32 +2935,344 @@ fn judge_flags_append(label: &str, manifest: &str) -> (String, Vec<String>, Vec<
 
 /// Under `[backend.rust] encodings = ["flatbuffers"]`, an open enum set
 /// reachable from a unit that is appended from bit 7 to bit 8 widens the
-/// FlatBuffers integer, so `ridl build` lists no earlier catalog and
+/// FlatBuffers and podbuf integers, so `ridl build` lists no earlier catalog and
 /// `ridl baseline` restarts the chain.
 #[test]
-fn a_flatbuffers_width_change_ends_the_history_when_the_manifest_lists_flatbuffers() {
+fn an_enum_set_width_change_ends_the_history_when_the_manifest_lists_flatbuffers() {
     let (_, built, history, new_hash) =
         judge_flags_append("flatbuffers-width", FLATBUFFERS_MANIFEST);
     assert_eq!(built, Vec::<String>::new(), "ridl build lists nothing");
     assert_eq!(history, vec![new_hash], "ridl baseline restarts the chain");
 }
 
-/// The same append with no backend table listing `flatbuffers` is
-/// compatible, so both commands carry the chain.
+/// History judges the break regardless of the manifest.
 #[test]
-fn the_same_enum_set_append_carries_the_history_without_flatbuffers() {
-    let (baseline_hash, built, history, new_hash) =
-        judge_flags_append("no-flatbuffers-width", MANIFEST);
-    assert_eq!(
-        built,
-        vec![baseline_hash.clone()],
-        "ridl build carries the chain"
+fn the_same_enum_set_append_ends_the_history_when_the_manifest_lists_no_encoding() {
+    let (_, built, history, new_hash) = judge_flags_append("no-flatbuffers-width", MANIFEST);
+    assert!(built.is_empty());
+    assert_eq!(history, vec![new_hash]);
+}
+
+/// A remote declaration that a query returns directly grows to a wider integer.
+/// It is held inline nowhere, so only a width rule can report it: podbuf for the
+/// enum and the union, FlatBuffers and podbuf for the enum set.
+#[test]
+fn a_remote_width_change_ends_the_history() {
+    let arms = |count: usize| {
+        let arms: String = (0..count).map(|i| format!("  a{i}: Unit\n")).collect();
+        format!("struct Unit {{ }}\nunion Remote {{\n{arms}}}\n")
+    };
+    for (name, before, after) in [
+        (
+            "enumset",
+            "open enumset Remote {\n  A = 0\n  B = 7\n}\n".to_string(),
+            "open enumset Remote {\n  A = 0\n  B = 7\n  C = 8\n}\n".to_string(),
+        ),
+        (
+            "enum",
+            "open enum Remote {\n  A = 0\n}\n".to_string(),
+            "open enum Remote {\n  A = 0\n  B = 256\n}\n".to_string(),
+        ),
+        ("union", arms(200), arms(300)),
+    ] {
+        let dir = TempDir::new(&format!("remote-width-{name}"));
+        let home = TempDir::new(&format!("remote-width-{name}-home"));
+        let root = dir.path();
+        let write = |declaration: &str| {
+            vendored_pin(&dir, declaration);
+            dir.write(
+                "cluster.ridl",
+                "package veh.cluster\nimport dep.Remote\ninterface I { query read(): Remote }\n",
+            );
+        };
+        write(&before);
+        remote_command(root, home.path(), &["lock"]);
+        remote_command(root, home.path(), &["baseline"]);
+        let old = history_lines(root);
+        write(&after);
+        remote_command(root, home.path(), &["baseline"]);
+        let new = history_lines(root);
+        assert_eq!(new.len(), 1, "{name}");
+        assert_ne!(new, old, "{name}");
+    }
+}
+
+fn opening_restarts_history(kind: &str, first_value: u32, second_value: u32, remote: bool) {
+    let dir = TempDir::new("opening-history");
+    let home = TempDir::new("opening-home");
+    let out = TempDir::new("opening-out");
+    let root = dir.path();
+    let closed = format!("{kind} Mode {{\n  A = {first_value}\n}}\n");
+    let opened = format!("open {closed}");
+    let appended = format!("open {kind} Mode {{\n  A = {first_value}\n  B = {second_value}\n}}\n");
+    let write = |declaration: &str| {
+        if remote {
+            vendored_pin(&dir, declaration);
+            dir.write(
+                "cluster.ridl",
+                "package veh.cluster\nimport dep.Mode\ninterface I { query read(): Mode }\n",
+            );
+        } else {
+            dir.write("ridl.toml", MANIFEST);
+            dir.write(
+                "cluster.ridl",
+                &format!(
+                    "package veh.cluster\n{declaration}interface I {{ query read(): Mode }}\n"
+                ),
+            );
+        }
+    };
+    write(&closed);
+    remote_command(root, home.path(), &["lock"]);
+    remote_command(root, home.path(), &["baseline"]);
+    let old_hash = history_lines(root)[0].clone();
+    write(&opened);
+    let diff = remote_command_output(root, home.path(), &["diff", ".ridl/baseline", "."]);
+    if remote {
+        assert_eq!(diff.trim(), "identical");
+    } else {
+        assert!(diff.contains("enum_opened"), "{diff}");
+    }
+    let build = || {
+        remote_command(
+            root,
+            home.path(),
+            &[
+                "build",
+                "--emit",
+                "catalog",
+                "--out-dir",
+                out.path().to_str().unwrap(),
+            ],
+        )
+    };
+    build();
+    let opened_hash = hex_of_bytes(&describe(out.path(), UNIT)["hash"]);
+    assert_ne!(old_hash, opened_hash);
+    assert!(compatible_of(out.path(), UNIT).is_empty());
+    remote_command(root, home.path(), &["baseline"]);
+    assert_eq!(history_lines(root), std::slice::from_ref(&opened_hash));
+    assert!(
+        !root.join(".ridl/baseline.previous.1").exists(),
+        "a compatible change preserves no prior baseline"
     );
+    write(&appended);
+    build();
+    let appended_hash = hex_of_bytes(&describe(out.path(), UNIT)["hash"]);
+    assert_ne!(opened_hash, appended_hash);
     assert_eq!(
-        history,
-        vec![new_hash, baseline_hash],
-        "ridl baseline carries the chain"
+        compatible_of(out.path(), UNIT),
+        std::slice::from_ref(&opened_hash)
     );
+    remote_command(root, home.path(), &["baseline"]);
+    assert_eq!(history_lines(root), [appended_hash, opened_hash.clone()]);
+    build();
+    assert_eq!(compatible_of(out.path(), UNIT), [opened_hash]);
+}
+
+#[test]
+fn opening_an_enum_restarts_history_before_an_append() {
+    opening_restarts_history("enum", 1, 2, false);
+}
+
+#[test]
+fn opening_an_enum_set_restarts_history_before_an_append() {
+    opening_restarts_history("enumset", 0, 1, false);
+}
+
+#[test]
+fn opening_a_remote_enum_restarts_history_before_an_append() {
+    opening_restarts_history("enum", 1, 2, true);
+}
+
+#[test]
+fn opening_a_remote_enum_set_restarts_history_before_an_append() {
+    opening_restarts_history("enumset", 0, 1, true);
+}
+
+/// Lowering a nested count retires an instance number, and raising the count
+/// again gives the same instance a new number. Each step is compatible, but a
+/// consumer built before the first step addresses the retired number.
+#[test]
+fn lowering_a_nested_count_restarts_history_before_it_is_raised_again() {
+    let dir = TempDir::new("nested-count-history");
+    let out = TempDir::new("nested-count-history-out");
+    let root = dir.path();
+    dir.write("ridl.toml", MANIFEST);
+    let write = |count: u32| {
+        dir.write(
+            "cluster.ridl",
+            &format!(
+                "package veh.cluster\ninterface Seat {{ command c() }}\ninterface Car {{ s : [Seat; {count}] }}\n"
+            ),
+        );
+    };
+    write(3);
+    lock(root);
+    publish(root);
+    write(2);
+    let (code, _, stderr) = ridl(&[
+        "lock".as_ref(),
+        root.as_os_str(),
+        "--retire".as_ref(),
+        "Car.s.2".as_ref(),
+    ]);
+    assert_eq!(code, 0, "the instance is retired: {stderr}");
+    build_catalog(root, out.path());
+    assert!(compatible_of(out.path(), UNIT).is_empty());
+    publish(root);
+    let lowered = history_lines(root);
+    assert_eq!(lowered.len(), 1);
+    write(3);
+    lock(root);
+    build_catalog(root, out.path());
+    assert_eq!(compatible_of(out.path(), UNIT), lowered);
+    publish(root);
+    let raised = history_lines(root);
+    assert_eq!(raised.len(), 2);
+    assert_eq!(raised[1..], lowered);
+}
+
+#[test]
+fn unmarked_history_trusts_only_the_head() {
+    let dir = TempDir::new("legacy-history");
+    let out = TempDir::new("legacy-history-out");
+    let root = set_source(&dir, BASE);
+    publish(&root);
+    set_source(&dir, APPENDED);
+    publish(&root);
+    let path = baseline_dir(&root).join(format!("{UNIT}.catalogs"));
+    let hashes = history_lines(&root);
+    assert_eq!(hashes.len(), 2);
+    std::fs::write(&path, format!("# old history\n{}\n", hashes.join("\n"))).unwrap();
+    build_catalog(&root, out.path());
+    assert!(compatible_of(out.path(), UNIT).is_empty());
+    set_source(&dir, APPENDED_TWICE);
+    build_catalog(&root, out.path());
+    assert_eq!(compatible_of(out.path(), UNIT), &hashes[..1]);
+    let new_hash = hex_of_bytes(&describe(out.path(), UNIT)["hash"]);
+    publish(&root);
+    assert_eq!(history_lines(&root), [new_hash, hashes[0].clone()]);
+    build_catalog(&root, out.path());
+    assert_eq!(compatible_of(out.path(), UNIT), &hashes[..1]);
+}
+
+#[test]
+fn an_opening_restarts_the_reaching_unit_only() {
+    let dir = TempDir::new("opening-attribution");
+    let out = TempDir::new("opening-attribution-out");
+    let strict = "package veh.cluster\nenum Mode { A = 1 }\n";
+    let body =
+        "package veh.body\nimport veh.cluster.Mode\ninterface Lights { query read(): Mode }\n";
+    let root = write_two_units(&dir, strict, body);
+    dir.write(
+        "ridl.toml",
+        "[workspace]\nmembers = [\"cluster\", \"body\", \"other\"]\n",
+    );
+    dir.write("other/ridl.toml", "[package]\nname = \"veh.other\"\n");
+    dir.write("other/other.ridl", &BODY.replace("veh.body", "veh.other"));
+    lock(&root);
+    publish(&root);
+    let old_body = history_lines_of(&root, "veh.body")[0].clone();
+    let old_other = history_lines_of(&root, "veh.other")[0].clone();
+    dir.write("cluster/cluster.ridl", &strict.replace("enum", "open enum"));
+    dir.write(
+        "other/other.ridl",
+        &BODY_APPENDED.replace("veh.body", "veh.other"),
+    );
+    lock(&root);
+    build_catalog(&root, out.path());
+    let new_body = hex_of_bytes(&describe(out.path(), "veh.body")["hash"]);
+    let new_other = hex_of_bytes(&describe(out.path(), "veh.other")["hash"]);
+    assert_ne!(old_body, new_body);
+    assert_ne!(old_other, new_other);
+    assert!(compatible_of(out.path(), "veh.body").is_empty());
+    assert_eq!(
+        compatible_of(out.path(), "veh.other"),
+        std::slice::from_ref(&old_other)
+    );
+    publish(&root);
+    assert_eq!(history_lines_of(&root, "veh.body"), [new_body]);
+    assert_eq!(history_lines_of(&root, "veh.other"), [new_other, old_other]);
+}
+
+/// The standard error of a catalog build and of a publication that follows it.
+fn history_notes(root: &Path, out: &Path) -> [String; 2] {
+    let (code, built) = build(root, out, "catalog");
+    assert_eq!(code, 0, "{built}");
+    let (code, published) = baseline(root);
+    assert_eq!(code, 0, "{published}");
+    [built, published]
+}
+
+const DROPPED_NOTE: &str = "note: unit `veh.cluster`: dropped 1 earlier catalog hash";
+const RESTART_NOTE: &str = "note: unit `veh.cluster`: the history of compatible catalogs restarts";
+
+/// Dropping the older hashes of an unmarked file is reported, once: the file
+/// that the publication writes has the marker.
+#[test]
+fn dropping_unmarked_hashes_is_reported() {
+    let dir = TempDir::new("unmarked-note");
+    let out = TempDir::new("unmarked-note-out");
+    let root = set_source(&dir, BASE);
+    publish(&root);
+    set_source(&dir, APPENDED);
+    publish(&root);
+    let path = baseline_dir(&root).join(format!("{UNIT}.catalogs"));
+    std::fs::write(&path, format!("{}\n", history_lines(&root).join("\n"))).unwrap();
+    for stderr in history_notes(&root, out.path()) {
+        assert!(stderr.contains(DROPPED_NOTE), "{stderr}");
+        assert!(!stderr.contains(RESTART_NOTE), "{stderr}");
+    }
+    for stderr in history_notes(&root, out.path()) {
+        assert!(!stderr.contains(DROPPED_NOTE), "{stderr}");
+    }
+}
+
+/// An unmarked file with one hash loses nothing, so nothing is reported.
+#[test]
+fn an_unmarked_file_with_one_hash_draws_no_note() {
+    let dir = TempDir::new("unmarked-single-note");
+    let out = TempDir::new("unmarked-single-note-out");
+    let root = set_source(&dir, BASE);
+    publish(&root);
+    let path = baseline_dir(&root).join(format!("{UNIT}.catalogs"));
+    std::fs::write(&path, format!("{}\n", history_lines(&root).join("\n"))).unwrap();
+    for stderr in history_notes(&root, out.path()) {
+        assert!(!stderr.contains("note: unit"), "{stderr}");
+    }
+}
+
+/// A compatible change that restarts the history is reported, because no
+/// breaking verdict announces it. A composing change and a breaking change
+/// draw no such note.
+#[test]
+fn only_a_restart_on_a_compatible_change_is_reported() {
+    let source = |declaration: &str, interface: &str| {
+        format!("package veh.cluster\n{declaration}\ninterface I {{ {interface} }}\n")
+    };
+    let closed = "enum Mode { A = 1 }";
+    let read = "query read(): Mode";
+    for (name, declaration, interface, expected) in [
+        ("opened", "open enum Mode { A = 1 }", read, true),
+        (
+            "appended",
+            closed,
+            "query read(): Mode\n query more(): Mode",
+            false,
+        ),
+        ("broken", "enum Mode { A = 2 }", read, false),
+        ("both", "open enum Mode { A = 2 }", read, false),
+    ] {
+        let dir = TempDir::new(&format!("restart-note-{name}"));
+        let out = TempDir::new(&format!("restart-note-{name}-out"));
+        let root = set_source(&dir, &source(closed, read));
+        publish(&root);
+        set_source(&dir, &source(declaration, interface));
+        for stderr in history_notes(&root, out.path()) {
+            assert_eq!(stderr.contains(RESTART_NOTE), expected, "{name}: {stderr}");
+        }
+    }
 }
 
 /// The descriptor and the codegen model of one build carry the same interface

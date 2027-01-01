@@ -297,6 +297,35 @@ release, never a patch" apply the rule to the changes they approve. Decision 4's
 bullet on the 0.10.x series is changed in place. The approval steps of decision
 4 do not change.
 
+**Amended 2027-01-01 — catalog history rules.** The owner delegated this
+decision, and the following changes are approved under that delegation. They
+change policy-frozen contracts of decisions 1, 3 and 4: the format of
+`.ridl/baseline`, and the exit codes and results of `ridl baseline` and
+`ridl build`. No dump row exists for them, so no row is removed.
+
+- Catalog history judges FlatBuffers, proto3 and podbuf, whatever the manifest
+  lists. So `ridl baseline` exits 2 when remote evidence is missing or unusable
+  even when the manifest lists no encoding, and a break under one encoding ends
+  the history of a workspace that does not build that encoding.
+- A `<unit>.catalogs` file has the comment line `# history rules: 1`. Only the
+  first hash of a file without that line is used, because an earlier release may
+  have kept an incompatible hash. Each existing history loses its older hashes
+  once, and both commands print a note when that happens.
+- Opening a strict enum or enum set, and lowering the count of a nested member,
+  restart the history when they change the catalog hash, although the change is
+  compatible. Both commands print a note.
+- A remote struct held inline that became another kind of declaration restarts
+  the history, and `ridl baseline` exits 0. With podbuf listed it exited 2,
+  under the 2026-11-02 amendment.
+
+The output and the exit codes of `ridl diff` do not change, and neither do the
+wire layouts, the inputs of the catalog hash and the IR schema. These changes
+ship only in a new minor release, and its release notes must state them, with
+the effect on deployed consumers: a consumer built against a catalog that is no
+longer listed is not accepted as compatible.
+[ADR-0014](ADR-0014-ir-encodings.md) decision 15 and
+[ADR-0031](ADR-0031-podbuf-projection-rules.md) decision 13 own the rules.
+
 ## Context
 
 Until 0.9.x, a breaking change could land in any release. 0.10.0 is the first
