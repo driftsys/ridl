@@ -25,7 +25,7 @@ use super::names::{dotted_name, joined_camel, spellings};
 use super::path::{Root, Step};
 use super::resolve::{Scope, is_foreign};
 use super::v1;
-use crate::catalog_hash::InterfaceHasher;
+use crate::catalog_hash::{CompatibleHashes, InterfaceHasher};
 use crate::name::camel_case;
 use crate::projection::flatbuffers as fb;
 use crate::projection::size::{self, AbsentCause, Ctx, Encoding, PayloadShape, SizeState};
@@ -54,12 +54,23 @@ pub fn lower_with(
     others: &[&v2::Package],
     compatible: &[[u8; 32]],
 ) -> v1::Model {
+    lower_with_history(package, others, &CompatibleHashes::of_catalogs(compatible))
+}
+
+/// Lowers one package like [`lower_with`], and also records the earlier hashes
+/// of each interface. `compatible` holds the lists of the package's unit, and
+/// an entry for an interface of another package of the unit is not read.
+pub fn lower_with_history(
+    package: &v2::Package,
+    others: &[&v2::Package],
+    compatible: &CompatibleHashes,
+) -> v1::Model {
     let scope = Scope { package, others };
     let mut lowering = Lowering::new(scope);
 
     let declarations = lowering.declarations();
 
-    let interfaces = lowering.shapes();
+    let interfaces = lowering.shapes(compatible);
     lowering.drain_tuples();
 
     let mut model = v1::Model {
@@ -76,7 +87,7 @@ pub fn lower_with(
             .collect(),
         interfaces,
         services: lowering.services(),
-        catalog: Some(lowering.catalog(compatible)),
+        catalog: Some(lowering.catalog(&compatible.catalogs)),
         flatbuffers: None,
         foreign: lowering.foreign.clone(),
         tuple_collisions: lowering.collisions.clone(),
@@ -1054,7 +1065,7 @@ impl<'a> Lowering<'a> {
     // Interfaces, services, the catalog
     // -----------------------------------------------------------------
 
-    fn shapes(&mut self) -> Vec<v1::Interface> {
+    fn shapes(&mut self, compatible: &CompatibleHashes) -> Vec<v1::Interface> {
         let package = self.scope.package;
         let shapes: Vec<v2::InterfaceShape<'a>> = package.shapes().collect();
         if shapes.is_empty() {
@@ -1067,12 +1078,18 @@ impl<'a> Lowering<'a> {
             .enumerate()
             .map(|(index, shape)| v1::Interface {
                 hash: hasher.hash(package, shape).to_vec(),
+                compatible: compatible
+                    .interface(shape.interface.number)
+                    .iter()
+                    .map(|hash| hash.to_vec())
+                    .collect(),
                 ..self.interface(package, index as u32, shape)
             })
             .collect()
     }
 
-    /// One interface, without its hash, which [`Self::shapes`] sets.
+    /// One interface, without its hash and its earlier hashes, which
+    /// [`Self::shapes`] sets.
     fn interface(
         &mut self,
         home: &'a v2::Package,

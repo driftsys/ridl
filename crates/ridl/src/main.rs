@@ -125,14 +125,15 @@ enum Command {
         format: CheckFormat,
     },
     /// Publish the current workspace as a baseline: one `<pkg-name>.ir.json`
-    /// snapshot per package and one `<unit>.catalogs` file per unit with an
-    /// interface, written to `.ridl/baseline/` at the workspace root. A
-    /// replacement that would lose the record of an interaction's ordinal
-    /// (RIDL-408) is refused and leaves the published snapshots as they were.
+    /// snapshot per package and one `<unit>.catalogs` and one
+    /// `<unit>.interfaces` file per unit with an interface, written to
+    /// `.ridl/baseline/` at the workspace root. A replacement that would lose
+    /// the record of an interaction's ordinal (RIDL-408) is refused and leaves
+    /// the published snapshots as they were.
     Baseline {
         #[arg(default_value = ".")]
         path: PathBuf,
-        /// Write the snapshots and the catalog files here instead of
+        /// Write the snapshots and the history files here instead of
         /// `.ridl/baseline/`.
         #[arg(long, value_name = "DIR")]
         out: Option<PathBuf>,
@@ -140,7 +141,7 @@ enum Command {
         /// and lockfile, read frozen. Local snapshots must match exactly.
         #[arg(long, conflicts_with = "reset_history")]
         repair_context: bool,
-        /// Preserve the prior baseline and start fresh catalog histories from
+        /// Preserve the prior baseline and start fresh histories from
         /// current source, retaining the normal publication refusal checks except
         /// for a whole unit removed on purpose.
         #[arg(long, conflicts_with = "repair_context")]
@@ -1071,15 +1072,15 @@ fn run_check(path: &Path, frozen: bool, baseline: Option<&Path>, format: CheckFo
 }
 
 /// Builds the workspace at `path`: `ridlc`'s own build, given the earlier
-/// catalogs each unit is compatible with.
+/// catalogs each unit is compatible with, and the same for each interface.
 ///
-/// The list is read from the published baseline at `.ridl/baseline/`
-/// ([`catalogs::compatible_catalogs`]), and only when the build writes a
+/// The lists are read from the published baseline at `.ridl/baseline/`
+/// ([`catalogs::compatible_hashes`]), and only when the build writes a
 /// catalog descriptor or generates code, which are the artifacts that carry
-/// it: an IR dump reads no baseline, as `ridl baseline` does not. `ridlc`
+/// them: an IR dump reads no baseline, as `ridl baseline` does not. `ridlc`
 /// itself reads no baseline (ADR-0008 decisions 9 and 14): the facade supplies
-/// the function that computes the list from the build's own checked packages
-/// (`ridlc::run_build_computing`), so the workspace is compiled once.
+/// the function that computes the lists from the build's own checked packages
+/// (`ridlc::run_build_computing_hashes`), so the workspace is compiled once.
 fn run_build(
     path: &Path,
     out_dir: &Path,
@@ -1098,10 +1099,10 @@ fn run_build(
                        std: &ridl_ir::v2::Package,
                        names_imports: bool,
                        remotes: &[&ridl_ir::v2::Package]| {
-        catalogs::compatible_catalogs(&mut db, path, checked, std, names_imports, remotes)
+        catalogs::compatible_hashes(&mut db, path, checked, std, names_imports, remotes)
             .map_err(BuildFailure::Exit)
     };
-    let run = ridlc::run_build_computing(
+    let run = ridlc::run_build_computing_hashes(
         path,
         out_dir,
         emits,

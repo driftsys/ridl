@@ -7,8 +7,9 @@
 use ridl_descriptor::lower::LowerError;
 use ridl_descriptor::{
     CatalogRef, Encoding, InterfaceRef, Kind, MaxSizeRef, MemberRef, SCHEMA_VERSION, SizeStateTag,
-    StreamForm, UnboundedCause, lower, verify,
+    StreamForm, UnboundedCause, lower, lower_with_history, verify,
 };
+use ridl_ir::catalog_hash::CompatibleHashes;
 use ridl_ir::projection::flatbuffers::{Packages, max_size};
 use ridl_ir::projection::podbuf;
 use ridl_ir::v2::{
@@ -69,6 +70,87 @@ fn the_compatible_catalogs_are_written_in_order() {
         .map(|entry| entry.unwrap().hash().unwrap().to_vec())
         .collect();
     assert_eq!(listed, vec![vec![2; 32], vec![1; 32]]);
+}
+
+/// An interface row: its number, its hash and its earlier hashes.
+type HistoryRow = (u32, Option<Vec<u8>>, Option<Vec<Vec<u8>>>);
+
+/// The earlier hashes of each interface are written in order on its own row
+/// only, and move neither hash. Without them the file is what `lower` writes.
+#[test]
+fn the_earlier_interface_hashes_are_written_on_their_row_and_not_hashed() {
+    let interface = |name: &str, number: u32| Interface {
+        name: name.to_owned(),
+        number,
+        ..Default::default()
+    };
+    let nested = Decl {
+        name: "inner".to_owned(),
+        ordinal: 1,
+        kind: Some(decl::Kind::NestedMember(NestedMember {
+            interface_ref: "Inner".to_owned(),
+            instances: vec![NestedInstance {
+                number: 9,
+                ..Default::default()
+            }],
+            ..Default::default()
+        })),
+        ..Default::default()
+    };
+    let mut outer = interface("Outer", 2);
+    outer.interactions = vec![nested];
+    let package = Package {
+        name: "u".to_owned(),
+        interfaces: vec![outer, interface("Inner", 4)],
+        ..Default::default()
+    };
+    let earlier = CompatibleHashes {
+        catalogs: vec![[5; 32]],
+        // A nested instance has no history, even under a number with one.
+        interfaces: [(4, vec![[3; 32], [2; 32]]), (2, vec![]), (9, vec![[1; 32]])].into(),
+    };
+    let listed = lower_with_history("u", &[&package], &earlier).unwrap();
+    let plain = lower("u", &[&package], &[[5; 32]]).unwrap();
+    let rows = |bytes: &[u8]| -> Vec<HistoryRow> {
+        let catalog = verify(bytes).unwrap();
+        let rows = catalog.interfaces().unwrap();
+        rows.iter()
+            .map(|row| {
+                let row = row.unwrap();
+                let earlier = row.compatible().unwrap().map(|earlier| {
+                    let hashes = earlier.iter();
+                    hashes
+                        .map(|entry| entry.unwrap().hash().unwrap().to_vec())
+                        .collect()
+                });
+                let hash = row.hash().unwrap().map(<[u8]>::to_vec);
+                (row.number().unwrap(), hash, earlier)
+            })
+            .collect()
+    };
+    let (with, without) = (rows(&listed), rows(&plain));
+    let lists: Vec<_> = with.iter().map(|row| (row.0, row.2.clone())).collect();
+    assert_eq!(
+        lists,
+        [
+            (2, None),
+            (4, Some(vec![vec![3; 32], vec![2; 32]])),
+            (9, None)
+        ]
+    );
+    for (a, b) in with.iter().zip(&without) {
+        assert_eq!((a.0, &a.1), (b.0, &b.1), "the interface hash");
+        assert_eq!(b.2, None);
+    }
+    assert_eq!(
+        verify(&listed).unwrap().hash().unwrap(),
+        verify(&plain).unwrap().hash().unwrap()
+    );
+    let catalogs = CompatibleHashes::of_catalogs(&[[5; 32]]);
+    assert_eq!(
+        lower_with_history("u", &[&package], &catalogs).unwrap(),
+        plain
+    );
 }
 
 #[test]

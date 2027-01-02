@@ -149,6 +149,7 @@ fn managed_name(name: &std::ffi::OsStr) -> bool {
     name.to_str().is_some_and(|name| {
         name.ends_with(".ir.json")
             || name.ends_with(".catalogs")
+            || name.ends_with(ridl_core::catalog_history::INTERFACE_FILE_SUFFIX)
             || name == ridlc::baseline_context::CONTEXT_FILE
     })
 }
@@ -526,10 +527,12 @@ mod tests {
 
     #[test]
     fn managed_publication_fault_matrix() {
-        // Three installations and removal of a stale old snapshot. Each
+        // Four installations and removal of a stale old snapshot. Each
         // forward rename fails once.
-        for fail_at in 0..4 {
+        for fail_at in 0..5 {
             let fixture = Fixture::new();
+            std::fs::write(fixture.out.join("a.interfaces"), "old hashes").unwrap();
+            std::fs::write(fixture.stage.join("a.interfaces"), "new hashes").unwrap();
             let prior = inventory(&fixture.out);
             let mut calls = 0;
             let result = replace_with(&fixture.stage, &fixture.out, |from, to| {

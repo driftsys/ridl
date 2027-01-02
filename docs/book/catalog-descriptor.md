@@ -249,10 +249,11 @@ When a face binds to a port, it compares its `CATALOG` with the catalog of that
 port, and panics when they differ. The loopback node applies the
 [interface acceptance rule](https://github.com/driftsys/ridl/blob/main/crates/ridl-descriptor/src/acceptance.rs)
 when a component requests a typed port. The port reports the app's catalog even
-when the store serves a different version. The interface's own `compatible` list
-is separate from the catalog list. No tool writes the interface list yet. The
-[failures section](generated-code.md#failures) of "Using the generated Rust
-code" shows what that check does.
+when the store serves a different version. The rule reads the interface's own
+`compatible` list, which is separate from the list of the catalog:
+[the interface histories](evolving-an-interface.md#the-interface-histories) says
+what it holds. The [failures section](generated-code.md#failures) of "Using the
+generated Rust code" shows what that check does.
 
 ## Stability
 

@@ -107,6 +107,7 @@ use ridl_core::{
 };
 mod release;
 pub use release::running_release;
+use ridl_ir::catalog_hash::CompatibleHashes;
 use ridl_ir::codegen::{self, v1};
 use ridl_sem::{
     CheckedPackage, CheckedSystem, CheckedWorkspace, InstanceNumbering, Resolution, check_package,
@@ -1181,10 +1182,18 @@ pub fn run_build_with(
         frozen,
         apply_lints,
         deployment,
-        compatible,
+        &of_catalogs(compatible),
         None,
         None,
     )
+}
+
+/// The lists of a caller that knows the earlier catalog hashes only.
+fn of_catalogs(compatible: &BTreeMap<String, Vec<[u8; 32]>>) -> BTreeMap<String, CompatibleHashes> {
+    compatible
+        .iter()
+        .map(|(unit, catalogs)| (unit.clone(), CompatibleHashes::of_catalogs(catalogs)))
+        .collect()
 }
 
 /// What a build gives the function that computes the earlier catalogs each
@@ -1203,6 +1212,16 @@ pub type CompatibleCatalogsFn<'a, E = std::io::Error> = dyn FnMut(
         bool,
         &[&ridl_ir::v2::Package],
     ) -> Result<BTreeMap<String, Vec<[u8; 32]>>, E>
+    + 'a;
+
+/// [`CompatibleCatalogsFn`], giving for each unit the earlier hashes of its
+/// interfaces beside those of its catalog.
+pub type CompatibleHashesFn<'a, E = std::io::Error> = dyn FnMut(
+        &[&ridl_ir::v2::Package],
+        &ridl_ir::v2::Package,
+        bool,
+        &[&ridl_ir::v2::Package],
+    ) -> Result<BTreeMap<String, CompatibleHashes>, E>
     + 'a;
 
 /// A build callback with complete context captured from the same checked compile.
@@ -1279,6 +1298,47 @@ pub fn run_build_computing<E: From<std::io::Error>>(
     deployment: Option<&str>,
     compute: Option<&mut CompatibleCatalogsFn<'_, E>>,
 ) -> Result<CliRun, E> {
+    let mut compute = compute.map(|compute| {
+        move |packages: &[&ridl_ir::v2::Package],
+              std: &ridl_ir::v2::Package,
+              names_imports: bool,
+              remotes: &[&ridl_ir::v2::Package]| {
+            compute(packages, std, names_imports, remotes).map(|catalogs| of_catalogs(&catalogs))
+        }
+    });
+    run_build_computing_hashes(
+        entry,
+        out_dir,
+        emits,
+        plugins,
+        plugin_timeout,
+        frozen,
+        apply_lints,
+        deployment,
+        compute
+            .as_mut()
+            .map(|compute| compute as &mut CompatibleHashesFn<'_, E>),
+    )
+}
+
+/// [`run_build_computing`], with a function that also gives the earlier hashes
+/// of each interface. They are written into `Interface.compatible` of the
+/// catalog descriptor and of the codegen model.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the build's options, passed once from each command"
+)]
+pub fn run_build_computing_hashes<E: From<std::io::Error>>(
+    entry: &Path,
+    out_dir: &Path,
+    emits: &[Emit],
+    plugins: &[plugin::PluginSpec],
+    plugin_timeout: Duration,
+    frozen: Frozen,
+    apply_lints: ApplyLints,
+    deployment: Option<&str>,
+    compute: Option<&mut CompatibleHashesFn<'_, E>>,
+) -> Result<CliRun, E> {
     run_build_inner(
         entry,
         out_dir,
@@ -1307,8 +1367,8 @@ fn run_build_inner<E: From<std::io::Error>>(
     frozen: Frozen,
     apply_lints: ApplyLints,
     deployment: Option<&str>,
-    given: &BTreeMap<String, Vec<[u8; 32]>>,
-    compute: Option<&mut CompatibleCatalogsFn<'_, E>>,
+    given: &BTreeMap<String, CompatibleHashes>,
+    compute: Option<&mut CompatibleHashesFn<'_, E>>,
     compute_with_context: Option<&mut CompatibleCatalogsWithContextFn<'_, E>>,
 ) -> Result<CliRun, E> {
     let mut db = RidlDatabase::default();
@@ -1413,13 +1473,13 @@ fn run_build_inner<E: From<std::io::Error>>(
         if let Some(compute) = compute_with_context {
             let context = baseline_context::capture_context(&packages, &remotes, &remote_units)
                 .map_err(|err| E::from(std::io::Error::other(err)))?;
-            Some(compute(
+            Some(of_catalogs(&compute(
                 &packages,
                 &std_for_catalogs,
                 names_imports,
                 &context.remote_context(),
                 &context,
-            )?)
+            )?))
         } else if let Some(compute) = compute {
             Some(compute(
                 &packages,
@@ -1962,6 +2022,7 @@ fn run_build_inner<E: From<std::io::Error>>(
             });
         }
 
+        let no_history = CompatibleHashes::default();
         for package in &checked {
             let base = if single_file {
                 file_stem.clone()
@@ -1970,7 +2031,7 @@ fn run_build_inner<E: From<std::io::Error>>(
             };
             let unit_compatible = compatible
                 .get(ridl_ir::v2::unit_of(&package.ir))
-                .map_or(&[][..], Vec::as_slice);
+                .unwrap_or(&no_history);
             // A remote package is generated like a member's but is not part
             // of the consumer's contract snapshot: no IR dump is written for
             // it.
@@ -2062,7 +2123,7 @@ fn run_build_inner<E: From<std::io::Error>>(
                 "ridl.std",
                 std_ir,
                 &others,
-                &[],
+                &no_history,
                 &code_emits,
                 &resolved_plugins,
                 plugin_timeout,
@@ -2781,7 +2842,7 @@ fn wasm_module_source(
     members: &[&ridl_ir::v2::Package],
     own: &[&ridl_ir::v2::Package],
     others: &[&ridl_ir::v2::Package],
-    compatible: &BTreeMap<String, Vec<[u8; 32]>>,
+    compatible: &BTreeMap<String, CompatibleHashes>,
     root_package: Option<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<String> {
@@ -2816,11 +2877,12 @@ fn wasm_module_source(
         Ok(unit) => unit,
         Err(message) => return refuse(message),
     };
+    let no_history = CompatibleHashes::default();
     let lower = |package: &ridl_ir::v2::Package| {
         let earlier = compatible
             .get(ridl_ir::v2::unit_of(package))
-            .map_or(&[][..], Vec::as_slice);
-        codegen::lower_with(package, others, earlier)
+            .unwrap_or(&no_history);
+        codegen::lower_with_history(package, others, earlier)
     };
     let hash = own
         .iter()
@@ -3449,10 +3511,31 @@ pub fn codegen_request(
     deployment: Option<v1::Deployment>,
     header: Option<&str>,
 ) -> v1::CodegenRequest {
+    codegen_request_with_history(
+        base,
+        package,
+        others,
+        &CompatibleHashes::of_catalogs(compatible),
+        options,
+        deployment,
+        header,
+    )
+}
+
+/// [`codegen_request`], with the earlier hashes of each interface too.
+fn codegen_request_with_history(
+    base: &str,
+    package: &ridl_ir::v2::Package,
+    others: &[&ridl_ir::v2::Package],
+    compatible: &CompatibleHashes,
+    options: Vec<v1::BackendOption>,
+    deployment: Option<v1::Deployment>,
+    header: Option<&str>,
+) -> v1::CodegenRequest {
     v1::CodegenRequest {
         schema: codegen::SCHEMA.to_string(),
         toolchain: env!("CARGO_PKG_VERSION").to_string(),
-        model: Some(codegen::lower_with(package, others, compatible)),
+        model: Some(codegen::lower_with_history(package, others, compatible)),
         options,
         artifact_base: base.to_string(),
         deployment,
@@ -3682,18 +3765,19 @@ fn catalog_units<'a>(packages: &[&'a ridl_ir::v2::Package]) -> BTreeSet<&'a str>
 }
 
 /// The catalog descriptor bytes of each of `units`, lowered over `others`
-/// with the earlier catalog hashes `compatible` lists for the unit (none for
+/// with the earlier hashes `compatible` lists for the unit (none for
 /// a unit absent from it). A lowering failure is an I/O error, as for
 /// [`write_catalogs`].
 fn lower_catalogs(
     units: &BTreeSet<&str>,
     others: &[&ridl_ir::v2::Package],
-    compatible: &BTreeMap<String, Vec<[u8; 32]>>,
+    compatible: &BTreeMap<String, CompatibleHashes>,
 ) -> std::io::Result<BTreeMap<String, Vec<u8>>> {
+    let no_history = CompatibleHashes::default();
     let mut catalogs = BTreeMap::new();
     for unit in units {
-        let earlier = compatible.get(*unit).map_or(&[][..], Vec::as_slice);
-        let bytes = ridl_descriptor::lower(unit, others, earlier)
+        let earlier = compatible.get(*unit).unwrap_or(&no_history);
+        let bytes = ridl_descriptor::lower_with_history(unit, others, earlier)
             .map_err(|err| std::io::Error::other(err.to_string()))?;
         catalogs.insert((*unit).to_owned(), bytes);
     }
@@ -3782,8 +3866,8 @@ fn write_deployments(
 /// ([`plugin::run`]); a host failure is an error diagnostic naming the plugin,
 /// and a response is written as an in-tree backend's is.
 ///
-/// `compatible` is the list of earlier catalog hashes of the package's unit,
-/// carried into the request's `catalog.compatible` as given.
+/// `compatible` holds the earlier hashes of the package's unit, carried into
+/// the request's `catalog.compatible` and `interfaces[].compatible` as given.
 #[expect(
     clippy::too_many_arguments,
     reason = "the build's per-package facts, passed once from `run_build_with`"
@@ -3793,7 +3877,7 @@ fn write_emits(
     base: &str,
     ir: &ridl_ir::v2::Package,
     others: &[&ridl_ir::v2::Package],
-    compatible: &[[u8; 32]],
+    compatible: &CompatibleHashes,
     emits: &[Emit],
     plugins: &[plugin::Plugin],
     plugin_timeout: Duration,
@@ -3810,7 +3894,7 @@ fn write_emits(
     // dump alone lowers nothing.
     let needs_request = !plugins.is_empty() || emits.iter().any(|emit| !emit.is_ir_dump());
     let request = needs_request.then(|| {
-        codegen_request(
+        codegen_request_with_history(
             base,
             ir,
             others,

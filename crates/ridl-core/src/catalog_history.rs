@@ -1,10 +1,12 @@
 //! The `<unit>.catalogs` file: the catalog hashes of a unit's published
-//! baselines, newest first, back to the last history restart.
+//! baselines, newest first, back to the last history restart. And the
+//! `<unit>.interfaces` file: the same history for each interface of the unit.
 //!
-//! The file is UTF-8. It may start with one byte order mark (U+FEFF), which
+//! Each file is UTF-8. It may start with one byte order mark (U+FEFF), which
 //! carries no meaning. A mark anywhere else, outside a comment line, makes
 //! the file malformed. The writer emits no mark.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// The file name suffix, appended to the unit's name.
@@ -117,6 +119,92 @@ impl CatalogHistory {
         self.hashes.retain(|existing| *existing != hash);
         self.hashes.insert(0, hash);
     }
+}
+
+/// The file name suffix of the interface histories, appended to the unit's name.
+pub const INTERFACE_FILE_SUFFIX: &str = ".interfaces";
+
+/// The first line of a rendered `<unit>.interfaces` file.
+pub const INTERFACE_HEADER: &str =
+    "# interface hashes of this unit's published baselines, by number, newest first";
+
+/// The history of each interface of a unit, by interface number.
+pub type InterfaceHistories = BTreeMap<u32, CatalogHistory>;
+
+/// Reads a `<unit>.interfaces` file with the line rules of [`parse`], except
+/// that an entry is an interface number, one space and a hash. The number has
+/// no sign and no leading zero, and is not 0. The entries of one number are
+/// together, the numbers ascend, and no hash repeats within one number.
+///
+/// Returns the histories and how many hashes were dropped: a file without the
+/// current rule marker contributes only the first hash of each number. Every
+/// line is checked first, the dropped ones included.
+pub fn parse_interfaces(text: &str) -> Result<(InterfaceHistories, usize), HistoryError> {
+    let text = ridl_ir::strip_byte_order_mark(text);
+    let mut histories = InterfaceHistories::new();
+    let mut marked = false;
+    for (index, raw) in text.split_terminator('\n').enumerate() {
+        let raw = raw.strip_suffix('\r').unwrap_or(raw);
+        marked |= raw == RULE_MARKER;
+        if raw.is_empty() || raw.starts_with('#') {
+            continue;
+        }
+        let malformed = |message: &str| HistoryError {
+            line: index + 1,
+            message: message.to_string(),
+        };
+        let (number, hash) = raw
+            .split_once(' ')
+            .ok_or_else(|| malformed("expected an interface number, a space and a hash"))?;
+        let number = decode_number(number)
+            .ok_or_else(|| malformed("expected an interface number from 1, in plain decimal"))?;
+        let hash =
+            decode_hash(hash).ok_or_else(|| malformed("expected 64 lowercase hex characters"))?;
+        if histories
+            .last_key_value()
+            .is_some_and(|(last, _)| *last > number)
+        {
+            return Err(malformed(
+                "the interface numbers are not in ascending order",
+            ));
+        }
+        let history = histories.entry(number).or_default();
+        if history.hashes.contains(&hash) {
+            return Err(malformed("the hash is listed twice for this interface"));
+        }
+        history.hashes.push(hash);
+    }
+    let mut dropped = 0;
+    if !marked {
+        for history in histories.values_mut() {
+            dropped += history.hashes.len() - 1;
+            history.hashes.truncate(1);
+        }
+    }
+    Ok((histories, dropped))
+}
+
+/// An interface number exactly as [`render_interfaces`] writes it.
+fn decode_number(text: &str) -> Option<u32> {
+    let number: u32 = text.parse().ok()?;
+    (number != 0 && number.to_string() == text).then_some(number)
+}
+
+/// Writes the header and the rule marker, then one line per hash, grouped by
+/// number in ascending order. As for [`CatalogHistory::render`], the marker
+/// states that the current rules judged every hash.
+pub fn render_interfaces(histories: &InterfaceHistories) -> String {
+    let mut out = format!("{INTERFACE_HEADER}\n{RULE_MARKER}\n");
+    for (number, history) in histories {
+        for hash in &history.hashes {
+            out.push_str(&format!("{number} "));
+            for byte in hash {
+                out.push_str(&format!("{byte:02x}"));
+            }
+            out.push('\n');
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -279,5 +367,67 @@ mod tests {
         };
         history.push_front([2; 32]);
         assert_eq!(history.hashes, vec![[2; 32], [1; 32]]);
+    }
+
+    fn histories(entries: &[(u32, &[u8])]) -> InterfaceHistories {
+        let history = |bytes: &[u8]| CatalogHistory {
+            hashes: bytes.iter().map(|byte| [*byte; 32]).collect(),
+        };
+        entries
+            .iter()
+            .map(|(number, bytes)| (*number, history(bytes)))
+            .collect()
+    }
+
+    #[test]
+    fn rendered_interface_histories_parse_back() {
+        let expected = histories(&[(2, &[0xab, 0x01]), (10, &[0xab])]);
+        let text = render_interfaces(&expected);
+        let (ab, one) = ("ab".repeat(32), "01".repeat(32));
+        assert_eq!(
+            text,
+            format!("{INTERFACE_HEADER}\n{RULE_MARKER}\n2 {ab}\n2 {one}\n10 {ab}\n")
+        );
+        assert_eq!(parse_interfaces(&text), Ok((expected.clone(), 0)));
+        let windows = format!("\u{feff}{}", text.replace('\n', "\r\n"));
+        assert_eq!(parse_interfaces(&windows), Ok((expected.clone(), 0)));
+        let blank_lines = text.replace('\n', "\n\n");
+        assert_eq!(parse_interfaces(&blank_lines), Ok((expected, 0)));
+    }
+
+    #[test]
+    fn unmarked_interface_histories_contribute_the_newest_hash_of_each_number() {
+        let text = render_interfaces(&histories(&[(1, &[1, 2, 3]), (4, &[5, 6])]));
+        assert_eq!(
+            parse_interfaces(&text.replace(RULE_MARKER, "# history rules: 2")),
+            Ok((histories(&[(1, &[1]), (4, &[5])]), 3))
+        );
+    }
+
+    #[test]
+    fn a_malformed_interface_entry_is_refused_with_its_line_number() {
+        let hash = "ab".repeat(32);
+        for bad in [
+            hash.clone(),
+            format!("0 {hash}"),
+            format!("03 {hash}"),
+            format!("+3 {hash}"),
+            format!("-3 {hash}"),
+            format!("4294967296 {hash}"),
+            format!("3  {hash}"),
+            format!("3\t{hash}"),
+            format!(" 3 {hash}"),
+            format!("3 {hash} "),
+            format!("3 {}", hash.to_uppercase()),
+            format!("\u{feff}3 {hash}"),
+            "3 ".to_string(),
+            // A repeated hash, and a number lower than the one before it.
+            format!("2 {hash}"),
+            format!("1 {hash}"),
+        ] {
+            let text = format!("# header\n2 {hash}\n{bad}\n");
+            let error = parse_interfaces(&text).expect_err(&bad);
+            assert_eq!(error.line, 3, "{bad:?}");
+        }
     }
 }

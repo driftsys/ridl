@@ -151,6 +151,11 @@ the declaration names in `Contract.tree` when available. A transition from a
 text-only snapshot can restart compatible history even when the ordinary diff
 reports no change. ADR-0029 records the approved hash change.
 
+**Amended 2027-01-02 — decision 15, the compatible interfaces.** The hashes are
+unchanged. The catalog descriptor and the codegen model carry, per interface,
+the earlier interface hashes that the toolchain judged compatible. Decisions 1
+to 14 are unchanged.
+
 ## Context
 
 ADR-0004 §4 fixes the IR as a protobuf schema compiled with `prost` and calls
@@ -570,9 +575,9 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     unchanged on both sides.
 
 15. **Amendment (2026-10-04, 2026-10-09, 2026-10-10, 2026-10-25, 2026-12-28,
-    2026-12-29, 2026-12-31, 2027-01-01) — the catalog hash is SHA-256 over the
-    protobuf binary of a reduced unit.** The catalog hash is the identity of a
-    unit's interfaces, their numbers and the types they reach
+    2026-12-29, 2026-12-31, 2027-01-01, 2027-01-02) — the catalog hash is
+    SHA-256 over the protobuf binary of a reduced unit.** The catalog hash is
+    the identity of a unit's interfaces, their numbers and the types they reach
     ([the rsdl rewrite decisions note](../archive/2026-09-12-rsdl-rewrite-decisions.md),
     D-7 and D-8). It is derived on every build and never recorded. There is one
     such identity for the whole unit. It is the schema hash over the IR that
@@ -677,6 +682,25 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     node uses
     [interface acceptance](../../crates/ridl-descriptor/src/acceptance.rs) for
     typed ports.
+
+    **The compatible interfaces (amendment of 2027-01-02).** Both artifacts
+    carry, in `Interface.compatible`, the earlier hashes of each interface that
+    the toolchain judged compatible with the current one. `ridl baseline`
+    records them per interface number and `ridl build` emits them. The report
+    and the evidence are those that decide the chain of the unit, restricted to
+    the changes that concern the interface, so a break leaves the list of every
+    interface that it does not concern. A list also restarts when the hash
+    changed and the report holds no change that concerns the interface, other
+    than one of documentation or of the `provisional` flag. The toolchain does
+    not check that a reported change is the only cause of the new hash. Where
+    the toolchain sees a doubt, the list restarts: refusing a consumer that
+    would work costs a rebuild, and accepting one that would not work is the
+    failure that the hash exists to prevent.
+    [The interface histories](../book/evolving-an-interface.md#the-interface-histories)
+    owns the rules and the format. One earlier hash may be recomputed from a
+    snapshot, which the unit's chain never does: that of the published interface
+    when the unit has a published snapshot and no interface file. It is judged
+    against the new version directly, so no older verdict is trusted.
 
     **What is not covered, and why.** `Package.retired`: the hash identifies
     what a peer can call, and the retired list is carried beside it, in the
@@ -786,11 +810,12 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       remote evidence rule; the
       [CLI reference](../book/cli-reference.md#ridl-build) owns the build
       procedure for affected units. A baseline that holds a `<unit>.catalogs`
-      file and cannot be loaded fails the build, exit 2; a baseline with no such
-      file is not loaded. The facade gives `ridlc` a function that computes the
-      per-unit lists from the build's own compile (`ridlc::run_build_computing`;
-      `ridlc::run_build_with` takes ready lists), and `ridlc` writes them into
-      the descriptor and the codegen model without reading any baseline: the
+      or, since 2027-01-02, a `<unit>.interfaces` file and cannot be loaded
+      fails the build, exit 2; a baseline with neither is not loaded. The facade
+      gives `ridlc` a function that computes the per-unit lists from the build's
+      own compile (`ridlc::run_build_computing_hashes`; `ridlc::run_build_with`
+      takes ready lists of catalogs), and `ridlc` writes them into the
+      descriptor and the codegen model without reading any baseline: the
       compiler stays the pure source → IR function of
       [ADR-0008](ADR-0008-e2-execution.md) decisions 9 and 14, and `ridlc build`
       writes an empty list.

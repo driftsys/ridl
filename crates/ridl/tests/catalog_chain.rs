@@ -982,8 +982,10 @@ fn a_malformed_history_file_fails_the_build() {
     let (code, stderr) = build(&root, out.path(), "catalog");
     assert_eq!(code, 2, "stderr:\n{stderr}");
     assert!(
-        stderr.contains(&history.display().to_string()) && stderr.contains("line 1"),
-        "stderr names the file and the line:\n{stderr}"
+        stderr.contains(&history.display().to_string())
+            && stderr.contains("line 1")
+            && stderr.contains("start the unit's chain again"),
+        "stderr names the file, the line and the repair:\n{stderr}"
     );
 }
 
@@ -1345,7 +1347,7 @@ fn a_publication_back_to_an_older_hash_restarts_the_chain() {
     assert_eq!(history_lines(&root), vec![first_hash]);
 }
 
-/// With no `<unit>.catalogs` file there is no history to carry, so a build
+/// With neither history file there is no history to carry, so a build
 /// does not load the snapshots: a snapshot that cannot be parsed does not
 /// fail it.
 #[test]
@@ -1355,7 +1357,9 @@ fn a_baseline_with_no_history_file_is_not_loaded_by_a_build() {
     let root = set_source(&dir, BASE);
     publish(&root);
     let baseline = baseline_dir(&root);
-    std::fs::remove_file(baseline.join(format!("{UNIT}.catalogs"))).expect("remove the history");
+    for suffix in ["catalogs", "interfaces"] {
+        std::fs::remove_file(baseline.join(format!("{UNIT}.{suffix}"))).expect("remove a history");
+    }
     std::fs::write(baseline.join(format!("{UNIT}.ir.json")), "{").expect("damage the snapshot");
     let (code, stderr) = build(&root, out.path(), "catalog");
     assert_eq!(code, 0, "the build never loads the snapshot: {stderr}");
