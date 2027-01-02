@@ -554,6 +554,12 @@ impl ::ridl_rt::contract::Interface for Widget {
             143, 51, 210, 255, 20, 81, 243, 107, 151, 42, 153, 217, 86, 222, 191,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            86, 58, 6, 168, 181, 130, 250, 186, 107, 250, 78, 179, 170, 228, 32, 180,
+            235, 184, 8, 166, 117, 84, 140, 149, 195, 134, 230, 220, 162, 4, 239, 204,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(
         10,
     );
@@ -4343,6 +4349,12 @@ impl ::ridl_rt::contract::Interface for Screen {
             143, 51, 210, 255, 20, 81, 243, 107, 151, 42, 153, 217, 86, 222, 191,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            92, 24, 57, 2, 136, 112, 152, 149, 89, 98, 163, 61, 120, 247, 228, 23, 33,
+            144, 109, 224, 195, 192, 4, 91, 155, 150, 164, 91, 160, 229, 115, 13,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(3);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Screen";
@@ -6041,6 +6053,12 @@ impl ::ridl_rt::contract::Interface for Panel {
             143, 51, 210, 255, 20, 81, 243, 107, 151, 42, 153, 217, 86, 222, 191,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            89, 117, 144, 204, 134, 206, 6, 147, 100, 87, 46, 201, 162, 122, 75, 167,
+            222, 43, 220, 48, 42, 2, 198, 67, 228, 119, 107, 70, 246, 250, 10, 166,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(1);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Panel";
@@ -7920,6 +7938,12 @@ impl ::ridl_rt::contract::Interface for Doors {
             143, 51, 210, 255, 20, 81, 243, 107, 151, 42, 153, 217, 86, 222, 191,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            70, 9, 166, 214, 233, 95, 125, 47, 89, 245, 92, 124, 181, 189, 209, 82, 187,
+            219, 101, 136, 200, 42, 97, 136, 88, 127, 142, 94, 194, 48, 71, 245,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(
         11,
     );

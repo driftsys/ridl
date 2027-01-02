@@ -169,7 +169,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/src/lib.rs",
-        lines: 5,
+        lines: 6,
         why: "every read is of `ridl_ir::codegen::v1::Model::interfaces`, \
               for the reason the descriptor layer's is: the pipeline's \
               per-interface walk, `generate_face_with` handing every \
@@ -178,7 +178,8 @@ const ALLOWED: &[Allowed] = &[
               walks for nested members: `generate_pipeline`'s test for a \
               nested member and its walk for an outer that nests a skipped \
               interface, and `skipped_interfaces`' walk of each package's \
-              model; the model is lowered from `Package::shapes()`, so an \
+              model; and the check of the length of every interface hash; \
+              the model is lowered from `Package::shapes()`, so an \
               inline service body is an element of each list (the encoding \
               alias's collision check, an earlier read, was retired with the \
               alias on 2026-09-29, and so was the pipeline's separate check \
@@ -209,14 +210,15 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/descriptor_generation.rs",
-        lines: 2,
+        lines: 8,
         why: "the read is of `ridl_ir::codegen::v1::Model::interfaces`, not of \
               `Package::interfaces`: the model's list is lowered from \
               `Package::shapes()`, and the test finds the named `Cabin` \
               interface in it to check a streamed reply's reservation; the second \
               read is a test fixture edit of `Package::interfaces`, which \
               sets a bound on the first timed signal of all interfaces to \
-              show that the generator refuses it",
+              show that the generator refuses it; the others edit or find \
+              interfaces of the lowered model to check the emitted hash",
     },
     Allowed {
         path: "crates/ridl-backend-rust/tests/face_generation.rs",
@@ -315,6 +317,16 @@ const ALLOWED: &[Allowed] = &[
               because `lower` walks `Package::shapes()`",
     },
     Allowed {
+        path: "crates/ridl-descriptor/src/acceptance.rs",
+        lines: 1,
+        why: "the acceptance rule reads the verified catalog descriptor rows",
+    },
+    Allowed {
+        path: "crates/ridl-descriptor/tests/acceptance.rs",
+        lines: 3,
+        why: "the test reads the platform and app tables in the JSON vectors",
+    },
+    Allowed {
         path: "crates/ridl-descriptor/src/lib.rs",
         lines: 1,
         why: "`verify` walking the catalog descriptor's own `Catalog.interfaces` \
@@ -405,7 +417,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-ir/src/catalog_hash.rs",
-        lines: 71,
+        lines: 72,
         why: "the reduced unit's own `interfaces` field, which the hash \
               fills from a `shapes()` walk over every package of the unit, or \
               from one shape and the shapes it nests, sorts and blanks; the rest are test fixtures that build or \
@@ -483,12 +495,9 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-loopback/src/node.rs",
-        lines: 2,
-        why: "a Node reads the timings of an embedded catalog descriptor's own \
-              `Catalog.interfaces` field, which already lists every inline \
-              shape, and a test marks a row of an owned descriptor \
-              `Catalog.interfaces` field as a nested instance; neither is a \
-              read of `Package::interfaces`",
+        lines: 4,
+        why: "the node reads catalog descriptor timings and tests set hashes \
+              and nested instance metadata on owned catalog descriptor rows",
     },
     Allowed {
         path: "crates/ridl-mcp/src/metrics.rs",
@@ -638,6 +647,11 @@ const ALLOWED: &[Allowed] = &[
               boundary below the threshold, and mutate the standard package's \
               declared interface to test its exclusion; the inline service \
               exclusion fixture is checked separately through the pass",
+    },
+    Allowed {
+        path: "crates/ridlc/tests/interface_acceptance.rs",
+        lines: 1,
+        why: "the test finds an app interface in a compiled catalog descriptor",
     },
     Allowed {
         path: "crates/ridlc/tests/layout.rs",

@@ -7691,6 +7691,12 @@ impl ::ridl_rt::contract::Interface for Station {
             179, 147, 84, 133, 99, 216, 157, 198, 41, 103, 55, 249, 37, 46, 11,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            57, 222, 126, 185, 133, 196, 180, 175, 28, 230, 236, 73, 22, 93, 230, 238,
+            244, 242, 181, 216, 93, 237, 5, 212, 182, 236, 116, 65, 110, 32, 48, 69,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(3);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Station";
@@ -17590,6 +17596,12 @@ impl ::ridl_rt::contract::Interface for Probe {
             179, 147, 84, 133, 99, 216, 157, 198, 41, 103, 55, 249, 37, 46, 11,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            6, 17, 177, 238, 200, 68, 76, 82, 18, 7, 92, 249, 92, 197, 65, 130, 150, 116,
+            108, 86, 255, 92, 135, 211, 0, 33, 80, 107, 187, 234, 218, 234,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(2);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Probe";

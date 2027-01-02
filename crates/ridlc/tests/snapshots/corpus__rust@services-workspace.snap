@@ -1357,6 +1357,12 @@ impl ::ridl_rt::contract::Interface for Telemetry {
             235, 10, 226, 9, 60, 126, 215, 227, 221, 87, 0, 233, 212, 235, 235,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            125, 177, 63, 164, 193, 16, 89, 70, 226, 65, 221, 167, 152, 49, 138, 253,
+            195, 114, 228, 116, 198, 34, 170, 61, 155, 73, 6, 144, 221, 83, 204, 255,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(2);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Telemetry";

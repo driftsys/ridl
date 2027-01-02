@@ -55,11 +55,12 @@ catalog that the component uses, and each entry holds the catalog reference, the
 bytes of the catalog descriptor, and one `InterfaceUse` for each interface of
 that catalog that the component provides or requires. A component provides the
 interfaces of the services it offers, and requires the interfaces named by its
-`requires` lines; the table holds no other interface. An `InterfaceUse` carries
-the number, the name and the members of the interface, and the `Role` of the
-component: `Provided`, `Required`, or `Both` when the component provides and
-requires the same interface, which is a component with a `requires` line for an
-interface that a service it offers lists
+`requires` lines. Each nested instance also has a row. An `InterfaceUse` carries
+the number, name, members and optional hash of the interface. An instance row
+has `hash: None` because the outer hash covers the instance. The component's
+`Role` is `Provided`, `Required`, or `Both` when it provides and requires the
+same interface, which is a component with a `requires` line for an interface
+that a service it offers lists
 ([Describing a system](rsdl.md#a-component-that-requires-an-interface-it-offers)).
 A runtime client reads the table to learn what to attach for the component. The
 bytes of a catalog descriptor are the bytes that `--emit catalog` writes for it,
@@ -141,12 +142,14 @@ The package module holds:
   an application calls it only when it moves payloads by itself.
 - **The interaction descriptors**: one unit type per interface (here
   `api::Cabin`) that implements `ridl_rt::contract::Interface` and carries the
-  interface's `CATALOG`, `NUMBER` and `NAME`. Each interface also implements
-  `ridl_rt::contract::Sizes<E>` for each encoding the package carries, the size
-  table of that codec for the interface: its reservations, its largest buffer
-  (`MAX_BUFFER_SIZE`), and the claim and event buffers the face holds. Like the
-  codecs, the descriptors are present only when the manifest names an encoding
-  under `[backend.rust] encodings`.
+  interface's `CATALOG`, `HASH`, `NUMBER` and `NAME`. For both a declared
+  interface and an inline service shape, `HASH` holds the model's 32 bytes as
+  `Some(InterfaceHash(...))`. Older generated code inherits `None`. Each
+  interface also implements `ridl_rt::contract::Sizes<E>` for each encoding the
+  package carries, the size table of that codec for the interface: its
+  reservations, its largest buffer (`MAX_BUFFER_SIZE`), and the claim and event
+  buffers the face holds. Like the codecs, the descriptors are present only when
+  the manifest names an encoding under `[backend.rust] encodings`.
 - **The face**: one module per interface that has one, named after it (here
   `api::cabin`), present under the same condition. The face is what the
   application calls.
@@ -174,8 +177,8 @@ the source hands out:
   component provides, bound to the producer port of that interface. `F` is a
   provider face: a `Publisher`.
 - `require::<F, _>(&source)` returns a face `F` of an interface that the
-  component requires, bound to a new consumer port of the catalog of that
-  interface. `F` is a consumer face: a `Client` or a `blocking::Client`.
+  component requires, bound to a new consumer port for that interface. `F` is a
+  consumer face: a `Client` or a `blocking::Client`.
 - `producer_port::<I, _>(&source)` returns the producer port of the provided
   interface `I`, for the generated `serve`, which also takes the application's
   provider.
@@ -197,13 +200,13 @@ not compile. The cabin example binds a face through each of the first two.
 {{#include ../../examples/cabin/consumer/src/main.rs:component-bind}}
 ```
 
-A `PortSource` has two methods: `producer::<I>()` returns the port that provides
-the interface `I`, and `consumer(catalog)` returns a port that consumes from
-`catalog`. It holds no session, connection set-up or retry; whether a call
-attaches is the source's own matter, and a call that cannot hand out a port
-returns the source's `Error`. A runtime implements the trait once. The cabin
-program implements it over its `Loopback`, where every call attaches a new
-aggregate to the one store:
+A `PortSource` supplies the provider port through `producer::<I>()`. Both
+`require` and `consumer_port` call `consumer_for::<I>()`, so a source can select
+a consumer port for that interface. Its default calls `consumer(I::CATALOG)`,
+which keeps existing sources working. The source decides whether each call
+attaches. A call that cannot hand out a port returns the source's `Error`. A
+runtime implements the trait once. The cabin program implements it over its
+`Loopback`, where every call attaches a new aggregate to the one store:
 
 ```rust,noplayground
 {{#include ../../examples/cabin/consumer/src/main.rs:port-source}}

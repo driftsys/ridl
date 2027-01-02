@@ -7,8 +7,8 @@
 //! `ridl-rt` runtime crate named by its absolute path (`::ridl_rt::…`):
 //!
 //! - one unit struct per interface with an [`Interface`](::ridl_rt) impl
-//!   carrying `CATALOG`, `NUMBER`, `PROVISIONAL`, `NAME` and `MEMBERS`, and
-//!   one size table per encoding of the list — a `Sizes<E>` impl, every item
+//!   carrying `CATALOG`, `HASH` when the model has it, `NUMBER`,
+//!   `PROVISIONAL`, `NAME` and `MEMBERS`, and one size table per encoding of the list — a `Sizes<E>` impl, every item
 //!   a const expression over the codec's own `<T as Payload<E>>::MAX_SIZE`,
 //!   which the face reads for its claim and event buffers. Every payload has
 //!   that bound in every encoding of the list: a declaration without one
@@ -359,6 +359,13 @@ fn one_interface_public(
     });
 
     let catalog_hash = catalog_hash(ctx)?;
+    let interface_hash = (!interface.hash.is_empty()).then(|| {
+        let bytes = interface.hash.iter().copied().map(Literal::u8_unsuffixed);
+        quote! {
+            const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> =
+                ::core::option::Option::Some(::ridl_rt::contract::InterfaceHash([#(#bytes),*]));
+        }
+    });
     let number = Literal::u32_unsuffixed(interface.number);
     let provisional = interface.provisional;
 
@@ -405,6 +412,7 @@ fn one_interface_public(
                     name: #catalog_name,
                     hash: ::ridl_rt::contract::CatalogHash([#(#catalog_hash),*]),
                 };
+            #interface_hash
             const NUMBER: ::ridl_rt::contract::InterfaceNo =
                 ::ridl_rt::contract::InterfaceNo(#number);
             const PROVISIONAL: ::core::primitive::bool = #provisional;

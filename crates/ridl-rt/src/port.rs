@@ -46,6 +46,9 @@
 
 use core::task::Waker;
 
+mod scoped;
+pub use scoped::{ScopedPort, Side};
+
 pub use crate::contract::StreamNo;
 use crate::contract::{CatalogRef, InterfaceNo, Ordinal, Tolerance};
 use crate::encoding::Encoding;
@@ -944,6 +947,9 @@ pub trait ScannableSignals: SignalReader {
     ///
     /// A caller that scans in a loop therefore grows `out` when `scan` returns
     /// 0 and a mark is still behind its interface's generation.
+    ///
+    /// A [`ScopedPort`] also returns 0, whatever the length of `out`, on the
+    /// provider side and when a mark names an interface outside its scope.
     fn scan(&self, marks: &mut [Watermark], out: &mut [Changed]) -> usize;
 }
 

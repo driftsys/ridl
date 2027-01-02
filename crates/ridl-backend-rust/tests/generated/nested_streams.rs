@@ -1093,6 +1093,12 @@ impl ::ridl_rt::contract::Interface for Widget {
             97, 40, 159, 92, 194, 137, 111, 116, 194, 197, 100, 141, 211, 47, 150, 97,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            85, 37, 83, 245, 232, 251, 228, 166, 153, 253, 109, 75, 186, 104, 176, 33,
+            105, 178, 41, 53, 181, 214, 69, 123, 41, 34, 83, 79, 54, 31, 171, 204,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(
         66,
     );
@@ -1419,6 +1425,12 @@ impl ::ridl_rt::contract::Interface for Screen {
             97, 40, 159, 92, 194, 137, 111, 116, 194, 197, 100, 141, 211, 47, 150, 97,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            88, 18, 30, 182, 220, 185, 24, 209, 85, 218, 3, 113, 198, 86, 228, 172, 69,
+            209, 80, 64, 166, 243, 99, 149, 56, 133, 188, 31, 32, 154, 191, 141,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(
         42,
     );
@@ -1570,6 +1582,12 @@ impl ::ridl_rt::contract::Interface for Wall {
             97, 40, 159, 92, 194, 137, 111, 116, 194, 197, 100, 141, 211, 47, 150, 97,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            3, 86, 166, 160, 242, 227, 168, 85, 249, 50, 11, 4, 107, 156, 205, 62, 108,
+            218, 165, 15, 245, 144, 142, 13, 103, 131, 186, 205, 140, 146, 9, 162,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(
         49,
     );
@@ -1791,6 +1809,12 @@ impl ::ridl_rt::contract::Interface for Hall {
             97, 40, 159, 92, 194, 137, 111, 116, 194, 197, 100, 141, 211, 47, 150, 97,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            134, 187, 33, 39, 217, 55, 125, 153, 84, 91, 155, 253, 151, 1, 124, 199, 44,
+            133, 181, 36, 253, 230, 234, 237, 161, 71, 134, 150, 22, 250, 99, 209,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(1);
     const PROVISIONAL: ::core::primitive::bool = true;
     const NAME: &'static ::core::primitive::str = "Hall";
@@ -2112,6 +2136,12 @@ impl ::ridl_rt::contract::Interface for Pump {
             97, 40, 159, 92, 194, 137, 111, 116, 194, 197, 100, 141, 211, 47, 150, 97,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            12, 121, 30, 15, 65, 5, 48, 4, 251, 92, 80, 41, 19, 50, 86, 133, 169, 105,
+            64, 68, 203, 142, 166, 2, 146, 76, 177, 122, 196, 144, 126, 49,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(
         41,
     );
@@ -2322,6 +2352,12 @@ impl ::ridl_rt::contract::Interface for Hub {
             97, 40, 159, 92, 194, 137, 111, 116, 194, 197, 100, 141, 211, 47, 150, 97,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            25, 238, 60, 101, 22, 43, 206, 93, 198, 194, 199, 246, 84, 235, 144, 16, 107,
+            198, 208, 95, 181, 254, 194, 48, 205, 252, 191, 122, 62, 26, 90, 143,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(
         35,
     );
@@ -2459,6 +2495,12 @@ impl ::ridl_rt::contract::Interface for Tap {
             97, 40, 159, 92, 194, 137, 111, 116, 194, 197, 100, 141, 211, 47, 150, 97,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            151, 166, 118, 195, 179, 146, 162, 39, 129, 149, 214, 114, 88, 49, 193, 34,
+            96, 129, 90, 13, 140, 127, 76, 253, 136, 38, 32, 96, 40, 24, 67, 83,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(
         48,
     );
@@ -2592,6 +2634,12 @@ impl ::ridl_rt::contract::Interface for Spout {
             97, 40, 159, 92, 194, 137, 111, 116, 194, 197, 100, 141, 211, 47, 150, 97,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            147, 49, 15, 6, 100, 204, 245, 252, 98, 138, 103, 70, 25, 233, 181, 101, 54,
+            136, 101, 37, 128, 219, 229, 199, 123, 155, 185, 60, 150, 218, 222, 112,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(
         46,
     );
@@ -2723,6 +2771,12 @@ impl ::ridl_rt::contract::Interface for Panel {
             97, 40, 159, 92, 194, 137, 111, 116, 194, 197, 100, 141, 211, 47, 150, 97,
         ]),
     };
+    const HASH: ::core::option::Option<::ridl_rt::contract::InterfaceHash> = ::core::option::Option::Some(
+        ::ridl_rt::contract::InterfaceHash([
+            167, 237, 181, 233, 125, 57, 194, 0, 223, 77, 46, 166, 73, 67, 252, 20, 168,
+            143, 125, 42, 92, 64, 218, 162, 213, 196, 249, 8, 67, 224, 179, 37,
+        ]),
+    );
     const NUMBER: ::ridl_rt::contract::InterfaceNo = ::ridl_rt::contract::InterfaceNo(
         38,
     );

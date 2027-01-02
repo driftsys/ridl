@@ -673,9 +673,10 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     `ridl lock`.
 
     The codegen model and catalog descriptor carry the result in
-    `Interface.hash`. A nested instance has no hash of its own. Nothing compares
-    interface hashes yet
-    ([driftsys/ridl#1537](https://github.com/driftsys/ridl/issues/1537)).
+    `Interface.hash`. A nested instance has no hash of its own. The loopback
+    node uses
+    [interface acceptance](../../crates/ridl-descriptor/src/acceptance.rs) for
+    typed ports.
 
     **What is not covered, and why.** `Package.retired`: the hash identifies
     what a peer can call, and the retired list is carried beside it, in the

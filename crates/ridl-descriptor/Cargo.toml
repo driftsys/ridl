@@ -55,6 +55,8 @@ serde = { version = "1.0.228", default-features = false, features = [
 serde_json = { workspace = true, optional = true }
 
 [dev-dependencies]
+# `tests/acceptance.rs` reads the JSON vectors, with `std` off too.
+serde_json.workspace = true
 # The codec agreement test (`tests/codec_agreement.rs`) runs the Rust backend
 # in process and checks every `MAX_SIZE` it writes against the FlatBuffers
 # size state this crate advertises for the same type. A plain path with no

@@ -214,9 +214,12 @@ struct SourceState {
 /// One handler handle's served set and its waiter.
 #[derive(Default)]
 struct HandlerState {
-    /// The members `serve` recorded. Empty is no filter: see
-    /// [`HandlerHandle`](crate::HandlerHandle).
+    /// The members `serve` recorded. When it is empty, only `scope` filters:
+    /// see [`HandlerHandle`](crate::HandlerHandle).
     served: Vec<Key>,
+    /// The interfaces whose calls a handler that has served nothing is
+    /// presented. Empty is no filter.
+    scope: Vec<InterfaceNo>,
     /// The one `Interest::Claim` waker this handle holds, whatever interface
     /// it was registered under: any call this handler serves wakes it.
     waiters: Waiters,
@@ -224,7 +227,11 @@ struct HandlerState {
 
 impl HandlerState {
     fn serves(&self, key: Key) -> bool {
-        self.served.is_empty() || self.served.contains(&key)
+        if self.served.is_empty() {
+            self.scope.is_empty() || self.scope.contains(&key.0)
+        } else {
+            self.served.contains(&key)
+        }
     }
 }
 
@@ -1393,6 +1400,15 @@ impl Store {
         id
     }
 
+    /// Limits the calls a handler that serves nothing is presented to those of
+    /// `interfaces`.
+    #[cfg(feature = "node")]
+    pub(crate) fn scope_handler(&mut self, id: usize, interfaces: Vec<InterfaceNo>) {
+        if let Some(state) = self.handlers.get_mut(&id) {
+            state.scope = interfaces;
+        }
+    }
+
     /// Removes a dropped handler. Every claim it had taken and not settled
     /// returns to the waiting calls, in its place by send order and under the
     /// id it was first presented with, so another handler that serves the
@@ -1598,7 +1614,7 @@ impl Store {
     }
 
     /// Presents the next waiting call this handler serves: every waiting call
-    /// when it has served nothing. The claim carries an identity of its own,
+    /// of its `scope` when it has served nothing. The claim carries an identity of its own,
     /// minted here, so a `ClaimId` names a call that was actually presented.
     ///
     /// A call whose arguments do not fit `out` is offered rather than taken

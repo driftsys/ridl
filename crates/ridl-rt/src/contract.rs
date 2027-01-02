@@ -122,6 +122,10 @@ impl InstanceNo {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CatalogHash(pub [u8; 32]);
 
+/// The hash of one interface, including its nested instances.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct InterfaceHash(pub [u8; 32]);
+
 /// A catalog: the interfaces of one unit — one package manifest and the
 /// source packages in its directory tree.
 ///
@@ -186,6 +190,9 @@ pub const fn default_ceiling(kind: Kind) -> usize {
 
 /// An interface's descriptor.
 pub trait Interface {
+    /// The hash of the interface's own contract, its nested instances included.
+    /// `None` in code generated before interface hashes existed. A comparison must never treat two `None` values as equal.
+    const HASH: Option<InterfaceHash> = None;
     /// The catalog the interface belongs to.
     const CATALOG: &'static CatalogRef;
     /// The interface number in that catalog.
@@ -835,6 +842,7 @@ mod tests {
 
     #[test]
     fn an_interface_has_no_nested_instance_by_default() {
+        assert_eq!(Plain::HASH, None);
         assert!(<Plain as Interface>::NESTED.is_empty());
     }
 

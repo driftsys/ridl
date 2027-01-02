@@ -4,11 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use attachment::Ports;
+use ridl_descriptor::acceptance::{decide, Verdict};
 use ridl_descriptor::deployment;
 use ridl_rt::attach::PortSource;
 use ridl_rt::contract::{
     CatalogHash, CatalogRef, InstanceNo, Interface, InterfaceNo, Ordinal, Signal, Tolerance,
 };
+use ridl_rt::port::{ScopedPort, Side};
 
 use crate::{ClockSource, Loopback};
 mod attachment;
@@ -74,6 +77,9 @@ pub enum AttachError {
     CatalogNotGranted,
     /// An attachment of the opposite identity is still alive.
     IdentityConflict,
+    /// No single granted store of the catalog name accepts the interface that
+    /// the call names.
+    InterfaceRefused,
 }
 impl fmt::Display for AttachError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -81,13 +87,14 @@ impl fmt::Display for AttachError {
             Self::UnknownInstance => "unknown local instance",
             Self::UnknownCatalog => "unknown local catalog",
             Self::CatalogNotGranted => "catalog not granted to instance",
+            Self::InterfaceRefused => "interface refused",
             Self::IdentityConflict => "opposite identity is attached",
         })
     }
 }
 impl std::error::Error for AttachError {}
 
-/// Records the timing of every member of the catalog in `bytes` that has one,
+/// Records the timing of every member of the catalog that has one,
 /// so that a read of a signal on `store` reports `Fresh` or `Stale` as
 /// [`Loopback::register`] does for a generated interface.
 ///
@@ -99,7 +106,7 @@ impl std::error::Error for AttachError {}
 /// refuses a bound that does not read as an `i64` count of microseconds, a
 /// fractional one included, and keeps a negative one as a negative `Duration`.
 /// The checker refuses a source that would carry either (ridl §2.1, §9.2).
-fn record_timings(store: &Loopback, bytes: &[u8]) {
+fn record_timings(store: &Loopback, catalog: ridl_descriptor::CatalogRef<'_>) {
     use ridl_descriptor::TimingMode as Wire;
     use ridl_rt::contract::{Timing, TimingMode};
     use ridl_rt::sample::Duration;
@@ -119,7 +126,6 @@ fn record_timings(store: &Loopback, bytes: &[u8]) {
         (!value.is_sign_negative() && value.round() < 9_223_372_036_854_775_808.0)
             .then(|| Some(Duration(value.round() as i64)))
     };
-    let catalog = ridl_descriptor::verify(bytes).expect("verified");
     let mut shared = crate::handle::lock(&store.shared);
     for interface in catalog.interfaces().expect("verified") {
         let interface = interface.expect("verified");
@@ -153,6 +159,7 @@ fn record_timings(store: &Loopback, bytes: &[u8]) {
 /// listeners. Stores and reservations outlive this value while attachments live.
 pub struct Node {
     stores: BTreeMap<CatalogKey, Loopback>,
+    descriptors: BTreeMap<CatalogKey, ridl_descriptor::CatalogRef<'static>>,
     grants: BTreeMap<i32, BTreeSet<CatalogKey>>,
     reservations: Reservations,
 }
@@ -200,6 +207,7 @@ impl Node {
             })
             .collect();
         let mut grants = BTreeMap::new();
+        let mut descriptors = BTreeMap::new();
         let mut stores = BTreeMap::new();
         for instance in view.instances().expect("verified") {
             let instance = instance.expect("verified");
@@ -231,7 +239,9 @@ impl Node {
                             },
                             clock(),
                         );
-                        record_timings(&store, embedded_bytes);
+                        let catalog = ridl_descriptor::verify(embedded_bytes).expect("verified");
+                        descriptors.insert(key, catalog);
+                        record_timings(&store, catalog);
                         store
                     });
                 }
@@ -243,6 +253,7 @@ impl Node {
         }
         Ok(Self {
             stores,
+            descriptors,
             grants,
             reservations: Arc::new(Mutex::new(BTreeMap::new())),
         })
@@ -301,6 +312,21 @@ impl Node {
 
     /// Attaches with the instance's grant and reserves its identity across catalogs.
     pub fn attach(&self, who: InstanceNo, catalog: &CatalogRef) -> Result<Attachment, AttachError> {
+        self.attach_with(
+            who,
+            catalog,
+            |_| Err(AttachError::UnknownCatalog),
+            Ports::Plain,
+        )
+    }
+
+    fn attach_with(
+        &self,
+        who: InstanceNo,
+        catalog: &CatalogRef,
+        fallback: impl FnOnce(Option<&BTreeSet<CatalogKey>>) -> Result<CatalogKey, AttachError>,
+        wrap: impl FnOnce(Loopback) -> Ports,
+    ) -> Result<Attachment, AttachError> {
         let number = who.get();
         let listener = is_listener(who);
         let positive = if listener {
@@ -320,7 +346,12 @@ impl Node {
                     .ok_or(AttachError::UnknownInstance)?,
             )
         };
-        let key = (catalog.name, catalog.hash);
+        let exact = (catalog.name, catalog.hash);
+        let key = if self.stores.contains_key(&exact) {
+            exact
+        } else {
+            fallback(grant)?
+        };
         let store = self.stores.get(&key).ok_or(AttachError::UnknownCatalog)?;
         if grant.is_some_and(|g| !g.contains(&key)) {
             return Err(AttachError::CatalogNotGranted);
@@ -339,7 +370,7 @@ impl Node {
             *counts.entry(number).or_default() += 1;
         }
         Ok(Attachment {
-            ports: store.attach(),
+            ports: wrap(store.attach()),
             _reservation: Reservation {
                 state: Arc::clone(&self.reservations),
                 number,
@@ -357,25 +388,84 @@ impl Node {
 
 /// The [`PortSource`] of one instance over a [`Node`].
 ///
-/// `producer::<I>()` attaches the instance to `I::CATALOG`, and
-/// `consumer(catalog)` attaches it to `catalog`. Each call attaches again and
-/// returns its own [`Attachment`], so a refusal of [`Node::attach`] is the
-/// error of the call.
+/// `producer::<I>()` and `consumer_for::<I>()` each return a fresh attachment
+/// restricted to that side of `I` and its nested instances. It reports
+/// `I::CATALOG`. The node prefers an exact catalog, then uses
+/// [`ridl_descriptor::acceptance`] to select a unique granted store by name.
+/// Multiple producers of one interface are allowed.
 ///
-/// Two limits separate it from a stricter runtime. The node grants an instance
-/// per catalog, not per interface, so a port of either kind reaches every
-/// interface of the catalog. And it does not refuse a second producer port for
-/// one interface: two calls of `producer` for the same interface both succeed.
+/// `consumer(catalog)` uses [`Node::attach`] and returns an unrestricted
+/// attachment for an exact catalog, subject to the listener restrictions.
 pub struct NodeSource<'a> {
     node: &'a Node,
     who: InstanceNo,
 }
+impl NodeSource<'_> {
+    fn scoped<I: Interface>(&self, side: Side) -> Result<Attachment, AttachError> {
+        self.node.attach_with(
+            self.who,
+            I::CATALOG,
+            |grant| self.select::<I>(grant, side),
+            |port| {
+                // `ScopedPort` cannot tell whose call a `ShortClaim` names.
+                let nested = I::NESTED.iter().map(|instance| instance.number);
+                port.handles
+                    .handler
+                    .scope(std::iter::once(I::NUMBER).chain(nested).collect());
+                Ports::Scoped(ScopedPort::new::<I>(port, side))
+            },
+        )
+    }
+
+    fn select<I: Interface>(
+        &self,
+        grant: Option<&BTreeSet<CatalogKey>>,
+        side: Side,
+    ) -> Result<CatalogKey, AttachError> {
+        let mut selected = None;
+        let mut error = AttachError::UnknownCatalog;
+        for (&key, &platform) in &self.node.descriptors {
+            if key.0 != I::CATALOG.name {
+                continue;
+            }
+            let verdict = decide(
+                platform,
+                &I::CATALOG.hash.0,
+                I::HASH.is_some(),
+                I::NUMBER.0,
+                I::HASH.as_ref().map(|hash| &hash.0),
+                side == Side::Consumer,
+            );
+            if verdict == Verdict::WholeCatalog {
+                continue;
+            }
+            // Grants name catalogs, so all stores of this name share the grant.
+            if grant.is_some_and(|g| !g.contains(&key)) {
+                return Err(AttachError::CatalogNotGranted);
+            }
+            match verdict {
+                Verdict::Accepted => {
+                    if selected.replace(key).is_some() {
+                        return Err(AttachError::InterfaceRefused);
+                    }
+                }
+                _ => error = AttachError::InterfaceRefused,
+            }
+        }
+        selected.ok_or(error)
+    }
+}
+
 impl PortSource for NodeSource<'_> {
     type Port = Attachment;
     type Error = AttachError;
 
     fn producer<I: Interface>(&self) -> Result<Attachment, AttachError> {
-        self.node.attach(self.who, I::CATALOG)
+        self.scoped::<I>(Side::Provider)
+    }
+
+    fn consumer_for<I: Interface>(&self) -> Result<Attachment, AttachError> {
+        self.scoped::<I>(Side::Consumer)
     }
 
     fn consumer(&self, catalog: &CatalogRef) -> Result<Attachment, AttachError> {
@@ -427,6 +517,7 @@ mod tests {
         };
         let key = (catalog.name, catalog.hash);
         let mut node = Node {
+            descriptors: BTreeMap::new(),
             stores: BTreeMap::from([(key, Loopback::new(catalog))]),
             grants: BTreeMap::from([(1, BTreeSet::from([key])), (3, BTreeSet::from([key]))]),
             reservations: Arc::new(Mutex::new(BTreeMap::new())),
@@ -645,6 +736,313 @@ mod tests {
 
     fn stale(us: i64) -> Freshness {
         Freshness::Stale { by: Duration(us) }
+    }
+
+    struct App<const N: u32, const H: u8>;
+    impl<const N: u32, const H: u8> ridl_rt::contract::Interface for App<N, H> {
+        const NUMBER: InterfaceNo = InterfaceNo(N);
+        const HASH: Option<ridl_rt::contract::InterfaceHash> = if H == 0 {
+            None
+        } else {
+            Some(ridl_rt::contract::InterfaceHash([H; 32]))
+        };
+        const CATALOG: &'static CatalogRef = &CatalogRef {
+            name: "api",
+            hash: CatalogHash([1; 32]),
+        };
+        const NAME: &'static str = "App";
+        const PROVISIONAL: bool = false;
+        const MEMBERS: &'static [ridl_rt::contract::Member] = &[];
+    }
+
+    /// Interface 7, with interface 8 as its nested instance.
+    struct Outer;
+    impl ridl_rt::contract::Interface for Outer {
+        const NUMBER: InterfaceNo = InterfaceNo(7);
+        const HASH: Option<ridl_rt::contract::InterfaceHash> = App::<7, 7>::HASH;
+        const CATALOG: &'static CatalogRef = App::<7, 7>::CATALOG;
+        const NAME: &'static str = "Outer";
+        const PROVISIONAL: bool = false;
+        const MEMBERS: &'static [ridl_rt::contract::Member] = &[];
+        const NESTED: &'static [ridl_rt::contract::NestedInstance] =
+            &[ridl_rt::contract::NestedInstance::new(
+                InterfaceNo(8),
+                "Outer.inner",
+                &[],
+            )];
+    }
+
+    fn platform(hash: u8) -> Catalog {
+        let mut c = catalog("api", hash, vec![(7, vec![]), (8, vec![])]);
+        for row in &mut c.interfaces {
+            row.hash = Some(vec![row.number as u8; 32]);
+            row.compatible = Some(vec![ridl_descriptor::EarlierCatalog { hash: vec![5; 32] }]);
+        }
+        c
+    }
+
+    #[test]
+    fn typed_ports_restrict_the_interface_and_side_after_a_refusal() {
+        use ridl_rt::error::Contract;
+        use ridl_rt::port::*;
+        let node = exact_node(descriptor(&[platform(2)], &["api"], &[]));
+        let source = node.source(InstanceNo::new(1).unwrap());
+        let mut reader = source.consumer_for::<App<7, 7>>().unwrap();
+        let mut writer = source.producer::<App<7, 7>>().unwrap();
+        let good = InterfaceNo(7);
+        let bad = InterfaceNo(8);
+        let ord = Ordinal(1);
+        assert_eq!(
+            source.consumer_for::<App<8, 9>>().err(),
+            Some(AttachError::InterfaceRefused)
+        );
+        assert_eq!(
+            source.producer::<App<8, 9>>().err(),
+            Some(AttachError::InterfaceRefused)
+        );
+        assert_eq!(reader.catalog().hash, CatalogHash([1; 32]));
+        assert_eq!(reader.catalog(), writer.catalog());
+        let unknown = Contract::UnknownInteraction;
+        let mut out = [0; 4];
+        for (port, iface) in [(&mut reader, bad), (&mut writer, good)] {
+            assert_eq!(
+                port.read(iface, ord, &mut out),
+                Err(ReadError::Contract(unknown))
+            );
+            assert_eq!(
+                port.command(iface, ord, &[], None),
+                Err(SendError::Contract(unknown))
+            );
+            assert_eq!(
+                port.subscribe(iface, &[ord]),
+                Err(SubscribeError::Contract(unknown))
+            );
+        }
+        for (port, iface) in [(&mut writer, bad), (&mut reader, good)] {
+            assert_eq!(
+                port.set(iface, ord, &[]),
+                Err(WriteError::Contract(unknown))
+            );
+            assert_eq!(
+                port.serve(iface, &[ord]),
+                Err(ServeError::Contract(unknown))
+            );
+            assert_eq!(
+                port.raise(iface, ord, &[], None),
+                Err(RaiseError::Contract(unknown))
+            );
+        }
+        writer.set(good, ord, &[42]).unwrap();
+        writer.commit();
+        reader.read(good, ord, &mut out).unwrap();
+        assert_eq!(out[0], 42);
+        reader.subscribe(good, &[ord]).unwrap();
+        writer.raise(good, ord, &[43], None).unwrap();
+        assert!(reader.next(&mut out).unwrap().is_some());
+        assert_eq!(out[0], 43);
+        writer.serve(good, &[ord]).unwrap();
+        let call = reader.command(good, ord, &[44], None).unwrap();
+        let claim = writer.next_claim(&mut out).unwrap().unwrap();
+        assert_eq!(out[0], 44);
+        writer.settle(claim.id, Ok(&[])).unwrap();
+        assert_eq!(reader.ack(call), Some(Ok(())));
+    }
+
+    #[test]
+    fn a_provider_that_serves_nothing_is_presented_only_its_own_calls() {
+        use ridl_rt::port::*;
+        // The app's own catalog, and another one that the rule accepts.
+        for hash in [1, 2] {
+            let node = exact_node(descriptor(&[platform(hash)], &["api"], &[]));
+            let source = node.source(InstanceNo::new(1).unwrap());
+            let ord = Ordinal(1);
+            let mut seven = source.producer::<App<7, 7>>().unwrap();
+            let mut eight = source.producer::<App<8, 8>>().unwrap();
+            let mut caller = source.consumer_for::<App<8, 8>>().unwrap();
+            caller.command(InterfaceNo(8), ord, &[1, 2], None).unwrap();
+            assert_eq!(seven.next_claim(&mut []), Ok(None));
+            assert_eq!(seven.next_claim(&mut [0; 4]), Ok(None));
+            let claim = eight.next_claim(&mut [0; 4]).unwrap().unwrap();
+            assert_eq!(claim.iface, InterfaceNo(8));
+            // The calls of a nested instance are its own too.
+            caller.command(InterfaceNo(8), ord, &[3], None).unwrap();
+            let mut outer = source.producer::<Outer>().unwrap();
+            let claim = outer.next_claim(&mut [0; 4]).unwrap().unwrap();
+            assert_eq!(claim.iface, InterfaceNo(8));
+            // A provider that served a member is presented that member alone.
+            outer.serve(InterfaceNo(7), &[ord]).unwrap();
+            caller.command(InterfaceNo(8), ord, &[4], None).unwrap();
+            assert_eq!(outer.next_claim(&mut [0; 4]), Ok(None));
+        }
+    }
+
+    #[test]
+    fn a_provider_is_not_woken_by_a_call_of_another_interface() {
+        use ridl_rt::port::*;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct Count(AtomicUsize);
+        impl std::task::Wake for Count {
+            fn wake(self: Arc<Self>) {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        let count = Arc::new(Count(AtomicUsize::new(0)));
+        let waker = std::task::Waker::from(Arc::clone(&count));
+        let node = exact_node(descriptor(&[platform(1)], &["api"], &[]));
+        let source = node.source(InstanceNo::new(1).unwrap());
+        let seven = source.producer::<App<7, 7>>().unwrap();
+        let mut other = source.consumer_for::<App<8, 8>>().unwrap();
+        let mut own = source.consumer_for::<App<7, 7>>().unwrap();
+        seven.wake_on(Interest::Claim(InterfaceNo(7)), &waker);
+        other
+            .command(InterfaceNo(8), Ordinal(1), &[1], None)
+            .unwrap();
+        // The waiting call does not wake a new registration either.
+        seven.wake_on(Interest::Claim(InterfaceNo(7)), &waker);
+        assert_eq!(count.0.load(Ordering::SeqCst), 0);
+        own.command(InterfaceNo(7), Ordinal(1), &[2], None).unwrap();
+        assert_eq!(count.0.load(Ordering::SeqCst), 1);
+    }
+
+    #[cfg(feature = "debug")]
+    #[test]
+    fn a_twin_and_a_listener_are_restricted_to_the_interface_too() {
+        use ridl_rt::port::*;
+        let node = exact_node(descriptor(&[platform(2)], &["api"], &[]));
+        let listener = node.source(InstanceNo::LISTENER);
+        let call = (InterfaceNo(8), Ordinal(1));
+        let mut eight = listener.consumer_for::<App<8, 8>>().unwrap();
+        eight.command(call.0, call.1, &[1], None).unwrap();
+        let twin = node.source(InstanceNo::new(1).unwrap().twin().unwrap());
+        let mut provider = twin.producer::<App<7, 7>>().unwrap();
+        // A short buffer would report the call of another interface.
+        assert_eq!(provider.next_claim(&mut []), Ok(None));
+        assert_eq!(provider.next_claim(&mut [0; 4]), Ok(None));
+        let mut seven = listener.consumer_for::<App<7, 7>>().unwrap();
+        assert!(seven.command(call.0, call.1, &[2], None).is_err());
+    }
+
+    #[test]
+    fn a_store_of_another_catalog_name_is_not_asked() {
+        let mut other = platform(2);
+        other.name = "other".into();
+        let node = exact_node(descriptor(&[other], &["other"], &[]));
+        assert_eq!(
+            node.source(InstanceNo::new(1).unwrap())
+                .producer::<App<7, 7>>()
+                .err(),
+            Some(AttachError::UnknownCatalog)
+        );
+    }
+
+    #[test]
+    fn earlier_hash_only_allows_consumption() {
+        let node = exact_node(descriptor(&[platform(2)], &["api"], &[]));
+        let id = InstanceNo::new(1).unwrap();
+        let source = node.source(id);
+        assert_eq!(
+            source.producer::<App<7, 5>>().err(),
+            Some(AttachError::InterfaceRefused)
+        );
+        #[cfg(feature = "debug")]
+        assert!(node
+            .source(id.twin().unwrap())
+            .consumer_for::<App<7, 5>>()
+            .is_ok());
+        assert!(source.consumer_for::<App<7, 5>>().is_ok());
+        assert_eq!(
+            source.consumer_for::<App<7, 0>>().err(),
+            Some(AttachError::UnknownCatalog)
+        );
+    }
+
+    #[test]
+    fn an_accepted_interface_still_needs_the_grant_of_its_catalog() {
+        let mut node = exact_node(descriptor(&[platform(2)], &["api"], &[]));
+        node.grants.insert(3, BTreeSet::new());
+        let granted = node.source(InstanceNo::new(1).unwrap());
+        let other = node.source(InstanceNo::new(3).unwrap());
+        assert!(granted.consumer_for::<App<7, 7>>().is_ok());
+        assert_eq!(
+            other.consumer_for::<App<7, 0>>().err(),
+            Some(AttachError::UnknownCatalog)
+        );
+        assert_eq!(
+            node.source(InstanceNo::new(9).unwrap())
+                .producer::<App<7, 9>>()
+                .err(),
+            Some(AttachError::UnknownInstance)
+        );
+        for refusal in [
+            other.consumer_for::<App<7, 7>>().err(),
+            other.producer::<App<7, 7>>().err(),
+            other.producer::<App<7, 9>>().err(),
+        ] {
+            assert_eq!(refusal, Some(AttachError::CatalogNotGranted));
+        }
+    }
+
+    #[test]
+    fn every_store_of_the_catalog_name_is_asked() {
+        let id = InstanceNo::new(1).unwrap();
+        let refusing = |hash| {
+            let mut c = platform(hash);
+            c.interfaces[0].hash = Some(vec![9; 32]);
+            c
+        };
+        let without_hashes = |hash| catalog("api", hash, vec![(7, vec![])]);
+        for stores in [[refusing(2), platform(3)], [platform(2), refusing(3)]] {
+            let node = exact_node(descriptor(&stores, &["api"], &[]));
+            assert!(node.source(id).producer::<App<7, 7>>().is_ok());
+        }
+        for stores in [
+            [refusing(2), without_hashes(3)],
+            [without_hashes(2), refusing(3)],
+        ] {
+            let node = exact_node(descriptor(&stores, &["api"], &[]));
+            assert_eq!(
+                node.source(id).producer::<App<7, 7>>().err(),
+                Some(AttachError::InterfaceRefused)
+            );
+        }
+    }
+
+    #[test]
+    fn multiple_accepting_stores_require_an_exact_catalog() {
+        let id = InstanceNo::new(1).unwrap();
+        let node = exact_node(descriptor(&[platform(2), platform(3)], &["api"], &[]));
+        assert_eq!(
+            node.source(id).producer::<App<7, 7>>().err(),
+            Some(AttachError::InterfaceRefused)
+        );
+        let node = exact_node(descriptor(&[platform(1), platform(2)], &["api"], &[]));
+        assert!(node.source(id).producer::<App<7, 7>>().is_ok());
+    }
+
+    #[cfg(feature = "debug")]
+    #[test]
+    fn scoped_listener_cannot_publish_or_serve() {
+        use ridl_rt::port::*;
+        let node = exact_node(descriptor(&[platform(2)], &["api"], &[]));
+        let mut port = node
+            .source(InstanceNo::LISTENER)
+            .producer::<App<7, 7>>()
+            .unwrap();
+        // A call waits, so a listener without its restriction would take it.
+        let source = node.source(InstanceNo::new(1).unwrap());
+        let mut caller = source.consumer_for::<App<7, 7>>().unwrap();
+        caller
+            .command(InterfaceNo(7), Ordinal(1), &[], None)
+            .unwrap();
+        assert_eq!(
+            port.set(InterfaceNo(7), Ordinal(1), &[]),
+            Err(WriteError::NotOwner)
+        );
+        assert_eq!(
+            port.serve(InterfaceNo(7), &[Ordinal(1)]),
+            Err(ServeError::NotOwner)
+        );
+        assert_eq!(port.next_claim(&mut []), Ok(None));
     }
 
     fn only_catalog(node: &Node) -> CatalogRef {
@@ -1122,6 +1520,7 @@ mod tests {
         let twin = positive.twin().unwrap();
         for (first, second) in [(positive, twin), (twin, positive)] {
             let node = Node {
+                descriptors: BTreeMap::new(),
                 stores: BTreeMap::from([(key, Loopback::new(catalog))]),
                 grants: BTreeMap::from([(1, BTreeSet::from([key]))]),
                 reservations: Arc::new(Mutex::new(BTreeMap::new())),

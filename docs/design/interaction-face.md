@@ -65,12 +65,12 @@ An `internal` interface's descriptors are `pub(crate)` (see "The consumer
 face"). For each interface shape reached through `Package::shapes()`, the
 emitter writes:
 
-- a unit struct with an `Interface` impl carrying `CATALOG`, `NUMBER`,
-  `PROVISIONAL`, `NAME` and `MEMBERS`, and `NESTED` for an interface that has a
-  nested member (see "Nested members" below), and one `Sizes<E>` impl per
-  encoding the package carries, the interface's size table in that encoding,
-  whose `MAX_BUFFER_SIZE` and `EVENT_SOURCE_BUFFER_SIZE` items size the claim
-  buffer and the next-event buffer;
+- a unit struct with an `Interface` impl carrying `CATALOG`, `HASH` when the
+  model has one, `NUMBER`, `PROVISIONAL`, `NAME` and `MEMBERS`, and `NESTED` for
+  an interface that has a nested member (see "Nested members" below), and one
+  `Sizes<E>` impl per encoding the package carries, the interface's size table
+  in that encoding, whose `MAX_BUFFER_SIZE` and `EVENT_SOURCE_BUFFER_SIZE` items
+  size the claim buffer and the next-event buffer;
 - a unit struct per interaction with an `Interaction` impl (`type Iface`,
   `const MEMBER`, `const ROW`) and the kind's trait — `Signal`, `Event`,
   `Command`, `Query` or `Fixed`;
@@ -189,8 +189,10 @@ computed. Making an interface `internal` does change the catalog hash, and so
 the `CATALOG` of every interface of the unit, because visibility is part of what
 is hashed ([ADR-0014](../decisions/ADR-0014-ir-encodings.md) decision 15; the
 reduced unit in `crates/ridl-ir/src/catalog_hash.rs` keeps each interface's
-visibility); every other `impl` block of the output stays equal, as
-`making_an_interface_internal_changes_only_the_catalog_hash` in
+visibility), and it changes the `HASH` of that interface, and of an interface
+that nests it, for the same reason; every other `impl` block of the output stays
+equal, as
+`making_an_interface_internal_changes_only_the_catalog_hash_and_its_own_hash` in
 `crates/ridl-backend-rust/tests/face_compile.rs` pins. When an internal
 interface's descriptors are refused, nothing else is refused: the rest of the
 package is emitted and unaffected, as for a skipped face (rule 2 of

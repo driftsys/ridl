@@ -606,6 +606,37 @@ fn a_command_and_a_query_reach_the_instance_they_name() {
     }
 }
 
+/// A claim of an interface outside the scope of a `ScopedPort` is refused to
+/// its caller, and the generated `serve` goes on with its own interface. The
+/// handler served the other interface before it was wrapped.
+#[test]
+fn a_foreign_claim_does_not_end_serve_over_a_scoped_port() {
+    use ridl_rt::error::CallError;
+    use ridl_rt::port::{Caller, ScopedPort, Side};
+    let rt = loopback();
+    let foreign = InterfaceNo(99);
+    let mut handler = rt.handler();
+    handler.serve(foreign, &[Ordinal(1)]).unwrap();
+    let handler = ScopedPort::new::<generated::Screen>(handler, Side::Provider);
+    let mut stranger = rt.caller();
+    let mut provider = ScreenImpl::new();
+    {
+        let mut serve = generated::screen::serve(handler, &mut provider);
+        serve_settled(&mut serve);
+        let call = stranger.command(foreign, Ordinal(1), &[1], None).unwrap();
+        let screen = generated::screen::Client::new(RecordingPorts::new(&rt));
+        let mut two = screen.slots(2).expect("index 2");
+        let mut sent = two.set_level(level(30));
+        serve_settled(&mut serve);
+        assert!(matches!(poll_once(&mut sent), Poll::Ready(Ok(()))));
+        assert_eq!(
+            stranger.ack(call),
+            Some(Err(CallError::Contract(Contract::UnknownInteraction)))
+        );
+    }
+    assert_eq!(provider.slots[2].levels, [30]);
+}
+
 #[test]
 fn two_views_call_at_the_same_time() {
     let rt = loopback();
