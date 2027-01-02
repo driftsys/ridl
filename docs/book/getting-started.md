@@ -1053,15 +1053,15 @@ dataflow, not calls.
 
 ## The rest of the toolchain
 
-| Command         | What it does                                                                                                                                                                              |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ridl check`    | type-check a file, package, or workspace                                                                                                                                                  |
-| `ridl build`    | compile to the artifacts above                                                                                                                                                            |
-| `ridl fmt`      | rewrite `.typl`, `.ridl` and `.rsdl` files into one canonical form; `--check` reports without writing                                                                                     |
-| `ridl baseline` | publish `.ridl/baseline/<package>.ir.json` snapshots, `<unit>.catalogs` files and `context.json`; `--repair-context` restores historical evidence, `--reset-history` starts new histories |
-| `ridl diff`     | compare two IR snapshots or source trees and classify the change                                                                                                                          |
-| `ridl lock`     | allocate interface numbers in each unit's `interfaces.lock`; `--rename` and `--retire` record a renamed or removed interface                                                              |
-| `ridl test`     | run the property suite: range self-corpora, and sampling of `require` clauses. `ensure` clauses are listed as observer stubs, never evaluated                                             |
+| Command         | What it does                                                                                                                                                                                                      |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ridl check`    | type-check a file, package, or workspace                                                                                                                                                                          |
+| `ridl build`    | compile to the artifacts above                                                                                                                                                                                    |
+| `ridl fmt`      | rewrite `.typl`, `.ridl` and `.rsdl` files into one canonical form; `--check` reports without writing                                                                                                             |
+| `ridl baseline` | publish `.ridl/baseline/<package>.ir.json` snapshots, `<unit>.catalogs` and `<unit>.interfaces` files and `context.json`; `--repair-context` restores historical evidence, `--reset-history` starts new histories |
+| `ridl diff`     | compare two IR snapshots or source trees and classify the change                                                                                                                                                  |
+| `ridl lock`     | allocate interface numbers in each unit's `interfaces.lock`; `--rename` and `--retire` record a renamed or removed interface                                                                                      |
+| `ridl test`     | run the property suite: range self-corpora, and sampling of `require` clauses. `ensure` clauses are listed as observer stubs, never evaluated                                                                     |
 
 `ridlc` is the plumbing underneath, with `check` and `build` only. Use `ridl`
 unless you are scripting the compiler directly.

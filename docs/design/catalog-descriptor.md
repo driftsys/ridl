@@ -59,6 +59,8 @@ Sebastien reviews the lane's delegated decisions in the driver's
 | `ridl describe` (`run_describe`)                                                 | `crates/ridl/src/main.rs`                                                                                      |
 | `ridl baseline`'s chain (`write_catalog_histories`), `ridl build`'s list         | `crates/ridl/src/catalogs.rs`; `run_baseline`, `publish_baseline` and `run_build` in `crates/ridl/src/main.rs` |
 | The `<unit>.catalogs` file (`CatalogHistory`, `parse`, `render`)                 | `crates/ridl-core/src/catalog_history.rs`                                                                      |
+| The `<unit>.interfaces` file (`parse_interfaces`, `render_interfaces`)           | `crates/ridl-core/src/catalog_history.rs`                                                                      |
+| The changes that concern one interface (`compare_interfaces`)                    | `crates/ridl-diff/src/interface_verdict.rs`                                                                    |
 | The verdict restricted to one unit (`unit_verdict`)                              | `crates/ridl-diff/src/unit_verdict.rs`                                                                         |
 | The port's catalog check in the generated face                                   | `crates/ridl-backend-rust/src/face.rs`                                                                         |
 | The planus boundary                                                              | `xtask/tests/oracle_boundary.rs`                                                                               |
@@ -261,9 +263,14 @@ provisional number does. Both hashes follow the resolved declarations in
 contract clauses when the IR carries their trees.
 
 `Interface.compatible` is a vector of `EarlierCatalog` tables for earlier
-interface hashes. Writers omit it today. The verifier checks each present
-interface hash, including each earlier hash, for a length of 32 bytes. Files
-without either field still verify at schema version 1. The
+interface hashes, newest first and without the current one. `lower_with_history`
+writes it; `lower` takes the earlier catalogs only and omits it, as do a row
+with no earlier hash and an instance row. `ridl build` fills it from the
+`<unit>.interfaces` file:
+[the interface histories](../book/evolving-an-interface.md#the-interface-histories)
+states the format and the rules. The verifier checks each present interface
+hash, including each earlier hash, for a length of 32 bytes. Files without
+either field still verify at schema version 1. The
 [interface acceptance rule](../../crates/ridl-descriptor/src/acceptance.rs)
 compares interface hashes, and the loopback node applies it.
 
@@ -676,6 +683,9 @@ binding call. A program that must not panic compares
 | Each region carries its catalog's hash, `ridl.std` included                         | `crates/ridlc/tests/cli.rs`                                                                           |
 | The catalog check in the emitted face, and its panics                               | `crates/ridl-backend-rust/tests/face_generation.rs`, `tests/interaction_face.rs`                      |
 | The planus boundary                                                                 | `xtask/tests/oracle_boundary.rs`                                                                      |
+| The `<unit>.interfaces` format                                                      | unit tests in `crates/ridl-core/src/catalog_history.rs`                                               |
+| The changes that concern one interface                                              | unit tests in `crates/ridl-diff/src/interface_verdict.rs`                                             |
+| The interface histories, and the acceptance vectors over the real commands          | `crates/ridl/tests/interface_history.rs`; `crates/ridl-descriptor/vectors/history.json`               |
 | The `<unit>.catalogs` format: header, order, a bad line, a duplicate                | unit tests in `crates/ridl-core/src/catalog_history.rs`                                               |
 | The unit verdict: the unit's packages, a reached declaration, an unreached break    | unit tests in `crates/ridl-diff/src/unit_verdict.rs`                                                  |
 | The chain at publication, the publication order, the build's list, the empty cases  | `crates/ridl/tests/catalog_chain.rs`                                                                  |

@@ -151,6 +151,11 @@ the declaration names in `Contract.tree` when available. A transition from a
 text-only snapshot can restart compatible history even when the ordinary diff
 reports no change. ADR-0029 records the approved hash change.
 
+**Amended 2027-01-02 — decision 15, the compatible interfaces.** The hashes are
+unchanged. The catalog descriptor and the codegen model carry, per interface,
+the earlier interface hashes that the toolchain judged compatible. Decisions 1
+to 14 are unchanged.
+
 ## Context
 
 ADR-0004 §4 fixes the IR as a protobuf schema compiled with `prost` and calls
@@ -677,6 +682,22 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     node uses
     [interface acceptance](../../crates/ridl-descriptor/src/acceptance.rs) for
     typed ports.
+
+    **The compatible interfaces (amendment of 2027-01-02).** Both artifacts
+    carry, in `Interface.compatible`, the earlier hashes of each interface that
+    the toolchain judged compatible with the current one. `ridl baseline`
+    records them per interface number and `ridl build` emits them. The verdict
+    comes from the report and the evidence that decide the chain of the unit,
+    restricted to the changes that concern the interface, so a break in one
+    interface leaves the list of another. The list restarts whenever the report
+    does not explain a changed hash: refusing a consumer that would work costs a
+    rebuild, and accepting one that would not work is the failure that the hash
+    exists to prevent.
+    [The interface histories](../book/evolving-an-interface.md#the-interface-histories)
+    owns the rules and the format. One earlier hash may be recomputed from a
+    snapshot, which the unit's chain never does: that of the published interface
+    when the baseline has no interface file. It is judged against the new
+    version directly, so no older verdict is trusted.
 
     **What is not covered, and why.** `Package.retired`: the hash identifies
     what a peer can call, and the retired list is carried beside it, in the

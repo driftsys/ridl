@@ -448,16 +448,17 @@ under `.ridl/baseline/` at the workspace root or under `--out` when given — an
 exactly like [`ridl check`](#ridl-check), `ridl.lock` at the workspace root when
 the manifest declares `[imports]` (`ridl baseline` builds through `ridlc build`,
 non-frozen, so the same materialization step runs). Publishing replaces the
-managed local snapshots, `*.catalogs` files and `context.json` as
-[described below](#baseline-publication-and-recovery). Unrelated output entries
-are preserved. The target ends up holding exactly the local snapshots the
-workspace declares now. The snapshots stay one per source package; `ridl diff`
-groups them by unit when it compares them. The workspace's interface numbers
-must be recorded first: a provisional number is refused (RIDL-411, under the
-publication gate below), so a package with interfaces runs plain
-[`ridl lock`](#ridl-lock) before its first publication. A two-member workspace
-with no `[imports]`, its locks written, publishes two snapshots, context
-evidence and no `ridl.lock`:
+managed local snapshots, `*.catalogs` and `*.interfaces` files and
+`context.json` as [described below](#baseline-publication-and-recovery).
+Unrelated output entries are preserved. The target ends up holding exactly the
+local snapshots the workspace declares now. The snapshots stay one per source
+package; `ridl diff` groups them by unit when it compares them. The workspace's
+interface numbers must be recorded first: a provisional number is refused
+(RIDL-411, under the publication gate below), so a package with interfaces runs
+plain [`ridl lock`](#ridl-lock) before its first publication. A two-member
+workspace with no `[imports]`, its locks written, publishes two snapshots, the
+history files of the one unit that has an interface, context evidence and no
+`ridl.lock`:
 
 ```sh
 ridl baseline && find .ridl/baseline -type f | sort
@@ -465,16 +466,19 @@ ridl baseline && find .ridl/baseline -type f | sort
 
 ```text
 .ridl/baseline/context.json
+.ridl/baseline/veh.cluster.catalogs
+.ridl/baseline/veh.cluster.interfaces
 .ridl/baseline/veh.cluster.ir.json
 .ridl/baseline/veh.common.ir.json
 ```
 
-**File encoding.** IR snapshots (`.ir.json`), `context.json` and
-`<unit>.catalogs` files are UTF-8. Each may start with one byte order mark
-(U+FEFF), which carries no meaning, as in a source file (typl §2.1). This also
-applies to a standalone snapshot. A mark inside a JSON string remains part of
-the string. The catalog reader skips comment lines, including any marks in them.
-A mark anywhere else makes the file malformed. The writers emit no mark.
+**File encoding.** IR snapshots (`.ir.json`), `context.json` and the
+`<unit>.catalogs` and `<unit>.interfaces` files are UTF-8. Each may start with
+one byte order mark (U+FEFF), which carries no meaning, as in a source file
+(typl §2.1). This also applies to a standalone snapshot. A mark inside a JSON
+string remains part of the string. The catalog reader skips comment lines,
+including any marks in them. A mark anywhere else makes the file malformed. The
+writers emit no mark.
 
 **The catalog files.** Beside the snapshots, `ridl baseline` writes one
 `<unit>.catalogs` file per unit that has at least one interface shape, named
@@ -534,6 +538,13 @@ malformed history for a published unit, including duplicate hashes, stops normal
 publication with exit 2. Explicit recovery can discard that metadata after
 preserving it.
 
+**The interface files.** Beside each `<unit>.catalogs` file, `ridl baseline`
+writes one `<unit>.interfaces` file with the earlier hashes of each interface of
+the unit.
+[The interface histories](evolving-an-interface.md#the-interface-histories)
+states the format and the rules. A malformed file stops publication with exit 2,
+as a malformed catalog file does.
+
 #### Baseline context
 
 `context.json` is a separate JSON envelope beside the flat local `.ir.json`
@@ -583,8 +594,8 @@ minimum tool release and migration requirement.
 #### Baseline publication and recovery
 
 Publication stages and validates complete artifacts beside the destination.
-Managed entries are local `.ir.json` snapshots, `*.catalogs` and `context.json`.
-For an existing destination, it reserves an unused sibling
+Managed entries are local `.ir.json` snapshots, `*.catalogs`, `*.interfaces` and
+`context.json`. For an existing destination, it reserves an unused sibling
 `<baseline-name>.previous.N` directory and creates a sibling
 `.<baseline-name>.transaction` marker recording its path. For each fresh file,
 it first hard-links any old file into the backup (falling back to copying a
@@ -661,26 +672,26 @@ ridl baseline CURRENT_SOURCE --reset-history --out BASELINE
 ```
 
 Reset preserves the prior managed baseline and publishes complete current
-evidence. It may discard absent or invalid context and catalog histories. Both
-modes parse all prior local snapshots and retain compilation refusals. Reset
-skips only the publication refusal for a whole unit removed on purpose;
-provisional interface and nested-instance numbers (RIDL-411), numbers lost from
-a remaining unit, interface or nested-instance (RIDL-412), packages removed from
-a remaining unit (RIDL-412) and untombstoned interaction removals (RIDL-408)
-still refuse publication. A snapshot published before the IR recorded the unit
-follows [the legacy snapshot rule](#legacy-snapshots-and-the-publication-gate).
-Repair skips none of these checks. Restore corrupt local snapshots before either
+evidence. It may discard absent or invalid context and histories. Both modes
+parse all prior local snapshots and retain compilation refusals. Reset skips
+only the publication refusal for a whole unit removed on purpose; provisional
+interface and nested-instance numbers (RIDL-411), numbers lost from a remaining
+unit, interface or nested-instance (RIDL-412), packages removed from a remaining
+unit (RIDL-412) and untombstoned interaction removals (RIDL-408) still refuse
+publication. A snapshot published before the IR recorded the unit follows
+[the legacy snapshot rule](#legacy-snapshots-and-the-publication-gate). Repair
+skips none of these checks. Restore corrupt local snapshots before either
 operation. There is no force option. The flags are mutually exclusive; the
 positional source defaults to `.` and output discovery is the same as ordinary
 publication.
 
 Both modes start each shaped unit with exactly one recomputed current canonical
-hash. Type-only units receive context without a catalog file. Repair
-reconstructs only this head; reset claims no earlier compatibility for the whole
-baseline. Neither certifies earlier history. Success is exit 0, compilation or
-publication refusal is 1, and invalid evidence, unavailable inputs or I/O
-failure is 2. Diff and MCP remain read-only and perform neither recovery
-operation.
+hash. The list of each interface starts the same way. Type-only units receive
+context without a catalog file. Repair reconstructs only this head; reset claims
+no earlier compatibility for the whole baseline. Neither certifies earlier
+history. Success is exit 0, compilation or publication refusal is 1, and invalid
+evidence, unavailable inputs or I/O failure is 2. Diff and MCP remain read-only
+and perform neither recovery operation.
 
 #### Legacy snapshots and the publication gate
 
@@ -984,10 +995,17 @@ usable only when its head equals the hash recomputed from its own snapshots and
 evidence. Only the first hash is eligible for carry when the file lacks the
 current history rule marker. The build never changes that file. An IR-only dump
 reads no baseline. An unreadable or malformed baseline or history that a
-catalog/code build loads is exit 2; a baseline with no catalog history is not
-loaded for this list. A compile with an error gets no list. Remote packages
+catalog/code build loads is exit 2; a baseline without either history file is
+not loaded for this list. A compile with an error gets no list. Remote packages
 resolve consumer contracts without becoming owned local contracts or a general
 dependency compatibility certificate.
+
+**The compatible interfaces.** In the same builds, `ridl build` writes the
+earlier hashes of each interface from the unit's `<unit>.interfaces` file into
+the `compatible` field of that interface. It uses the same baseline and the same
+evidence, and judges each interface on its own:
+[the interface histories](evolving-an-interface.md#the-interface-histories)
+states the rules.
 
 **`rust` is a language backend**, and it writes the whole generated surface of a
 package in one file: the domain types (a struct, an enum, an enum set, a union

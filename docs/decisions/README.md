@@ -174,7 +174,8 @@ other entry below is Accepted.
   decision 15: a remote struct held inline that became another kind of
   declaration restarts the chain. Decision 15 amended 2027-01-01 follows
   resolved clause names in both hashes and preserves the text rule for earlier
-  snapshots.
+  snapshots. Amended 2027-01-02, decision 15: both artifacts also carry the
+  compatible earlier hashes of each interface.
 
 - **ADR-0015 — QoS absorption, RPC bounds, and the interface as the unit.** ridl
   expresses QoS as semantic obligation, never as a transport knob, so it

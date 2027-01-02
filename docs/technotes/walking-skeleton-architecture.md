@@ -91,11 +91,13 @@ every crate the workspace holds — see `AGENTS.md` for that.
   for `wasm32-unknown-unknown` with `--no-default-features` (ADR-0007 decision
   5). The `catalog_history` module reads and writes the `<unit>.catalogs` file
   that `ridl baseline` publishes: the catalog hashes of a unit's published
-  baselines, newest first. The pure `release.rs` module parses root release pins
-  and compares numeric releases. Workspace loaders take the running release
-  explicitly and refuse before source overlays, members, headers, lockfiles or
-  remotes. One root manifest overlay is accepted before this check; other
-  manifest overlays are unsupported. See [release pins](../book/release-pin.md).
+  baselines, newest first. It also reads and writes the `<unit>.interfaces`
+  file, which holds the same per interface number. The pure `release.rs` module
+  parses root release pins and compares numeric releases. Workspace loaders take
+  the running release explicitly and refuse before source overlays, members,
+  headers, lockfiles or remotes. One root manifest overlay is accepted before
+  this check; other manifest overlays are unsupported. See
+  [release pins](../book/release-pin.md).
 
   The `lint` module looks lint names up in the catalogue, defines the four
   levels (`allow`, `info`, `warn`, `deny`), holds the effective levels of each
@@ -295,21 +297,22 @@ every crate the workspace holds — see `AGENTS.md` for that.
   interface layer added to the CLI landed here rather than in `ridlc`, because
   `ridlc` stays a pure source→IR function — the minimal ISO 26262
   tool-qualification boundary (ADR-0008 decision 9). `ridl baseline` publishes
-  one `<pkg-name>.ir.json` per package and one `<unit>.catalogs` file per unit
-  with an interface into `.ridl/baseline/`, plus separate `context.json`
-  evidence. `baseline.rs` validates historical repair and manages staged
-  publication, backups and rollback; `--reset-history` explicitly starts fresh
-  history. The
+  one `<pkg-name>.ir.json` per package and one `<unit>.catalogs` and one
+  `<unit>.interfaces` file per unit with an interface into `.ridl/baseline/`,
+  plus separate `context.json` evidence. `baseline.rs` validates historical
+  repair and manages staged publication, backups and rollback; `--reset-history`
+  explicitly starts fresh history. The
   [CLI reference](../book/cli-reference.md#baseline-publication-and-recovery)
   owns retention and failure limits. `ridl build` reads those files to write
-  each unit's list of compatible catalogs into its descriptor and codegen model
-  (`catalogs.rs`); `ridl check --baseline` is the desk-time ordinal-drift check
-  over the snapshots; `property.rs` is the `ridl test` runner, which spends the
-  range strategies on the contract plane. The package also exposes a `ridl-cli`
-  library target. Its `toolchain/paths.rs` resolves roots and archive targets,
-  `toolchain/selection.rs` owns inventory and schema-1 selection, and
-  `toolchain/install.rs` owns verified publication, and `toolchain/uninstall.rs`
-  removes a release. The `ridl toolchain` subcommands call that library; see the
+  each unit's lists of compatible catalogs and interface hashes into its
+  descriptor and codegen model (`catalogs.rs`); `ridl check --baseline` is the
+  desk-time ordinal-drift check over the snapshots; `property.rs` is the
+  `ridl test` runner, which spends the range strategies on the contract plane.
+  The package also exposes a `ridl-cli` library target. Its `toolchain/paths.rs`
+  resolves roots and archive targets, `toolchain/selection.rs` owns inventory
+  and schema-1 selection, and `toolchain/install.rs` owns verified publication,
+  and `toolchain/uninstall.rs` removes a release. The `ridl toolchain`
+  subcommands call that library; see the
   [toolchain directory record](../design/toolchain-directory.md).
 
 - **`crates/ridl-fmt`** — the `ridl fmt` engine: CST-based and trivia-aware
