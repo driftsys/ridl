@@ -129,7 +129,8 @@ impl ComparedInterface<'_> {
     /// - it has no declaration, and its package holds one of those;
     /// - neither side has the declaration, or the package, that its path names.
     ///   Such a change cannot be attributed, so it concerns every interface:
-    ///   in a verdict, and also as a change that explains a moved hash.
+    ///   in a verdict, and also as a change that explains a moved hash, unless
+    ///   it is one of documentation or of the provisional flag.
     pub fn concerned_by(&self, change: &Change) -> bool {
         let package = change.package();
         match change.declaration() {

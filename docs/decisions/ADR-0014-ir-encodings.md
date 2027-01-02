@@ -689,11 +689,12 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     records them per interface number and `ridl build` emits them. The report
     and the evidence are those that decide the chain of the unit, so a break in
     one interface leaves the list of another. A list also restarts when the hash
-    changed and the report holds no change, other than of documentation, that
-    concerns the interface. The toolchain does not check that a reported change
-    is the only cause of the new hash. The rule is conservative: refusing a
-    consumer that would work costs a rebuild, and accepting one that would not
-    work is the failure that the hash exists to prevent.
+    changed and the report holds no change that concerns the interface, other
+    than one of documentation or of the `provisional` flag. The toolchain does
+    not check that a reported change is the only cause of the new hash. The rule
+    is conservative: refusing a consumer that would work costs a rebuild, and
+    accepting one that would not work is the failure that the hash exists to
+    prevent.
     [The interface histories](../book/evolving-an-interface.md#the-interface-histories)
     owns the rules and the format. One earlier hash may be recomputed from a
     snapshot, which the unit's chain never does: that of the published interface

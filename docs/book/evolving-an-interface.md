@@ -441,11 +441,12 @@ comparison that decides the chain of the unit, for every encoding.
 - the hash changed, and the baseline does not prove what a name in a contract
   clause of the interface, or of one that it nests, meant;
 - the hash changed, and no reported change concerns the interface. Changed
-  documentation does not count as a reported change. An optional field added to
-  a struct of a remote package is such a case when no struct of the workspace
-  holds it inline: the comparison reports nothing for it. Any other reported
-  change that concerns the interface is enough to keep the list, also when it is
-  not the only cause of the new hash;
+  documentation, and a provisional number that becomes recorded, do not count as
+  a reported change. An optional field added to a struct of a remote package is
+  such a case when no struct of the workspace holds it inline: the comparison
+  reports nothing for it. Any other reported change that concerns the interface
+  is enough to keep the list, also when it is not the only cause of the new
+  hash;
 - the first hash in the file is not the hash recomputed from the published
   snapshots and their context;
 - a proved podbuf break, or a remote struct held inline that became another kind

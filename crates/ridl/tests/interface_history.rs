@@ -11,7 +11,8 @@ use ridl_descriptor::acceptance::{Verdict, decide};
 use ridl_ir::v2::{self, decl};
 use serde::Deserialize;
 
-/// A workspace with one unit, `demo`, in one source file.
+/// A workspace with the unit `demo` in one source file. `arrange` and the
+/// vectors can add other packages and units.
 struct Workspace {
     dir: TempDir,
     home: TempDir,
