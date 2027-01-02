@@ -542,8 +542,9 @@ preserving it.
 writes one `<unit>.interfaces` file with the earlier hashes of each interface of
 the unit.
 [The interface histories](evolving-an-interface.md#the-interface-histories)
-states the format and the rules. A malformed file stops publication with exit 2,
-as a malformed catalog file does.
+states the format and the rules. A malformed file stops publication with exit 2
+under the same conditions as a malformed catalog file: only the file of a unit
+that has a published snapshot and still has an interface is read.
 
 #### Baseline context
 

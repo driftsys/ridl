@@ -420,7 +420,7 @@ by `ridl lock --rename` keeps the list. An inline service body counts as an
 interface. An instance of a nested member has no list of its own: its changes
 count for the interfaces that nest it. The entries of a removed interface are
 dropped, and the list of a number that the published baseline does not hold, or
-holds as retired, is not read.
+holds as retired, is not used.
 
 **The changes that concern an interface** are those in its own declaration, in
 an interface that it nests at any depth, and in a declaration that one of these
@@ -442,12 +442,14 @@ comparison that decides the chain of the unit, for every encoding.
 - the first hash in the file is not the hash recomputed from the published
   snapshots and their context;
 - a proved podbuf break, or a remote struct held inline that became another kind
-  of declaration, concerns the interface, also when its hash did not change.
+  of declaration, concerns the interface. This applies also when its hash did
+  not change, because the hash does not prove the podbuf layout.
 
-Missing or unusable remote evidence has the same effect as for the unit: the
-build writes no list for it, and the publication is refused. When a list
-restarts although no breaking change concerns its interface, both commands print
-one note for the unit that names those interfaces.
+Missing or unusable remote evidence has the same effect as for the unit, also
+when no hash changed: the build writes no list for any interface of the unit,
+and the publication is refused. When a list restarts although no breaking change
+concerns its interface, both commands print one note for the unit that names
+those interfaces.
 
 **A baseline without the file**, which an earlier release published, needs no
 migration. A build writes no earlier interface hash from it. The next

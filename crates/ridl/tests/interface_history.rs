@@ -381,6 +381,18 @@ fn a_malformed_file_stops_both_commands_and_leaves_the_baseline() {
     );
 }
 
+/// As for the catalog history, a file without a snapshot of its unit is not
+/// read.
+#[test]
+fn a_file_of_a_unit_without_a_published_snapshot_is_not_read() {
+    let workspace = Workspace::new(ONE);
+    workspace
+        .dir
+        .write(".ridl/baseline/demo.interfaces", "unusable");
+    workspace.publish();
+    assert_eq!(workspace.lengths(), [(1, 1)]);
+}
+
 #[test]
 fn repair_and_reset_start_every_list_again() {
     for flag in ["--repair-context", "--reset-history"] {

@@ -190,7 +190,12 @@ pub(crate) fn write_catalog_histories(
         write_history(staging, unit, &history)?;
 
         let compared = compare_interfaces(unit, &published_scope, &scope);
-        let earlier = match read_interface_histories(published, unit)? {
+        let recorded = if published_before {
+            read_interface_histories(published, unit)?
+        } else {
+            None
+        };
+        let earlier = match recorded {
             Some(histories) => histories,
             // An earlier release published the baseline. The published
             // snapshot gives the newest entry of each list.
@@ -750,5 +755,52 @@ mod tests {
         let mut kind = clean();
         kind.kind_changes.push(change());
         assert_eq!(carried(&kind), [2], "a remote kind change");
+    }
+
+    /// An uncertain clause ends a list only when the hash moved. This one names
+    /// a constant that neither side declares, so nothing proves it, and a local
+    /// name is hashed as its text with or without a tree.
+    #[test]
+    fn an_uncertain_clause_keeps_the_list_of_an_unchanged_hash() {
+        use ridl_ir::v2::{
+            CommandDef, Contract, ContractExpr, Decl, Interface, contract_expr, decl,
+        };
+        let package = |tree: Option<ContractExpr>| Package {
+            name: "u".to_string(),
+            interfaces: vec![Interface {
+                name: "A".to_string(),
+                number: 1,
+                interactions: vec![Decl {
+                    name: "set".to_string(),
+                    kind: Some(decl::Kind::CommandDef(CommandDef {
+                        contracts: vec![Contract {
+                            source: "LIMIT".to_string(),
+                            tree,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let old = package(None);
+        let new = package(Some(ContractExpr {
+            kind: contract_expr::Kind::Constant as i32,
+            token: "LIMIT".to_string(),
+            canonical: "u.LIMIT".to_string(),
+            ..Default::default()
+        }));
+        let (old, new) = ([&old], [&new]);
+        let interfaces = compare_interfaces("u", &old, &new);
+        assert!(interfaces[0].uncertain_contracts());
+        assert_eq!(interfaces[0].old_hash, Some(interfaces[0].hash));
+        let hashes = vec![interfaces[0].hash, [7; 32]];
+        let published = [(1, CatalogHistory { hashes })].into();
+        let judgment = Judgment::new(&old, &new, &[], &[]);
+        let outcomes = judgment.carried_interfaces(&interfaces, &published);
+        assert_eq!(outcomes.carried.len(), 1);
     }
 }
