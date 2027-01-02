@@ -257,6 +257,11 @@ the safety audience's own lineage. A `~` sigil for pattern matching was
 considered and rejected: the family is deliberately sigil-poor for its
 non-programmer audiences.)
 
+**Note (2027-01-01, driftsys/ridl#1676).** The family now gives the word `match`
+to value dispatch in rmdl (typl §17.7). This draft still writes `case` for it
+everywhere, and the preference for `case` stated above is older than that
+decision. The grammar of this draft is not revised yet.
+
 ### 4.4 Optionals
 
 An optional value (`T?`) is consumed by `case` (`some v -> … , none -> …`) or by

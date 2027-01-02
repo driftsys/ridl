@@ -97,6 +97,12 @@ mod tests {
                 "package app\nstruct S { t : string [8 matches /a/] }\n",
                 1,
             ),
+            // The clause is an error on `bytes`, and its keyword is old too.
+            (
+                "app/a.typl",
+                "package app\ntype T : bytes [4 matches /a/]\n",
+                1,
+            ),
         ] {
             let new = check(path, text);
             assert!(
