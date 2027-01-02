@@ -5,16 +5,26 @@ Implemented by driftsys/ridl#1669, #1670, #1672, #1675, #1677, #1678, #1679 and
 #1681. Archived on 2027-01-02. Issues: driftsys/ridl#1537, driftsys/ridl#679,
 driftsys/ridl#704.
 
-The implementation differs from this text in four points:
+The implementation differs from this text in these points:
 
 - `AttachError::InterfaceRefused` does not name the interface: a field would
-  have broken the frozen API of `ridl-rt`.
+  have broken the frozen API of `ridl-loopback`.
 - Opening a strict enum is not the only change that does not compose. Lowering
   the count of a nested member is another one.
 - `ridl diff` also reports each other change of a body beside an added or
   removed member (driftsys/ridl#1672). The history needed this verdict.
 - A rename of a service with an inline body restarts the list of its interface,
   because `ridl diff` reports the service as removed.
+- A breaking change, or one that does not compose, restarts a list only when the
+  hash of the interface moved. A proved podbuf break, a changed kind of a remote
+  declaration and missing remote evidence end it in every case.
+- The port restricted to one interface checks only the interface for the wake of
+  an event or a claim. It forwards the other interests of `Wakeable::wake_on`
+  and `Clock::now` for both sides, because these name no interface.
+- The test vectors are three files, not one. `rules.json` holds tables of
+  hashes, `sources.json` holds pairs of source trees and `history.json` holds
+  chains of versions. No vector covers a port used for another interface or in
+  the other role: the tests of `ridl-rt` and `ridl-loopback` do.
 
 ## Why
 

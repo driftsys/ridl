@@ -711,6 +711,21 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     whose interface had a compatible change. One unit per interface would need
     the split to be right in advance, and would move shared types to more units.
 
+    **What the interface rule accepts.** An equal interface hash is accepted in
+    both directions, so a newer app works on an older provider when the
+    interfaces that it uses did not change. An app that uses an interface which
+    the provider has only in an older version is refused: it would call members
+    that the provider does not have. The order of the checks is the catalog
+    hash, then the interface hashes when both sides carry them, then the
+    runtime's rule for whole catalogs. The `attach` of the WebSocket binding
+    keeps the rule for whole catalogs, because its frame carries no interface
+    hash.
+
+    **Two details of the format.** The prefix `ridl.interface.v1` prevents the
+    interface hash of a unit with one interface from being equal to its catalog
+    hash. The lists are in a file of their own, because an older `ridl` refuses
+    an unknown line in `<unit>.catalogs`.
+
     **What is not covered, and why.** `Package.retired`: the hash identifies
     what a peer can call, and the retired list is carried beside it, in the
     catalog descriptor and in the codegen model's `Catalog.retired`. Doc
@@ -848,7 +863,9 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
       generated Rust face is unchanged, and its catalog check (ADR-0023
       decision 8) stays `CatalogRef` equality: it is local to one program.
     - **Direction.** An older consumer attaches to a newer provider; the reverse
-      is refused, because `ridl diff`'s verdict is one-directional.
+      is refused, because `ridl diff`'s verdict is one-directional. This is the
+      rule for whole catalogs; the interface rule above accepts equal interface
+      hashes in both directions.
     - **Transitivity (amended 2026-12-31).** Judging successive compatible
       changes is insufficient. Opening a strict enum or enum set is compatible
       by itself, and appending a value or bit to the open declaration is
