@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::classify::{contracts, same_clause};
 use ridl_ir::catalog_hash::reachable_decls;
-use ridl_ir::v2::{self, Package, unit_of};
+use ridl_ir::v2::{self, InterfaceShape, Package, unit_of};
 
 use crate::{Change, DiffReport, Verdict};
 
@@ -94,68 +94,20 @@ impl<'a> UnitVerdicts<'a> {
     /// Whether a changed hash crosses a snapshot that lacks the bindings
     /// needed to prove continuity. The caller checks the hash first.
     pub fn uncertain_contracts(&self, unit: &str) -> bool {
-        let mut legacy_old = false;
-        let mut legacy_new = false;
-        let of_unit = |packages: &[&'a Package]| -> Vec<&'a Package> {
-            let held = packages.iter().copied();
-            held.filter(|p| unit_of(p) == unit).collect()
-        };
-        let (olds, news) = (of_unit(&self.old), of_unit(&self.new));
-        // The pairs of the diff itself: an interface that moved to another
-        // package is one pair, and two packages that each hold an interface of
-        // one name are not.
-        let matching = crate::walk::Matching::new(&olds, &news);
-        for old in olds {
-            let same_name = news.iter().copied().find(|p| p.name == old.name);
-            let pairs = matching.pairs_for(old, same_name);
-            for shape in old.shapes() {
-                let Some((new, paired)) = pairs.get(&(shape.is_inline(), shape.name)) else {
-                    continue;
-                };
-                for member in &shape.interface.interactions {
-                    let after = paired.interface.interactions.iter();
-                    let Some(before) = contracts(member) else {
-                        continue;
-                    };
-                    let Some(after) = after
-                        .filter(|other| other.name == member.name)
-                        .find_map(contracts)
-                    else {
-                        continue;
-                    };
-                    for a in before {
-                        // A clause that differs otherwise is a change of its own.
-                        for b in after.iter().filter(|b| same_clause(a, b)) {
-                            let (tree, legacy) = match (&a.tree, &b.tree) {
-                                (None, Some(tree)) => {
-                                    legacy_old = true;
-                                    (tree, old)
-                                }
-                                (Some(tree), None) => {
-                                    legacy_new = true;
-                                    (tree, *new)
-                                }
-                                _ => continue,
-                            };
-                            if tree.nodes().any(|node| {
-                                !node.canonical.is_empty() && !legacy_means(legacy, node)
-                            }) {
-                                return true;
-                            }
-                        }
-                    }
+        uncertain_contracts(
+            unit,
+            &self.old,
+            &self.new,
+            |_, _| true,
+            || {
+                let old = reachable_decls(unit, &self.old);
+                let new = reachable_decls(unit, &self.new);
+                OneSided {
+                    old: old.keys().any(|key| !new.contains_key(key)),
+                    new: new.keys().any(|key| !old.contains_key(key)),
                 }
-            }
-        }
-        // A declaration reached only on the text side may be an extra
-        // match of the legacy scan. An append on the tree side is safe.
-        if legacy_old || legacy_new {
-            let old = reachable_decls(unit, &self.old);
-            let new = reachable_decls(unit, &self.new);
-            return (legacy_old && old.keys().any(|key| !new.contains_key(key)))
-                || (legacy_new && new.keys().any(|key| !old.contains_key(key)));
-        }
-        false
+            },
+        )
     }
 
     /// The verdict over the changes that concern `unit`.
@@ -170,15 +122,7 @@ impl<'a> UnitVerdicts<'a> {
         if self.uncertain_contracts(unit) {
             return Verdict::Breaking;
         }
-        self.verdict_with(unit, |change| {
-            if change.verdict == Verdict::Compatible
-                && !change.category.compatible_changes_compose()
-            {
-                Verdict::Breaking
-            } else {
-                change.verdict
-            }
-        })
+        self.verdict_with(unit, history_verdict)
     }
 
     fn verdict_with(&self, unit: &str, verdict: impl Fn(&Change) -> Verdict) -> Verdict {
@@ -199,6 +143,96 @@ impl<'a> UnitVerdicts<'a> {
             .max()
             .unwrap_or(Verdict::Identical)
     }
+}
+
+/// The verdict of one change for carrying a history: a compatible change that
+/// does not compose with later compatible changes counts as breaking.
+pub(crate) fn history_verdict(change: &Change) -> Verdict {
+    if change.verdict == Verdict::Compatible && !change.category.compatible_changes_compose() {
+        Verdict::Breaking
+    } else {
+        change.verdict
+    }
+}
+
+/// Which sides reach a declaration that the other side does not reach.
+pub(crate) struct OneSided {
+    pub(crate) old: bool,
+    pub(crate) new: bool,
+}
+
+/// Whether a clause of `unit` has a tree on one side only, and the text on the
+/// other side does not prove that its names mean the same declarations.
+/// `concerns` selects the pairs of shapes to read, each shape with its package,
+/// the old one first. `one_sided` compares what the selected shapes reach.
+pub(crate) fn uncertain_contracts<'a>(
+    unit: &str,
+    old: &[&'a Package],
+    new: &[&'a Package],
+    concerns: impl Fn((&Package, &InterfaceShape<'_>), (&Package, &InterfaceShape<'_>)) -> bool,
+    one_sided: impl FnOnce() -> OneSided,
+) -> bool {
+    let mut legacy_old = false;
+    let mut legacy_new = false;
+    let olds: Vec<&Package> = v2::members_of_unit(unit, old).collect();
+    let news: Vec<&Package> = v2::members_of_unit(unit, new).collect();
+    // The pairs of the diff itself: an interface that moved to another
+    // package is one pair, and two packages that each hold an interface of
+    // one name are not.
+    let matching = crate::walk::Matching::new(&olds, &news);
+    for old in olds {
+        let same_name = news.iter().copied().find(|p| p.name == old.name);
+        let pairs = matching.pairs_for(old, same_name);
+        for shape in old.shapes() {
+            let Some((new, paired)) = pairs.get(&(shape.is_inline(), shape.name)) else {
+                continue;
+            };
+            if !concerns((old, &shape), (new, paired)) {
+                continue;
+            }
+            for member in &shape.interface.interactions {
+                let after = paired.interface.interactions.iter();
+                let Some(before) = contracts(member) else {
+                    continue;
+                };
+                let Some(after) = after
+                    .filter(|other| other.name == member.name)
+                    .find_map(contracts)
+                else {
+                    continue;
+                };
+                for a in before {
+                    // A clause that differs otherwise is a change of its own.
+                    for b in after.iter().filter(|b| same_clause(a, b)) {
+                        let (tree, legacy) = match (&a.tree, &b.tree) {
+                            (None, Some(tree)) => {
+                                legacy_old = true;
+                                (tree, old)
+                            }
+                            (Some(tree), None) => {
+                                legacy_new = true;
+                                (tree, *new)
+                            }
+                            _ => continue,
+                        };
+                        if tree
+                            .nodes()
+                            .any(|node| !node.canonical.is_empty() && !legacy_means(legacy, node))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // A declaration reached only on the text side may be an extra
+    // match of the legacy scan. An append on the tree side is safe.
+    if legacy_old || legacy_new {
+        let one_sided = one_sided();
+        return (legacy_old && one_sided.old) || (legacy_new && one_sided.new);
+    }
+    false
 }
 
 /// Whether the clause text of `package`, which has no tree, means by this name
