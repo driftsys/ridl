@@ -469,43 +469,44 @@ other entry below is Accepted.
   decision 4 for the public surface. The Rust backend's contract-clause
   translator renders the boolean operators and the comparisons of the checked
   expression tree (since the 2027-01-01 amendment; one comparison before) and
-  refuses every other form with a `GenerateError`, never dropping a clause
-  silently; the face is emitted from a companion entry point (`generate_face`,
-  since the 2026-10-10 amendment `generate_face_with` with an `encodings` list),
-  while `generate` stays exactly what it emitted before this story, following
-  the precedent ADR-0017 decision 1 set; a `Provider` method takes its argument
-  by reference, superseding the M1 design's by-value example, which cannot
-  compile; and a consumer-side send returns a correlation on success and
-  `SendError` on failure — the face's internal method since the 2026-09-26
-  amendment, whose decision 6 gives the public call — closing a gap that design
-  left open. The 2026-09-20 amendment makes that success half the call's own
-  `Copy` correlation newtype, one per command and per query, so a query's
-  correlation cannot be passed to an `ack`; and its decision 5 has a face hold
-  its port by value, with no lifetime parameter. The 2026-09-28 amendment bounds
-  one poll of `serve` to 32 claims, after which the future wakes itself and is
-  `Pending`; a frame loop polls with `ridl_rt::task::flag_waker` to poll again
-  in the same frame. A second 2026-09-28 amendment adds decision 7: the face's
-  fixed methods — `new`, `next_event`, `commit`, `with_timeout`, `set_timeout` —
-  are methods of the four `ridl_rt::face` traits (`Bind`, `Events`, `Publish`,
-  `Timeout`), the derived `subscribe_<event>` and `invalidate_<signal>` are
-  methods of two traits generated inside each interface module (`Subscribe`,
-  `Invalidate`), and the member methods stay inherent, so a member may carry any
-  of those names; a generated `prelude` per interface puts the traits in scope
-  with one `use` line, and on a real collision the consumer writes the trait's
-  path (`<Client<_> as Bind>::new(port)`). The 2026-10-04 amendment adds
-  decision 8: `Bind::new` and `serve` compare the port's catalog with the
-  interface's `CATALOG` once, at the binding, and panic on a mismatch. A
-  2026-10-06 amendment records that the emitted client methods and event raise
-  pass `None` as the trace context (driftsys/ridl#752, #754). Binds every later
-  story that extends the Rust backend's interaction face, until superseded:
-  E5.1, Epic 10, and any later language backend that follows this precedent. Its
-  2026-10-10 amendment, on decisions 2, 6 and 7, emits the face only when the
-  manifest's `[backend.rust] encodings` names `flatbuffers` and reads every
-  buffer from `Payload::BUFFER` or `Sizes<FlatBuffers>`. A 2026-10-12 amendment,
-  on decisions 6 and 7, has the face read its encoding from its port:
-  `Client<P>`, `blocking::Client<P>`, `Publisher<W>`, `serve` and `Serve` bound
-  their port parameter on `port::Encoded`, every impl and function carries the
-  generated `where` clause over `P::Encoding`, and the face names no encoding. A
+  refuses every other form in a clause that a generated method evaluates, with a
+  `GenerateError` (the book lists the clauses that no method evaluates); the
+  face is emitted from a companion entry point (`generate_face`, since the
+  2026-10-10 amendment `generate_face_with` with an `encodings` list), while
+  `generate` stays exactly what it emitted before this story, following the
+  precedent ADR-0017 decision 1 set; a `Provider` method takes its argument by
+  reference, superseding the M1 design's by-value example, which cannot compile;
+  and a consumer-side send returns a correlation on success and `SendError` on
+  failure — the face's internal method since the 2026-09-26 amendment, whose
+  decision 6 gives the public call — closing a gap that design left open. The
+  2026-09-20 amendment makes that success half the call's own `Copy` correlation
+  newtype, one per command and per query, so a query's correlation cannot be
+  passed to an `ack`; and its decision 5 has a face hold its port by value, with
+  no lifetime parameter. The 2026-09-28 amendment bounds one poll of `serve` to
+  32 claims, after which the future wakes itself and is `Pending`; a frame loop
+  polls with `ridl_rt::task::flag_waker` to poll again in the same frame. A
+  second 2026-09-28 amendment adds decision 7: the face's fixed methods — `new`,
+  `next_event`, `commit`, `with_timeout`, `set_timeout` — are methods of the
+  four `ridl_rt::face` traits (`Bind`, `Events`, `Publish`, `Timeout`), the
+  derived `subscribe_<event>` and `invalidate_<signal>` are methods of two
+  traits generated inside each interface module (`Subscribe`, `Invalidate`), and
+  the member methods stay inherent, so a member may carry any of those names; a
+  generated `prelude` per interface puts the traits in scope with one `use`
+  line, and on a real collision the consumer writes the trait's path
+  (`<Client<_> as Bind>::new(port)`). The 2026-10-04 amendment adds decision 8:
+  `Bind::new` and `serve` compare the port's catalog with the interface's
+  `CATALOG` once, at the binding, and panic on a mismatch. A 2026-10-06
+  amendment records that the emitted client methods and event raise pass `None`
+  as the trace context (driftsys/ridl#752, #754). Binds every later story that
+  extends the Rust backend's interaction face, until superseded: E5.1, Epic 10,
+  and any later language backend that follows this precedent. Its 2026-10-10
+  amendment, on decisions 2, 6 and 7, emits the face only when the manifest's
+  `[backend.rust] encodings` names `flatbuffers` and reads every buffer from
+  `Payload::BUFFER` or `Sizes<FlatBuffers>`. A 2026-10-12 amendment, on
+  decisions 6 and 7, has the face read its encoding from its port: `Client<P>`,
+  `blocking::Client<P>`, `Publisher<W>`, `serve` and `Serve` bound their port
+  parameter on `port::Encoded`, every impl and function carries the generated
+  `where` clause over `P::Encoding`, and the face names no encoding. A
   2026-12-09 amendment, on decision 6, has a sent call resolve only to the
   outcome its port returns: the face keeps the deadline of the unsent phase and
   hands the deadline of a sent call to the port with `Caller::expire_at`

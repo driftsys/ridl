@@ -842,7 +842,8 @@ argument for it in the command case.
 - Positive: a `require`/`ensure` clause that cannot be translated fails loud, at
   generation time, with the clause's own source text in the message — never
   silently as a missing precondition check in the compiled face.
-- Negative: `generate_face_with` refuses packages with any unsupported clause.
+- Negative: `generate_face_with` refuses a package when a clause that a
+  generated method evaluates is unsupported.
 - Negative: `ridl --emit rust` does not emit the face, so nothing outside this
   backend's own test tree can generate one yet. This is deliberate (ADR-0018
   decision 15) and is expected to be revisited once Epic 10 Task 3 lands the
