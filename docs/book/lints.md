@@ -269,13 +269,13 @@ names 65,280 bytes as the largest payload of any kind. It defaults to `warn`,
 and a package can set it to `deny`. The limits are stated in
 [ADR-0030](../decisions/ADR-0030-transfer-and-bound-limits.md).
 
-`old-match-keyword` (TYPL-117) reports each `match` written as the keyword in a
-constraint, on every type. On `bytes`, which takes no pattern, the clause draws
-the error TYPL-226 too. The keyword is `matches`; `match` was its spelling
-before, and the compiler accepts it for one release. Both spellings have the
-same meaning and give the same output. `ridl fmt` rewrites every one, and an
-editor offers the same change as a quick fix. The next minor release removes the
-old spelling and this lint. See
+`old-match-keyword` (TYPL-117) reports each `match` written as the keyword where
+the grammar takes a pattern clause. On `bytes`, which takes no pattern, the
+clause draws the error TYPL-226 too. The keyword is `matches`; `match` was its
+spelling before, and the compiler accepts it for one release. Both spellings
+have the same meaning and give the same output. `ridl fmt` rewrites every one,
+and an editor offers the same change as a quick fix. The next minor release
+removes the old spelling and this lint. See
 [typl §17.7](../specification/typl-language-reference.md#177-value-rule-expressions--deferred-to-the-family-expr-core).
 
 `payload-above-ceiling` (RIDL-150) is retired, and its name is reserved: a
