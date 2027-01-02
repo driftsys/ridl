@@ -2593,17 +2593,50 @@ impl<'a> Parser<'a> {
     /// `Constraint = '[' … ']'` — see the module doc for the bound policy.
     fn constraint(&mut self, stringish: bool) {
         self.start(SyntaxKind::Constraint);
+        self.accept_old_match();
         self.bump(); // '['
         self.constraint_body(stringish);
         self.expect(SyntaxKind::RBracket);
         self.builder.finish_node();
     }
 
+    /// Makes each `match` between the brackets of the constraint that the
+    /// cursor opens a [`SyntaxKind::MatchesKw`] token, so the grammar after this
+    /// call handles one keyword. The token keeps its text: the lint TYPL-117 of
+    /// the checker and the formatter read it to find the old spelling. The
+    /// parser draws no diagnostic for it, because a [`SyntaxError`] is always an
+    /// error and the old spelling is a warning. A `match` before a `:` is a
+    /// field name after a constraint with no `]`, and stays a reserved word.
+    /// This goes when the old spelling is removed (typl reference §17.7).
+    fn accept_old_match(&mut self) {
+        for index in self.pos..self.tokens.len() {
+            let token = &self.tokens[index];
+            // A `:` or a `}` is in no constraint: this one has no `]`.
+            if matches!(
+                token.kind,
+                SyntaxKind::RBracket | SyntaxKind::Colon | SyntaxKind::RBrace
+            ) || is_top_level_start(token.kind)
+            {
+                break;
+            }
+            let next = self.tokens[index + 1..]
+                .iter()
+                .find(|token| !token.kind.is_trivia());
+            if token.kind == SyntaxKind::ReservedWord
+                && token.text == "match"
+                && next.is_none_or(|token| token.kind != SyntaxKind::Colon)
+            {
+                self.tokens[index].kind = SyntaxKind::MatchesKw;
+            }
+        }
+    }
+
     /// The three constraint shapes behind the brackets: a scalar range with
-    /// optional step, a length bound with match clauses, and bare match clauses.
+    /// optional step, a length bound with `matches` clauses, and bare `matches`
+    /// clauses.
     fn constraint_body(&mut self, stringish: bool) {
         match self.current() {
-            Some(SyntaxKind::MatchKw) => self.match_opt(),
+            Some(SyntaxKind::MatchesKw) => self.match_opt(),
             Some(SyntaxKind::DotDot) => {
                 // `[..max]` — an open lower bound is always the scalar shape.
                 self.bump();
@@ -2621,8 +2654,8 @@ impl<'a> Parser<'a> {
         let first_len = self.literal_len_at(0);
         match self.nth(first_len) {
             // A single literal with no `..` is always a length bound:
-            // `[17]`, `[8]`, `[17 match P]`.
-            Some(SyntaxKind::RBracket | SyntaxKind::MatchKw) | None => {
+            // `[17]`, `[8]`, `[17 matches P]`.
+            Some(SyntaxKind::RBracket | SyntaxKind::MatchesKw) | None => {
                 self.bound();
                 self.match_opt();
             }
@@ -2635,7 +2668,7 @@ impl<'a> Parser<'a> {
                     && !self.literal_is_float_at(first_len + 1)
                     && matches!(
                         after_second,
-                        Some(SyntaxKind::RBracket | SyntaxKind::MatchKw) | None
+                        Some(SyntaxKind::RBracket | SyntaxKind::MatchesKw) | None
                     );
                 if bound_shape {
                     self.bound();
@@ -2693,9 +2726,9 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `('match' match_pattern:Literal)*`
+    /// `('matches' match_pattern:Literal)*`
     fn match_opt(&mut self) {
-        while self.at(SyntaxKind::MatchKw) {
+        while self.at(SyntaxKind::MatchesKw) {
             self.bump();
             self.literal();
         }
@@ -4595,7 +4628,7 @@ interface I {{
                 "/abc",
             ),
             (
-                "package p\ntype A : string [8 match /abc\ntype B : boolean\n",
+                "package p\ntype A : string [8 matches /abc\ntype B : boolean\n",
                 "FORM-003",
                 "/abc",
             ),
@@ -4735,6 +4768,17 @@ interface I {{
             (Profile::Typl, "struct S { reserved: A, b: A }", "reserved"),
             (Profile::Typl, "enum S { step = 1, B = 2 }", "step"),
             (Profile::Typl, "enumset S { match = 1, B = 2 }", "match"),
+            (Profile::Typl, "struct S { match: A, b: A }", "match"),
+            (Profile::Typl, "struct S { matches: A, b: A }", "matches"),
+            (Profile::Typl, "enum S { matches = 1, B = 2 }", "matches"),
+            (Profile::Typl, "const matches = 1", "matches"),
+            (Profile::Typl, "const match = 1", "match"),
+            (Profile::Ridl, "interface S { matches: Other }", "matches"),
+            (
+                Profile::Ridl,
+                "interface S { command f(matches: A, b: B) }",
+                "matches",
+            ),
             (Profile::Typl, "union S { struct: A, b: B }", "struct"),
             (Profile::Typl, "struct S { a: (const: A, b: B) }", "const"),
             (Profile::Ridl, "interface S { model: Other }", "model"),
@@ -4794,5 +4838,90 @@ interface I {{
     fn an_interaction_without_a_name_is_not_a_reserved_member_name() {
         let source = "package p\ninterface S { signal: A }\n";
         assert_eq!(codes_at(Profile::Ridl, source), [("FORM-101", ":")]);
+    }
+
+    /// The tree of `source` as kinds and token texts, with the constraint word
+    /// written as `matches`.
+    fn shape(source: &str, profile: Profile) -> Vec<String> {
+        let parse = parse(source, profile);
+        assert_eq!(parse.errors(), [], "{source}");
+        assert_eq!(parse.syntax().text().to_string(), source);
+        parse
+            .syntax()
+            .descendants_with_tokens()
+            .map(|element| match element {
+                rowan::NodeOrToken::Node(node) => format!("{:?}", node.kind()),
+                rowan::NodeOrToken::Token(token) if token.kind() == SyntaxKind::MatchesKw => {
+                    "MatchesKw".to_string()
+                }
+                rowan::NodeOrToken::Token(token) => format!("{:?} {}", token.kind(), token.text()),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn both_constraint_words_build_the_same_tree() {
+        for (profile, source) in [
+            (Profile::Typl, "type A : string [17 matches P]"),
+            (Profile::Typl, r"type A : string [1..8 matches /a\/[\]]/]"),
+            (
+                Profile::Typl,
+                "type A : string [1..8 matches /a/ matches P]",
+            ),
+            (Profile::Typl, "type A : string [matches /a/ matches P]"),
+            (Profile::Typl, "type A : string [8 /* c */ matches /a/]"),
+            (
+                Profile::Ridl,
+                "struct S { a : string [3..3 matches /a/], b : A }",
+            ),
+        ] {
+            let source = format!("package p\n{source}\n");
+            let shape_of_new = shape(&source, profile);
+            assert!(shape_of_new.contains(&"MatchesKw".to_string()), "{source}");
+            let old = source.replace("matches", "match");
+            assert_eq!(shape(&old, profile), shape_of_new, "{old}");
+        }
+    }
+
+    // The old word is a keyword only between the brackets of its constraint:
+    // an unclosed one does not change a word of the next declaration.
+    #[test]
+    fn match_outside_a_constraint_is_only_a_reserved_word() {
+        assert_eq!(
+            codes_at(Profile::Typl, "package p\nmatch x { A -> 1 }\n"),
+            [("FORM-102", "match")]
+        );
+        assert_eq!(
+            codes_at(Profile::Ridl, "package p\nmatch x { A -> 1 }\n"),
+            [("RIDL-403", "match")]
+        );
+        for source in [
+            "package p\ntype A : string [8\nstruct match { a: A }\n",
+            "package p\nstruct S { a : string [3, b : A, match : A }\n",
+            "package p\nstruct S { a : string [3, match : string }\n",
+            "package p\nstruct S { a : string [3, b : A match /a/ }\n",
+            "package p\ntype A : string [3] match /a/\n",
+            "package p\nstruct S { a : string [3 } match\n",
+            "package p\nstruct S { a : string [3], match : A }\n",
+            "package p\ntype A : string [3 case /a/]\n",
+        ] {
+            assert!(
+                parse(source, Profile::Typl)
+                    .syntax()
+                    .descendants_with_tokens()
+                    .all(|element| element.kind() != SyntaxKind::MatchesKw),
+                "{source}"
+            );
+        }
+        let field = "package p\nstruct S { a : string [3, match : string }\n";
+        assert!(codes_at(Profile::Typl, field).contains(&("FORM-105", "match")));
+        // The end of the file closes nothing, and the word is still the keyword.
+        let unfinished = parse("package p\ntype A : string [8 match", Profile::Typl);
+        assert!(
+            unfinished
+                .syntax()
+                .descendants_with_tokens()
+                .any(|element| element.kind() == SyntaxKind::MatchesKw)
+        );
     }
 }

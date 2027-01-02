@@ -871,7 +871,7 @@ fn pre_match_baseline_with_a_clause_is_readable_and_reset_restarts_history() {
             } else {
                 ""
             };
-            let clause = if local_clause { " match /a/" } else { "" };
+            let clause = if local_clause { " matches /a/" } else { "" };
             dir.write("app.ridl", &format!("package app\ntype Code: string [1..8{clause}] = \"a\"\ninterface Probe {{ signal code: Code @10ms\n{extra}\n}}\n"));
             command(dir.path(), home.path(), &["lock"], 0);
             command(dir.path(), home.path(), &["baseline"], 0);

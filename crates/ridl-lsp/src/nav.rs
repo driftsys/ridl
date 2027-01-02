@@ -628,7 +628,7 @@ fn reference_at(token: &SyntaxToken, resolution: &Resolution) -> Option<Referenc
                 });
             }
             SyntaxKind::Literal => {
-                // A named-constant reference used as a bound or a `match`
+                // A named-constant reference used as a bound or a `matches`
                 // pattern is a bare `Ident` inside the literal.
                 return Some(Reference {
                     segments: vec![token.text().to_string()],

@@ -59,7 +59,7 @@ const TYPL_KEYWORDS: &[(&str, SyntaxKind)] = &[
     ("true", SyntaxKind::TrueKw),
     ("false", SyntaxKind::FalseKw),
     ("step", SyntaxKind::StepKw),
-    ("match", SyntaxKind::MatchKw),
+    ("matches", SyntaxKind::MatchesKw),
     ("reserved", SyntaxKind::ReservedKw),
     ("error", SyntaxKind::ErrorKw),
 ];
@@ -130,7 +130,7 @@ pub const FAMILY_RESERVED: &[&str] = &[
     "true",
     "false",
     "step",
-    "match",
+    "matches",
     "reserved",
     "error",
     // ridl.
@@ -150,13 +150,15 @@ pub const FAMILY_RESERVED: &[&str] = &[
     // expr core.
     "require",
     "ensure",
-    // rmdl.
+    // rmdl. `match` is its value dispatch; the pattern constraint keyword of
+    // typl is `matches` (typl reference §17.7).
     "model",
     "function",
     "let",
     "init",
     "last",
     "case",
+    "match",
     "if",
     "then",
     "else",
@@ -299,6 +301,20 @@ mod tests {
         assert_eq!(typl_keyword("signal"), None);
         // A plain identifier is neither.
         assert_eq!(typl_keyword("Speed"), None);
+    }
+
+    #[test]
+    fn matches_is_a_keyword_and_match_is_reserved_only() {
+        for profile in [Profile::Typl, Profile::Ridl, Profile::Rsdl] {
+            assert_eq!(
+                keyword_in(profile, "matches"),
+                Some(SyntaxKind::MatchesKw),
+                "{profile:?}"
+            );
+            assert_eq!(keyword_in(profile, "match"), None, "{profile:?}");
+        }
+        assert!(is_reserved("matches"));
+        assert!(is_reserved("match"));
     }
 
     #[test]

@@ -35,7 +35,7 @@
 //! - newline separators are canonical inside braces — separator commas are
 //!   removed, one member per line, two-space indentation, no trailing comma;
 //! - constraint spacing `[0.0..250.0 step 0.5]` — no spaces around `..`, single
-//!   spaces around `step` and `match`, tight brackets;
+//!   spaces around `step` and `matches`, tight brackets;
 //! - collections `[T; 8]` and `[K: V; 0..32]` — semicolon then space, tight
 //!   colon; tuples `(min: Speed, max: Speed)` — comma then space;
 //! - initialisers ` = value` spaced on both sides of `=`, likewise enum values
@@ -161,9 +161,12 @@ pub enum FormatOutcome {
 /// with any parse error yields [`FormatOutcome::ParseErrors`] and is not
 /// rewritten.
 pub fn format(text: &str, profile: Profile, options: &FormatOptions) -> FormatOutcome {
-    let parse = ridl_syntax::parse(text, profile);
+    let mut parse = ridl_syntax::parse(text, profile);
     if !parse.errors().is_empty() {
         return FormatOutcome::ParseErrors(parse.errors().to_vec());
+    }
+    if let Some(respelled) = respell_old_match(&parse.syntax()) {
+        parse = ridl_syntax::parse(&respelled, profile);
     }
     let Some(file) = SourceFile::cast(parse.syntax()) else {
         // `parse` always roots a `SourceFile`; this arm cannot be reached, but
@@ -171,6 +174,24 @@ pub fn format(text: &str, profile: Profile, options: &FormatOptions) -> FormatOu
         return FormatOutcome::Formatted(text.to_string());
     };
     FormatOutcome::Formatted(format_source_file(&file, options))
+}
+
+/// The source with each pattern constraint keyword written `match` changed to
+/// `matches`, or `None` when it has none. It runs before the layout, so a
+/// constraint that is emitted verbatim because of a comment is rewritten too.
+/// This goes when the old spelling is removed (typl reference §17.7).
+fn respell_old_match(root: &SyntaxNode) -> Option<String> {
+    let mut text = root.text().to_string();
+    let old: Vec<_> = root
+        .descendants_with_tokens()
+        .filter_map(NodeOrToken::into_token)
+        .filter(|token| token.kind() == SyntaxKind::MatchesKw && token.text() == "match")
+        .map(|token| std::ops::Range::<usize>::from(token.text_range()))
+        .collect();
+    for range in old.iter().rev() {
+        text.replace_range(range.clone(), "matches");
+    }
+    (!old.is_empty()).then_some(text)
 }
 
 // --- vertical layout -----------------------------------------------------
@@ -1674,7 +1695,7 @@ fn format_field_type(node: &SyntaxNode) -> Layout {
 // --- constraints ---------------------------------------------------------
 
 /// Renders a `[ … ]` constraint: tight brackets, no spaces around `..`, single
-/// spaces around `step` and `match`. Scalar endpoints are direct `Literal`
+/// spaces around `step` and `matches`. Scalar endpoints are direct `Literal`
 /// children; a length bound is a `Bound` child. A constraint carrying a comment
 /// is emitted verbatim so the comment survives (the never-drop-a-comment rule).
 fn format_constraint(node: &SyntaxNode) -> String {
@@ -1690,7 +1711,7 @@ fn format_constraint(node: &SyntaxNode) -> String {
                 SyntaxKind::RBracket => out.push(']'),
                 SyntaxKind::DotDot => out.push_str(".."),
                 SyntaxKind::StepKw => push_keyword(&mut out, "step"),
-                SyntaxKind::MatchKw => push_keyword(&mut out, "match"),
+                SyntaxKind::MatchesKw => push_keyword(&mut out, "matches"),
                 _ => {}
             },
         }
@@ -1699,7 +1720,7 @@ fn format_constraint(node: &SyntaxNode) -> String {
 }
 
 /// Appends a constraint keyword with a leading space, unless it opens the
-/// constraint (a bare `[match P]`), then a trailing space for its operand.
+/// constraint (a bare `[matches P]`), then a trailing space for its operand.
 fn push_keyword(out: &mut String, keyword: &str) {
     if !out.ends_with('[') {
         out.push(' ');
@@ -2596,11 +2617,62 @@ mod tests {
 
     #[test]
     fn several_match_clauses_are_spaced_and_idempotent() {
-        let input = "package p\ntype T:string[1..8 match /a/ match /b/]\n";
-        let expected = "package p\n\ntype T: string [1..8 match /a/ match /b/]\n";
+        let input = "package p\ntype T:string[1..8 matches /a/ matches /b/]\n";
+        let expected = "package p\n\ntype T: string [1..8 matches /a/ matches /b/]\n";
         let output = formatted(input);
         assert_eq!(output, expected);
         assert_eq!(formatted(&output), output);
+    }
+
+    /// `match` in a constraint becomes `matches` everywhere, a constraint and
+    /// a declaration kept verbatim because of a comment included; the same
+    /// letters in a comment, a string or a regex do not change.
+    #[test]
+    fn the_old_match_keyword_becomes_matches() {
+        for (profile, input, expected) in [
+            (
+                Profile::Typl,
+                "package p\ntype T:string[1..8 match /a/ match P]\n",
+                "package p\n\ntype T: string [1..8 matches /a/ matches P]\n",
+            ),
+            (
+                Profile::Typl,
+                "package p\ntype T: string [match /match a/]\n",
+                "package p\n\ntype T: string [matches /match a/]\n",
+            ),
+            (
+                Profile::Typl,
+                "package p\n\ntype T: string [1..8 /* match */ match /a/]\n",
+                "package p\n\ntype T: string [1..8 /* match */ matches /a/]\n",
+            ),
+            (
+                Profile::Typl,
+                "package p\n\ntype T: /* match */ string [1..8 match /a/] = \"match\"\n",
+                "package p\n\ntype T: /* match */ string [1..8 matches /a/] = \"match\"\n",
+            ),
+            (
+                Profile::Ridl,
+                "package p\n\n/// A match /a/.\nstruct S {\n  t: string [3..3 match /a/] // match /a/\n}\n",
+                "package p\n\n/// A match /a/.\nstruct S {\n  t: string [3..3 matches /a/] // match /a/\n}\n",
+            ),
+            (
+                Profile::Ridl,
+                "package p\ninterface I{\n    signal   s:string[1..8 match /a/]@10ms\n}\n",
+                "package p\n\ninterface I {\n  signal s: string [1..8 matches /a/] @10ms\n}\n",
+            ),
+        ] {
+            let FormatOutcome::Formatted(output) =
+                format(input, profile, &FormatOptions::default())
+            else {
+                panic!("{input:?} has parse errors");
+            };
+            assert_eq!(output, expected, "{input:?}");
+            assert_eq!(
+                format(&output, profile, &FormatOptions::default()),
+                FormatOutcome::Formatted(output.clone()),
+                "{input:?}"
+            );
+        }
     }
 
     #[test]

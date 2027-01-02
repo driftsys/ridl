@@ -4968,7 +4968,8 @@ fn a_renumbered_value_beside_an_added_one_is_breaking() {
     }
 }
 
-/// Two encodings of one match clause are no content change beside an addition.
+/// Two encodings of one `matches` clause are no content change beside an
+/// addition.
 #[test]
 #[allow(deprecated)]
 fn an_older_pattern_encoding_beside_an_added_field_is_compatible() {

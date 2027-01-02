@@ -685,8 +685,8 @@ fn constraint(
     }
 }
 
-/// Compare constraints with match clauses treated as a set of pattern text and
-/// constant name pairs. Names take part in equality, so adding, changing or
+/// Compare constraints with `matches` clauses treated as a set of pattern text
+/// and constant name pairs. Names take part in equality, so adding, changing or
 /// removing a name remains a reported change. Deprecated fields supply one
 /// clause only when `matches` is empty. Order and duplicates do not count;
 /// every other constraint field retains its protobuf equality semantics.
@@ -1694,8 +1694,8 @@ pub fn explain(category: Category) -> &'static str {
             "              parameters, including streams). Widened means min lowered\n",
             "              without shifting a stepped grid, max\n",
             "              raised, a length bound loosened,\n",
-            "              a step removed, a match pattern removed (by literal or by\n",
-            "              named constant), or the whole constraint dropped so the\n",
+            "              a step removed, a `matches` pattern removed (by literal or\n",
+            "              by named constant), or the whole constraint dropped so the\n",
             "              value is unbounded again\n",
             "  breaking    widened on a received value (signal, event, fixed or query\n",
             "              reply, both fallible arms and stream elements included),\n",
@@ -1704,8 +1704,8 @@ pub fn explain(category: Category) -> &'static str {
             "              Narrowed — min raised, max lowered, a length bound\n",
             "              tightened, a stepped grid shifted, a step added or changed\n",
             "              (divisibility between different steps is never\n",
-            "              proved), a match pattern added or rewritten (by literal or\n",
-            "              by named constant), or a constraint appearing where there\n",
+            "              proved), a `matches` pattern added or rewritten (by literal\n",
+            "              or by named constant), or a constraint appearing where there\n",
             "              was none, which bounds a previously unbounded value. A\n",
             "              composite body changed in place is breaking: the walk\n",
             "              does not say which member changed inside it\n",

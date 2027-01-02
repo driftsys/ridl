@@ -854,7 +854,7 @@ fn backing(backing: Option<&v2::Backing>) -> String {
 }
 
 /// The constraint clause of a type (`[0.0..250.0 step 0.5]`, `[0..256]`,
-/// `[..100]`, `match /.../`), or the empty string when there is no constraint.
+/// `[..100]`, `matches /.../`), or the empty string when there is no constraint.
 fn constraint(constraint: Option<&v2::Constraint>) -> String {
     let Some(constraint) = constraint else {
         return String::new();
@@ -877,9 +877,9 @@ fn constraint(constraint: Option<&v2::Constraint>) -> String {
     }
     for clause in ridl_ir::pattern::ir_match_clauses(constraint).clauses {
         if let Some(name) = clause.pattern_const {
-            parts.push(format!("match {name}"));
+            parts.push(format!("matches {name}"));
         } else if let Some(pattern) = clause.pattern {
-            parts.push(format!("match {pattern}"));
+            parts.push(format!("matches {pattern}"));
         }
     }
     if parts.is_empty() {
@@ -1790,6 +1790,6 @@ mod tests {
             ],
             ..Default::default()
         };
-        assert_eq!(constraint(Some(&c)), " [0..8] match /a/ match P");
+        assert_eq!(constraint(Some(&c)), " [0..8] matches /a/ matches P");
     }
 }

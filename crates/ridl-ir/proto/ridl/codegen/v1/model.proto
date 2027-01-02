@@ -228,11 +228,11 @@ message Constraint {
   // Deprecated: the first clause of matches, still written and read
   // (IR specification §6).
   optional string pattern_const = 7 [deprecated = true];
-  // Every match clause, in source order.
+  // Every `matches` clause, in source order.
   repeated Match matches = 8;
 }
 
-// One `match` clause (typl §5.3).
+// One `matches` clause (typl §5.3).
 message Match {
   // The normalised pattern (ridl_ir::pattern), matched against the whole value.
   optional string pattern = 1;
@@ -1115,7 +1115,7 @@ message Rule {
     // The canonical UCUM unit.
     string unit = 12;
     Length length = 13;
-    // The regex source text of one string `match` clause; one rule per clause.
+    // The regex source text of one string `matches` clause; one rule per clause.
     string pattern = 14;
     CollectionBound collection_bound = 15;
     Timing timing = 16;

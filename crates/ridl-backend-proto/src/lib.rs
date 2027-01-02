@@ -1104,9 +1104,10 @@ fn constraint_comment(declared: &str, td: &v2::TypeDef) -> String {
 }
 
 /// The source form of a scalar constraint (typl §5.2–§5.5): the range
-/// bracket with its optional step, the length bracket, and the `match`
-/// pattern. The strings are canonical text already (ADR-0007 decision 9), so
-/// they are joined, never reformatted.
+/// bracket with its optional step, the length bracket, and the `matches`
+/// pattern, which the output spells `match`, the earlier keyword. The strings are
+/// canonical text already (ADR-0007 decision 9), so they are joined, never
+/// reformatted.
 fn render_constraint(constraint: &v2::Constraint) -> String {
     let mut parts = Vec::new();
     if constraint.min.is_some() || constraint.max.is_some() || constraint.step.is_some() {

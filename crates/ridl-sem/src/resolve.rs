@@ -837,7 +837,7 @@ fn collect_used_names(db: &dyn salsa::Database, files: &[InputFile]) -> HashSet<
         for node in source.syntax().descendants() {
             match node.kind() {
                 // A named constant used as a bound, an init value, an
-                // attribute value, or a `match` pattern is an `Ident` inside a
+                // attribute value, or a `matches` pattern is an `Ident` inside a
                 // `Literal`.
                 //
                 // A bare identifier inside a contract clause (`require` /

@@ -861,7 +861,7 @@ service Screen {
 }
 /// Ordinary text.
 struct Plain { value : boolean }
-type Tag : string [0..32 match /aCONTROLb/]
+type Tag : string [0..32 matches /aCONTROLb/]
 "#;
     let controls = ('\u{202a}'..='\u{202e}').chain('\u{2066}'..='\u{2069}');
     for control in controls {

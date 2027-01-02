@@ -577,7 +577,8 @@ fn spell_bound(min: u64, max: u64) -> String {
 /// length `[N]` or `[min..max]` (typl §5.3, §5.4), followed inside the
 /// brackets by `match` and the regex constant's name or the regex literal,
 /// which the IR keeps with its `/` delimiters. Empty when the constraint
-/// states nothing.
+/// states nothing. `match` is the earlier spelling of the keyword `matches`
+/// (typl §17.7); the descriptor text keeps it.
 fn spell_constraint(constraint: &Constraint) -> String {
     let mut parts = Vec::new();
     if constraint.min.is_some() || constraint.max.is_some() {

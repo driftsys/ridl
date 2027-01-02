@@ -8,7 +8,7 @@ import marine.nav.Speed as MarineSpeed
 internal type Frame : bytes [8]
 type Speed : km/h [0.0..250.0 step 0.5] = 0.0
 type Ratio : % [0.0..100.0 step 0.1]
-type Vin : string [17 match VIN_PATTERN]
+type Vin : string [17 matches VIN_PATTERN]
 const MAX_GEAR : integer = 6
 const VIN_PATTERN = /^[A-Z]\/[0-9]+$/
 const LABEL : string = "a\tb\n"

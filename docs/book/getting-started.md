@@ -404,11 +404,11 @@ type Severity: integer [0..5]
 type Enabled: boolean
 
 // string types — bounds are recommended everywhere and required on a boundary
-type ModelCode: string [3..6 match MODEL_PATTERN] = "ABC"
+type ModelCode: string [3..6 matches MODEL_PATTERN] = "ABC"
 
 type Notes: string [1..256] = "-"
 
-type Vin: string [17 match VIN_PATTERN] = "1HGCM82633A004352"
+type Vin: string [17 matches VIN_PATTERN] = "1HGCM82633A004352"
 ```
 
 Two details in that listing:
@@ -420,10 +420,10 @@ Two details in that listing:
   real arrives. It is derived automatically for most types: `false` for
   booleans, `0` for a number whose range contains it and the range minimum
   otherwise, and the empty value when a `string` or `bytes` bound allows
-  length 0. It cannot be derived for a `string` type carrying a `match` pattern,
-  or for a `string` or `bytes` type with a non-zero minimum length, so those
-  declare one — which is why `ModelCode`, `Notes` and `Vin` above do. Without a
-  declared init such a type draws a `TYPL-115` note. That note stays
+  length 0. It cannot be derived for a `string` type carrying a `matches`
+  pattern, or for a `string` or `bytes` type with a non-zero minimum length, so
+  those declare one — which is why `ModelCode`, `Notes` and `Vin` above do.
+  Without a declared init such a type draws a `TYPL-115` note. That note stays
   informational, always; what turns a missing init into an error is _using_ the
   type as a signal payload, and the error is `RIDL-109`, raised at the signal.
 
@@ -439,7 +439,7 @@ package, like any other domain type.
 
 ## Constants
 
-`const` declares a compile-time constant, reusable in range bounds, `match`
+`const` declares a compile-time constant, reusable in range bounds, `matches`
 patterns, init values, and contract expressions. The example declares numeric
 constants and two regex constants, `MODEL_PATTERN` and `VIN_PATTERN`:
 
@@ -467,7 +467,7 @@ struct GearState {
 
 See the
 [pattern language](../specification/typl-language-reference.md#27-regex-literals)
-for the meaning of regex constants and their use in `match` clauses.
+for the meaning of regex constants and their use in `matches` clauses.
 
 Constants are written `SCREAMING_SNAKE` by convention. The compiler does not
 enforce it — the lexer folds every case shape into one identifier kind, so a
@@ -844,9 +844,9 @@ struct DiagFilter {
 
 `FwBlock` draws a `TYPL-115` note: `bytes` with a minimum length above zero has
 no derivable init value, exactly as a `string` with a minimum length above zero
-or a `match` pattern does. The note is harmless here — a stream element is never
-a signal payload, so nothing ever asks it for an init — and the block's fence
-carries `allow=TYPL-115` to say so.
+or a `matches` pattern does. The note is harmless here — a stream element is
+never a signal payload, so nothing ever asks it for an init — and the block's
+fence carries `allow=TYPL-115` to say so.
 
 ```ridl
 package veh.cluster

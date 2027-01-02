@@ -408,9 +408,9 @@ it shows what `ridl check` reads:
   response bound of a `command` or `query`, the error type of a fallible
   `query`, and each `require` and `ensure` clause. A link in the doc is shown as
   a link to the target's file and line. Hover on a member used in a contract
-  clause shows that member. Each `match` clause contributes one `Rule.pattern`,
-  holding the author's literal with its delimiters, so hover and generated docs
-  retain the source spelling.
+  clause shows that member. Each `matches` clause contributes one
+  `Rule.pattern`, holding the author's literal with its delimiters, so hover and
+  generated docs retain the source spelling.
 - **Completion** items carry the doc of the item they insert, except the member
   items offered after `.` in a doc link. Inside a doc comment, `[` and `.`
   complete link targets, and `@` at the start of a line completes the four tags.

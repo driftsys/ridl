@@ -3,7 +3,7 @@ source: crates/ridl-syntax/tests/parser_corpus.rs
 expression: dump(&parsed)
 input_file: crates/ridl-syntax/test_data/parser/ok/appendix_a_ridl_std.typl
 ---
-SourceFile@0..2786
+SourceFile@0..2816
   PackageDecl@0..16
     PackageKw@0..7 "package"
     Whitespace@7..8 " "
@@ -106,7 +106,7 @@ SourceFile@0..2786
   Whitespace@508..510 "\n\n"
   DocComment@510..563 "/// RFC 4122 UUID — ..."
   Whitespace@563..564 "\n"
-  TypeDef@564..606
+  TypeDef@564..608
     TypeKw@564..568 "type"
     Whitespace@568..569 " "
     Name@569..573
@@ -117,544 +117,544 @@ SourceFile@0..2786
     PrimitiveType@576..582
       StringKw@576..582 "string"
     Whitespace@582..583 " "
-    Constraint@583..606
+    Constraint@583..608
       LBracket@583..584 "["
       Bound@584..586
         Literal@584..586
           IntNumber@584..586 "36"
       Whitespace@586..587 " "
-      MatchKw@587..592 "match"
-      Whitespace@592..593 " "
-      Literal@593..605
-        Ident@593..605 "UUID_PATTERN"
-      RBracket@605..606 "]"
-  Whitespace@606..608 "\n\n"
-  DocComment@608..662 "/// ULID — 26 chara ..."
-  Whitespace@662..663 "\n"
-  TypeDef@663..705
-    TypeKw@663..667 "type"
-    Whitespace@667..668 " "
-    Name@668..672
-      Ident@668..672 "Ulid"
-    Whitespace@672..673 " "
-    Colon@673..674 ":"
+      MatchesKw@587..594 "matches"
+      Whitespace@594..595 " "
+      Literal@595..607
+        Ident@595..607 "UUID_PATTERN"
+      RBracket@607..608 "]"
+  Whitespace@608..610 "\n\n"
+  DocComment@610..664 "/// ULID — 26 chara ..."
+  Whitespace@664..665 "\n"
+  TypeDef@665..709
+    TypeKw@665..669 "type"
+    Whitespace@669..670 " "
+    Name@670..674
+      Ident@670..674 "Ulid"
     Whitespace@674..675 " "
-    PrimitiveType@675..681
-      StringKw@675..681 "string"
-    Whitespace@681..682 " "
-    Constraint@682..705
-      LBracket@682..683 "["
-      Bound@683..685
-        Literal@683..685
-          IntNumber@683..685 "26"
-      Whitespace@685..686 " "
-      MatchKw@686..691 "match"
-      Whitespace@691..692 " "
-      Literal@692..704
-        Ident@692..704 "ULID_PATTERN"
-      RBracket@704..705 "]"
-  Whitespace@705..707 "\n\n"
-  LineComment@707..745 "// ---------- Network ..."
-  Whitespace@745..747 "\n\n"
-  DocComment@747..763 "/// RFC 3986 URI"
-  Whitespace@763..764 "\n"
-  TypeDef@764..811
-    TypeKw@764..768 "type"
-    Whitespace@768..769 " "
-    Name@769..772
-      Ident@769..772 "Uri"
-    Whitespace@772..775 "   "
-    Colon@775..776 ":"
-    Whitespace@776..777 " "
-    PrimitiveType@777..783
-      StringKw@777..783 "string"
-    Whitespace@783..784 " "
-    Constraint@784..811
-      LBracket@784..785 "["
-      Bound@785..792
-        Literal@785..786
-          IntNumber@785..786 "1"
-        DotDot@786..788 ".."
-        Literal@788..792
-          IntNumber@788..792 "2048"
-      Whitespace@792..793 " "
-      MatchKw@793..798 "match"
-      Whitespace@798..799 " "
-      Literal@799..810
-        Ident@799..810 "URI_PATTERN"
-      RBracket@810..811 "]"
-  Whitespace@811..813 "\n\n"
-  DocComment@813..831 "/// HTTP/HTTPS URL"
-  Whitespace@831..832 "\n"
-  TypeDef@832..879
-    TypeKw@832..836 "type"
-    Whitespace@836..837 " "
-    Name@837..840
-      Ident@837..840 "Url"
-    Whitespace@840..843 "   "
-    Colon@843..844 ":"
-    Whitespace@844..845 " "
-    PrimitiveType@845..851
-      StringKw@845..851 "string"
-    Whitespace@851..852 " "
-    Constraint@852..879
-      LBracket@852..853 "["
-      Bound@853..860
-        Literal@853..854
-          IntNumber@853..854 "1"
-        DotDot@854..856 ".."
-        Literal@856..860
-          IntNumber@856..860 "2048"
-      Whitespace@860..861 " "
-      MatchKw@861..866 "match"
+    Colon@675..676 ":"
+    Whitespace@676..677 " "
+    PrimitiveType@677..683
+      StringKw@677..683 "string"
+    Whitespace@683..684 " "
+    Constraint@684..709
+      LBracket@684..685 "["
+      Bound@685..687
+        Literal@685..687
+          IntNumber@685..687 "26"
+      Whitespace@687..688 " "
+      MatchesKw@688..695 "matches"
+      Whitespace@695..696 " "
+      Literal@696..708
+        Ident@696..708 "ULID_PATTERN"
+      RBracket@708..709 "]"
+  Whitespace@709..711 "\n\n"
+  LineComment@711..749 "// ---------- Network ..."
+  Whitespace@749..751 "\n\n"
+  DocComment@751..767 "/// RFC 3986 URI"
+  Whitespace@767..768 "\n"
+  TypeDef@768..817
+    TypeKw@768..772 "type"
+    Whitespace@772..773 " "
+    Name@773..776
+      Ident@773..776 "Uri"
+    Whitespace@776..779 "   "
+    Colon@779..780 ":"
+    Whitespace@780..781 " "
+    PrimitiveType@781..787
+      StringKw@781..787 "string"
+    Whitespace@787..788 " "
+    Constraint@788..817
+      LBracket@788..789 "["
+      Bound@789..796
+        Literal@789..790
+          IntNumber@789..790 "1"
+        DotDot@790..792 ".."
+        Literal@792..796
+          IntNumber@792..796 "2048"
+      Whitespace@796..797 " "
+      MatchesKw@797..804 "matches"
+      Whitespace@804..805 " "
+      Literal@805..816
+        Ident@805..816 "URI_PATTERN"
+      RBracket@816..817 "]"
+  Whitespace@817..819 "\n\n"
+  DocComment@819..837 "/// HTTP/HTTPS URL"
+  Whitespace@837..838 "\n"
+  TypeDef@838..887
+    TypeKw@838..842 "type"
+    Whitespace@842..843 " "
+    Name@843..846
+      Ident@843..846 "Url"
+    Whitespace@846..849 "   "
+    Colon@849..850 ":"
+    Whitespace@850..851 " "
+    PrimitiveType@851..857
+      StringKw@851..857 "string"
+    Whitespace@857..858 " "
+    Constraint@858..887
+      LBracket@858..859 "["
+      Bound@859..866
+        Literal@859..860
+          IntNumber@859..860 "1"
+        DotDot@860..862 ".."
+        Literal@862..866
+          IntNumber@862..866 "2048"
       Whitespace@866..867 " "
-      Literal@867..878
-        Ident@867..878 "URL_PATTERN"
-      RBracket@878..879 "]"
-  Whitespace@879..881 "\n\n"
-  DocComment@881..911 "/// Email address — ..."
-  Whitespace@911..912 "\n"
-  TypeDef@912..960
-    TypeKw@912..916 "type"
-    Whitespace@916..917 " "
-    Name@917..922
-      Ident@917..922 "Email"
-    Whitespace@922..923 " "
-    Colon@923..924 ":"
+      MatchesKw@867..874 "matches"
+      Whitespace@874..875 " "
+      Literal@875..886
+        Ident@875..886 "URL_PATTERN"
+      RBracket@886..887 "]"
+  Whitespace@887..889 "\n\n"
+  DocComment@889..919 "/// Email address — ..."
+  Whitespace@919..920 "\n"
+  TypeDef@920..970
+    TypeKw@920..924 "type"
     Whitespace@924..925 " "
-    PrimitiveType@925..931
-      StringKw@925..931 "string"
-    Whitespace@931..932 " "
-    Constraint@932..960
-      LBracket@932..933 "["
-      Bound@933..939
-        Literal@933..934
-          IntNumber@933..934 "1"
-        DotDot@934..936 ".."
-        Literal@936..939
-          IntNumber@936..939 "254"
-      Whitespace@939..940 " "
-      MatchKw@940..945 "match"
-      Whitespace@945..946 " "
-      Literal@946..959
-        Ident@946..959 "EMAIL_PATTERN"
-      RBracket@959..960 "]"
-  Whitespace@960..962 "\n\n"
-  DocComment@962..1006 "/// IPv4 address —  ..."
-  Whitespace@1006..1007 "\n"
-  TypeDef@1007..1053
-    TypeKw@1007..1011 "type"
-    Whitespace@1011..1012 " "
-    Name@1012..1016
-      Ident@1012..1016 "IpV4"
-    Whitespace@1016..1018 "  "
-    Colon@1018..1019 ":"
-    Whitespace@1019..1020 " "
-    PrimitiveType@1020..1026
-      StringKw@1020..1026 "string"
-    Whitespace@1026..1027 " "
-    Constraint@1027..1053
-      LBracket@1027..1028 "["
-      Bound@1028..1033
-        Literal@1028..1029
-          IntNumber@1028..1029 "7"
-        DotDot@1029..1031 ".."
-        Literal@1031..1033
-          IntNumber@1031..1033 "15"
-      Whitespace@1033..1034 " "
-      MatchKw@1034..1039 "match"
-      Whitespace@1039..1040 " "
-      Literal@1040..1052
-        Ident@1040..1052 "IPV4_PATTERN"
-      RBracket@1052..1053 "]"
-  Whitespace@1053..1055 "\n\n"
-  DocComment@1055..1071 "/// IPv6 address"
-  Whitespace@1071..1072 "\n"
-  TypeDef@1072..1118
-    TypeKw@1072..1076 "type"
-    Whitespace@1076..1077 " "
-    Name@1077..1081
-      Ident@1077..1081 "IpV6"
-    Whitespace@1081..1083 "  "
-    Colon@1083..1084 ":"
-    Whitespace@1084..1085 " "
-    PrimitiveType@1085..1091
-      StringKw@1085..1091 "string"
-    Whitespace@1091..1092 " "
-    Constraint@1092..1118
-      LBracket@1092..1093 "["
-      Bound@1093..1098
-        Literal@1093..1094
-          IntNumber@1093..1094 "2"
-        DotDot@1094..1096 ".."
-        Literal@1096..1098
-          IntNumber@1096..1098 "39"
-      Whitespace@1098..1099 " "
-      MatchKw@1099..1104 "match"
-      Whitespace@1104..1105 " "
-      Literal@1105..1117
-        Ident@1105..1117 "IPV6_PATTERN"
-      RBracket@1117..1118 "]"
-  Whitespace@1118..1120 "\n\n"
-  LineComment@1120..1165 "// ---------- General ..."
-  Whitespace@1165..1167 "\n\n"
-  DocComment@1167..1236 "/// Short human-reada ..."
-  Whitespace@1236..1237 "\n"
-  TypeDef@1237..1286
-    TypeKw@1237..1241 "type"
-    Whitespace@1241..1242 " "
-    Name@1242..1247
-      Ident@1242..1247 "Label"
-    Whitespace@1247..1250 "   "
-    Colon@1250..1251 ":"
-    Whitespace@1251..1252 " "
-    PrimitiveType@1252..1258
-      StringKw@1252..1258 "string"
-    Whitespace@1258..1259 " "
-    Constraint@1259..1286
-      LBracket@1259..1260 "["
-      Bound@1260..1265
-        Literal@1260..1261
-          IntNumber@1260..1261 "1"
-        DotDot@1261..1263 ".."
-        Literal@1263..1265
-          IntNumber@1263..1265 "64"
-      Whitespace@1265..1266 " "
-      MatchKw@1266..1271 "match"
-      Whitespace@1271..1272 " "
-      Literal@1272..1285
-        Ident@1272..1285 "ASCII_PATTERN"
-      RBracket@1285..1286 "]"
-  Whitespace@1286..1288 "\n\n"
-  DocComment@1288..1334 "/// Human-readable na ..."
-  Whitespace@1334..1335 "\n"
-  TypeDef@1335..1385
-    TypeKw@1335..1339 "type"
-    Whitespace@1339..1340 " "
-    Name@1340..1344
-      Ident@1340..1344 "Name"
-    Whitespace@1344..1348 "    "
-    Colon@1348..1349 ":"
-    Whitespace@1349..1350 " "
-    PrimitiveType@1350..1356
-      StringKw@1350..1356 "string"
-    Whitespace@1356..1357 " "
-    Constraint@1357..1385
-      LBracket@1357..1358 "["
-      Bound@1358..1364
-        Literal@1358..1359
-          IntNumber@1358..1359 "1"
-        DotDot@1359..1361 ".."
-        Literal@1361..1364
-          IntNumber@1361..1364 "128"
-      Whitespace@1364..1365 " "
-      MatchKw@1365..1370 "match"
-      Whitespace@1370..1371 " "
-      Literal@1371..1384
-        Ident@1371..1384 "ASCII_PATTERN"
-      RBracket@1384..1385 "]"
-  Whitespace@1385..1387 "\n\n"
-  DocComment@1387..1442 "/// Short message or  ..."
-  Whitespace@1442..1443 "\n"
-  TypeDef@1443..1493
-    TypeKw@1443..1447 "type"
-    Whitespace@1447..1448 " "
-    Name@1448..1455
-      Ident@1448..1455 "Message"
-    Whitespace@1455..1456 " "
-    Colon@1456..1457 ":"
-    Whitespace@1457..1458 " "
-    PrimitiveType@1458..1464
-      StringKw@1458..1464 "string"
-    Whitespace@1464..1465 " "
-    Constraint@1465..1493
-      LBracket@1465..1466 "["
-      Bound@1466..1472
-        Literal@1466..1467
-          IntNumber@1466..1467 "1"
-        DotDot@1467..1469 ".."
-        Literal@1469..1472
-          IntNumber@1469..1472 "256"
-      Whitespace@1472..1473 " "
-      MatchKw@1473..1478 "match"
-      Whitespace@1478..1479 " "
-      Literal@1479..1492
-        Ident@1479..1492 "ASCII_PATTERN"
-      RBracket@1492..1493 "]"
-  Whitespace@1493..1495 "\n\n"
-  LineComment@1495..1530 "// ---------- Time Ty ..."
-  Whitespace@1530..1532 "\n\n"
-  DocComment@1532..1597 "/// Absolute point in ..."
-  Whitespace@1597..1598 "\n"
-  DocComment@1598..1666 "/// int64 microsecond ..."
-  Whitespace@1666..1667 "\n"
-  DocComment@1667..1737 "/// Continuous and le ..."
-  Whitespace@1737..1738 "\n"
-  DocComment@1738..1761 "/// presentation edges."
-  Whitespace@1761..1762 "\n"
-  TypeDef@1762..1811
-    TypeKw@1762..1766 "type"
-    Whitespace@1766..1767 " "
-    Name@1767..1776
-      Ident@1767..1776 "Timestamp"
-    Whitespace@1776..1777 " "
-    Colon@1777..1778 ":"
-    Whitespace@1778..1779 " "
-    PrimitiveType@1779..1786
-      IntegerKw@1779..1786 "integer"
+    Name@925..930
+      Ident@925..930 "Email"
+    Whitespace@930..931 " "
+    Colon@931..932 ":"
+    Whitespace@932..933 " "
+    PrimitiveType@933..939
+      StringKw@933..939 "string"
+    Whitespace@939..940 " "
+    Constraint@940..970
+      LBracket@940..941 "["
+      Bound@941..947
+        Literal@941..942
+          IntNumber@941..942 "1"
+        DotDot@942..944 ".."
+        Literal@944..947
+          IntNumber@944..947 "254"
+      Whitespace@947..948 " "
+      MatchesKw@948..955 "matches"
+      Whitespace@955..956 " "
+      Literal@956..969
+        Ident@956..969 "EMAIL_PATTERN"
+      RBracket@969..970 "]"
+  Whitespace@970..972 "\n\n"
+  DocComment@972..1016 "/// IPv4 address —  ..."
+  Whitespace@1016..1017 "\n"
+  TypeDef@1017..1065
+    TypeKw@1017..1021 "type"
+    Whitespace@1021..1022 " "
+    Name@1022..1026
+      Ident@1022..1026 "IpV4"
+    Whitespace@1026..1028 "  "
+    Colon@1028..1029 ":"
+    Whitespace@1029..1030 " "
+    PrimitiveType@1030..1036
+      StringKw@1030..1036 "string"
+    Whitespace@1036..1037 " "
+    Constraint@1037..1065
+      LBracket@1037..1038 "["
+      Bound@1038..1043
+        Literal@1038..1039
+          IntNumber@1038..1039 "7"
+        DotDot@1039..1041 ".."
+        Literal@1041..1043
+          IntNumber@1041..1043 "15"
+      Whitespace@1043..1044 " "
+      MatchesKw@1044..1051 "matches"
+      Whitespace@1051..1052 " "
+      Literal@1052..1064
+        Ident@1052..1064 "IPV4_PATTERN"
+      RBracket@1064..1065 "]"
+  Whitespace@1065..1067 "\n\n"
+  DocComment@1067..1083 "/// IPv6 address"
+  Whitespace@1083..1084 "\n"
+  TypeDef@1084..1132
+    TypeKw@1084..1088 "type"
+    Whitespace@1088..1089 " "
+    Name@1089..1093
+      Ident@1089..1093 "IpV6"
+    Whitespace@1093..1095 "  "
+    Colon@1095..1096 ":"
+    Whitespace@1096..1097 " "
+    PrimitiveType@1097..1103
+      StringKw@1097..1103 "string"
+    Whitespace@1103..1104 " "
+    Constraint@1104..1132
+      LBracket@1104..1105 "["
+      Bound@1105..1110
+        Literal@1105..1106
+          IntNumber@1105..1106 "2"
+        DotDot@1106..1108 ".."
+        Literal@1108..1110
+          IntNumber@1108..1110 "39"
+      Whitespace@1110..1111 " "
+      MatchesKw@1111..1118 "matches"
+      Whitespace@1118..1119 " "
+      Literal@1119..1131
+        Ident@1119..1131 "IPV6_PATTERN"
+      RBracket@1131..1132 "]"
+  Whitespace@1132..1134 "\n\n"
+  LineComment@1134..1179 "// ---------- General ..."
+  Whitespace@1179..1181 "\n\n"
+  DocComment@1181..1250 "/// Short human-reada ..."
+  Whitespace@1250..1251 "\n"
+  TypeDef@1251..1302
+    TypeKw@1251..1255 "type"
+    Whitespace@1255..1256 " "
+    Name@1256..1261
+      Ident@1256..1261 "Label"
+    Whitespace@1261..1264 "   "
+    Colon@1264..1265 ":"
+    Whitespace@1265..1266 " "
+    PrimitiveType@1266..1272
+      StringKw@1266..1272 "string"
+    Whitespace@1272..1273 " "
+    Constraint@1273..1302
+      LBracket@1273..1274 "["
+      Bound@1274..1279
+        Literal@1274..1275
+          IntNumber@1274..1275 "1"
+        DotDot@1275..1277 ".."
+        Literal@1277..1279
+          IntNumber@1277..1279 "64"
+      Whitespace@1279..1280 " "
+      MatchesKw@1280..1287 "matches"
+      Whitespace@1287..1288 " "
+      Literal@1288..1301
+        Ident@1288..1301 "ASCII_PATTERN"
+      RBracket@1301..1302 "]"
+  Whitespace@1302..1304 "\n\n"
+  DocComment@1304..1350 "/// Human-readable na ..."
+  Whitespace@1350..1351 "\n"
+  TypeDef@1351..1403
+    TypeKw@1351..1355 "type"
+    Whitespace@1355..1356 " "
+    Name@1356..1360
+      Ident@1356..1360 "Name"
+    Whitespace@1360..1364 "    "
+    Colon@1364..1365 ":"
+    Whitespace@1365..1366 " "
+    PrimitiveType@1366..1372
+      StringKw@1366..1372 "string"
+    Whitespace@1372..1373 " "
+    Constraint@1373..1403
+      LBracket@1373..1374 "["
+      Bound@1374..1380
+        Literal@1374..1375
+          IntNumber@1374..1375 "1"
+        DotDot@1375..1377 ".."
+        Literal@1377..1380
+          IntNumber@1377..1380 "128"
+      Whitespace@1380..1381 " "
+      MatchesKw@1381..1388 "matches"
+      Whitespace@1388..1389 " "
+      Literal@1389..1402
+        Ident@1389..1402 "ASCII_PATTERN"
+      RBracket@1402..1403 "]"
+  Whitespace@1403..1405 "\n\n"
+  DocComment@1405..1460 "/// Short message or  ..."
+  Whitespace@1460..1461 "\n"
+  TypeDef@1461..1513
+    TypeKw@1461..1465 "type"
+    Whitespace@1465..1466 " "
+    Name@1466..1473
+      Ident@1466..1473 "Message"
+    Whitespace@1473..1474 " "
+    Colon@1474..1475 ":"
+    Whitespace@1475..1476 " "
+    PrimitiveType@1476..1482
+      StringKw@1476..1482 "string"
+    Whitespace@1482..1483 " "
+    Constraint@1483..1513
+      LBracket@1483..1484 "["
+      Bound@1484..1490
+        Literal@1484..1485
+          IntNumber@1484..1485 "1"
+        DotDot@1485..1487 ".."
+        Literal@1487..1490
+          IntNumber@1487..1490 "256"
+      Whitespace@1490..1491 " "
+      MatchesKw@1491..1498 "matches"
+      Whitespace@1498..1499 " "
+      Literal@1499..1512
+        Ident@1499..1512 "ASCII_PATTERN"
+      RBracket@1512..1513 "]"
+  Whitespace@1513..1515 "\n\n"
+  LineComment@1515..1550 "// ---------- Time Ty ..."
+  Whitespace@1550..1552 "\n\n"
+  DocComment@1552..1617 "/// Absolute point in ..."
+  Whitespace@1617..1618 "\n"
+  DocComment@1618..1686 "/// int64 microsecond ..."
+  Whitespace@1686..1687 "\n"
+  DocComment@1687..1757 "/// Continuous and le ..."
+  Whitespace@1757..1758 "\n"
+  DocComment@1758..1781 "/// presentation edges."
+  Whitespace@1781..1782 "\n"
+  TypeDef@1782..1831
+    TypeKw@1782..1786 "type"
     Whitespace@1786..1787 " "
-    Constraint@1787..1811
-      LBracket@1787..1788 "["
-      Literal@1788..1789
-        IntNumber@1788..1789 "0"
-      DotDot@1789..1791 ".."
-      Literal@1791..1810
-        IntNumber@1791..1810 "9223372036854775807"
-      RBracket@1810..1811 "]"
-  Whitespace@1811..1813 "\n\n"
-  DocComment@1813..1854 "/// Elapsed time inte ..."
-  Whitespace@1854..1855 "\n"
-  TypeDef@1855..1901
-    TypeKw@1855..1859 "type"
-    Whitespace@1859..1860 " "
-    Name@1860..1868
-      Ident@1860..1868 "Duration"
-    Whitespace@1868..1870 "  "
-    Colon@1870..1871 ":"
-    Whitespace@1871..1872 " "
-    UnitExpr@1872..1874
-      Ident@1872..1874 "ms"
-    Whitespace@1874..1875 " "
-    Constraint@1875..1901
-      LBracket@1875..1876 "["
-      Literal@1876..1879
-        FloatNumber@1876..1879 "0.0"
-      DotDot@1879..1881 ".."
-      Literal@1881..1900
-        IntNumber@1881..1900 "9223372036854775807"
-      RBracket@1900..1901 "]"
-  Whitespace@1901..1903 "\n\n"
-  DocComment@1903..1944 "/// Calendar date — ..."
-  Whitespace@1944..1945 "\n"
-  TypeDef@1945..1996
-    TypeKw@1945..1949 "type"
-    Whitespace@1949..1950 " "
-    Name@1950..1954
-      Ident@1950..1954 "Date"
-    Whitespace@1954..1955 " "
-    Colon@1955..1956 ":"
-    Whitespace@1956..1957 " "
-    PrimitiveType@1957..1963
-      StringKw@1957..1963 "string"
-    Whitespace@1963..1964 " "
-    Constraint@1964..1996
-      LBracket@1964..1965 "["
-      Bound@1965..1967
-        Literal@1965..1967
-          IntNumber@1965..1967 "10"
-      Whitespace@1967..1968 " "
-      MatchKw@1968..1973 "match"
-      Whitespace@1973..1974 " "
-      Literal@1974..1995
-        Regex@1974..1995 "/^\\d{4}-\\d{2}-\\d{2}$/"
-      RBracket@1995..1996 "]"
-  Whitespace@1996..1998 "\n\n"
-  DocComment@1998..2035 "/// Time of day — I ..."
-  Whitespace@2035..2036 "\n"
-  TypeDef@2036..2094
-    TypeKw@2036..2040 "type"
-    Whitespace@2040..2041 " "
-    Name@2041..2050
-      Ident@2041..2050 "TimeOfDay"
-    Whitespace@2050..2051 " "
-    Colon@2051..2052 ":"
-    Whitespace@2052..2053 " "
-    PrimitiveType@2053..2059
-      StringKw@2053..2059 "string"
-    Whitespace@2059..2060 " "
-    Constraint@2060..2094
-      LBracket@2060..2061 "["
-      Bound@2061..2066
-        Literal@2061..2062
-          IntNumber@2061..2062 "8"
-        DotDot@2062..2064 ".."
-        Literal@2064..2066
-          IntNumber@2064..2066 "15"
-      Whitespace@2066..2067 " "
-      MatchKw@2067..2072 "match"
-      Whitespace@2072..2073 " "
-      Literal@2073..2093
-        Regex@2073..2093 "/^\\d{2}:\\d{2}:\\d{2}/"
-      RBracket@2093..2094 "]"
-  Whitespace@2094..2096 "\n\n"
-  LineComment@2096..2128 "// ---------- Version ..."
-  Whitespace@2128..2130 "\n\n"
-  DocComment@2130..2167 "/// Semantic version  ..."
-  Whitespace@2167..2168 "\n"
-  TypeDef@2168..2220
-    TypeKw@2168..2172 "type"
-    Whitespace@2172..2173 " "
-    Name@2173..2180
-      Ident@2173..2180 "Version"
-    Whitespace@2180..2181 " "
-    Colon@2181..2182 ":"
-    Whitespace@2182..2183 " "
-    PrimitiveType@2183..2189
-      StringKw@2183..2189 "string"
-    Whitespace@2189..2190 " "
-    Constraint@2190..2220
-      LBracket@2190..2191 "["
-      Bound@2191..2196
-        Literal@2191..2192
-          IntNumber@2191..2192 "5"
-        DotDot@2192..2194 ".."
-        Literal@2194..2196
-          IntNumber@2194..2196 "32"
-      Whitespace@2196..2197 " "
-      MatchKw@2197..2202 "match"
-      Whitespace@2202..2203 " "
-      Literal@2203..2219
-        Regex@2203..2219 "/^\\d+\\.\\d+\\.\\d+/"
-      RBracket@2219..2220 "]"
-  Whitespace@2220..2222 "\n\n"
-  LineComment@2222..2253 "// ---------- Locale  ..."
-  Whitespace@2253..2255 "\n\n"
-  DocComment@2255..2290 "/// ISO 3166-1 alpha- ..."
-  Whitespace@2290..2291 "\n"
-  TypeDef@2291..2339
-    TypeKw@2291..2295 "type"
-    Whitespace@2295..2296 " "
-    Name@2296..2307
-      Ident@2296..2307 "CountryCode"
-    Whitespace@2307..2308 " "
-    Colon@2308..2309 ":"
-    Whitespace@2309..2310 " "
-    PrimitiveType@2310..2316
-      StringKw@2310..2316 "string"
-    Whitespace@2316..2317 " "
-    Constraint@2317..2339
-      LBracket@2317..2318 "["
-      Bound@2318..2319
-        Literal@2318..2319
-          IntNumber@2318..2319 "2"
-      Whitespace@2319..2320 " "
-      MatchKw@2320..2325 "match"
-      Whitespace@2325..2326 " "
-      Literal@2326..2338
-        Regex@2326..2338 "/^[A-Z]{2}$/"
-      RBracket@2338..2339 "]"
-  Whitespace@2339..2341 "\n\n"
-  DocComment@2341..2412 "/// ISO 639-1 languag ..."
-  Whitespace@2412..2413 "\n"
-  TypeDef@2413..2477
-    TypeKw@2413..2417 "type"
-    Whitespace@2417..2418 " "
-    Name@2418..2430
-      Ident@2418..2430 "LanguageCode"
-    Whitespace@2430..2431 " "
-    Colon@2431..2432 ":"
-    Whitespace@2432..2433 " "
-    PrimitiveType@2433..2439
-      StringKw@2433..2439 "string"
-    Whitespace@2439..2440 " "
-    Constraint@2440..2477
-      LBracket@2440..2441 "["
-      Bound@2441..2445
-        Literal@2441..2442
-          IntNumber@2441..2442 "2"
-        DotDot@2442..2444 ".."
-        Literal@2444..2445
-          IntNumber@2444..2445 "5"
-      Whitespace@2445..2446 " "
-      MatchKw@2446..2451 "match"
-      Whitespace@2451..2452 " "
-      Literal@2452..2476
-        Regex@2452..2476 "/^[a-z]{2}(-[A-Z]{2})?$/"
-      RBracket@2476..2477 "]"
-  Whitespace@2477..2479 "\n\n"
-  LineComment@2479..2521 "// ---------- Crypto  ..."
-  Whitespace@2521..2523 "\n\n"
-  DocComment@2523..2552 "/// SHA-256 hash —  ..."
-  Whitespace@2552..2553 "\n"
-  TypeDef@2553..2582
-    TypeKw@2553..2557 "type"
-    Whitespace@2557..2558 " "
-    Name@2558..2568
-      Ident@2558..2568 "Sha256Hash"
-    Whitespace@2568..2570 "  "
-    Colon@2570..2571 ":"
-    Whitespace@2571..2572 " "
-    PrimitiveType@2572..2577
-      BytesKw@2572..2577 "bytes"
-    Whitespace@2577..2578 " "
-    Constraint@2578..2582
-      LBracket@2578..2579 "["
-      Bound@2579..2581
-        Literal@2579..2581
-          IntNumber@2579..2581 "32"
-      RBracket@2581..2582 "]"
-  Whitespace@2582..2584 "\n\n"
-  DocComment@2584..2613 "/// SHA-512 hash —  ..."
-  Whitespace@2613..2614 "\n"
-  TypeDef@2614..2643
-    TypeKw@2614..2618 "type"
-    Whitespace@2618..2619 " "
-    Name@2619..2629
-      Ident@2619..2629 "Sha512Hash"
-    Whitespace@2629..2631 "  "
-    Colon@2631..2632 ":"
-    Whitespace@2632..2633 " "
-    PrimitiveType@2633..2638
-      BytesKw@2633..2638 "bytes"
-    Whitespace@2638..2639 " "
-    Constraint@2639..2643
-      LBracket@2639..2640 "["
-      Bound@2640..2642
-        Literal@2640..2642
-          IntNumber@2640..2642 "64"
-      RBracket@2642..2643 "]"
-  Whitespace@2643..2645 "\n\n"
-  DocComment@2645..2693 "/// Generic cryptogra ..."
-  Whitespace@2693..2694 "\n"
-  TypeDef@2694..2723
-    TypeKw@2694..2698 "type"
-    Whitespace@2698..2699 " "
-    Name@2699..2708
-      Ident@2699..2708 "Signature"
-    Whitespace@2708..2711 "   "
-    Colon@2711..2712 ":"
-    Whitespace@2712..2713 " "
-    PrimitiveType@2713..2718
-      BytesKw@2713..2718 "bytes"
-    Whitespace@2718..2719 " "
-    Constraint@2719..2723
-      LBracket@2719..2720 "["
-      Bound@2720..2722
-        Literal@2720..2722
-          IntNumber@2720..2722 "64"
-      RBracket@2722..2723 "]"
-  Whitespace@2723..2725 "\n\n"
-  DocComment@2725..2750 "/// X.509 DER certifi ..."
-  Whitespace@2750..2751 "\n"
-  TypeDef@2751..2785
-    TypeKw@2751..2755 "type"
-    Whitespace@2755..2756 " "
-    Name@2756..2767
-      Ident@2756..2767 "Certificate"
-    Whitespace@2767..2768 " "
-    Colon@2768..2769 ":"
-    Whitespace@2769..2770 " "
-    PrimitiveType@2770..2775
-      BytesKw@2770..2775 "bytes"
-    Whitespace@2775..2776 " "
-    Constraint@2776..2785
-      LBracket@2776..2777 "["
-      Bound@2777..2784
-        Literal@2777..2778
-          IntNumber@2777..2778 "1"
-        DotDot@2778..2780 ".."
-        Literal@2780..2784
-          IntNumber@2780..2784 "4096"
-      RBracket@2784..2785 "]"
-  Whitespace@2785..2786 "\n"
+    Name@1787..1796
+      Ident@1787..1796 "Timestamp"
+    Whitespace@1796..1797 " "
+    Colon@1797..1798 ":"
+    Whitespace@1798..1799 " "
+    PrimitiveType@1799..1806
+      IntegerKw@1799..1806 "integer"
+    Whitespace@1806..1807 " "
+    Constraint@1807..1831
+      LBracket@1807..1808 "["
+      Literal@1808..1809
+        IntNumber@1808..1809 "0"
+      DotDot@1809..1811 ".."
+      Literal@1811..1830
+        IntNumber@1811..1830 "9223372036854775807"
+      RBracket@1830..1831 "]"
+  Whitespace@1831..1833 "\n\n"
+  DocComment@1833..1874 "/// Elapsed time inte ..."
+  Whitespace@1874..1875 "\n"
+  TypeDef@1875..1921
+    TypeKw@1875..1879 "type"
+    Whitespace@1879..1880 " "
+    Name@1880..1888
+      Ident@1880..1888 "Duration"
+    Whitespace@1888..1890 "  "
+    Colon@1890..1891 ":"
+    Whitespace@1891..1892 " "
+    UnitExpr@1892..1894
+      Ident@1892..1894 "ms"
+    Whitespace@1894..1895 " "
+    Constraint@1895..1921
+      LBracket@1895..1896 "["
+      Literal@1896..1899
+        FloatNumber@1896..1899 "0.0"
+      DotDot@1899..1901 ".."
+      Literal@1901..1920
+        IntNumber@1901..1920 "9223372036854775807"
+      RBracket@1920..1921 "]"
+  Whitespace@1921..1923 "\n\n"
+  DocComment@1923..1964 "/// Calendar date — ..."
+  Whitespace@1964..1965 "\n"
+  TypeDef@1965..2018
+    TypeKw@1965..1969 "type"
+    Whitespace@1969..1970 " "
+    Name@1970..1974
+      Ident@1970..1974 "Date"
+    Whitespace@1974..1975 " "
+    Colon@1975..1976 ":"
+    Whitespace@1976..1977 " "
+    PrimitiveType@1977..1983
+      StringKw@1977..1983 "string"
+    Whitespace@1983..1984 " "
+    Constraint@1984..2018
+      LBracket@1984..1985 "["
+      Bound@1985..1987
+        Literal@1985..1987
+          IntNumber@1985..1987 "10"
+      Whitespace@1987..1988 " "
+      MatchesKw@1988..1995 "matches"
+      Whitespace@1995..1996 " "
+      Literal@1996..2017
+        Regex@1996..2017 "/^\\d{4}-\\d{2}-\\d{2}$/"
+      RBracket@2017..2018 "]"
+  Whitespace@2018..2020 "\n\n"
+  DocComment@2020..2057 "/// Time of day — I ..."
+  Whitespace@2057..2058 "\n"
+  TypeDef@2058..2118
+    TypeKw@2058..2062 "type"
+    Whitespace@2062..2063 " "
+    Name@2063..2072
+      Ident@2063..2072 "TimeOfDay"
+    Whitespace@2072..2073 " "
+    Colon@2073..2074 ":"
+    Whitespace@2074..2075 " "
+    PrimitiveType@2075..2081
+      StringKw@2075..2081 "string"
+    Whitespace@2081..2082 " "
+    Constraint@2082..2118
+      LBracket@2082..2083 "["
+      Bound@2083..2088
+        Literal@2083..2084
+          IntNumber@2083..2084 "8"
+        DotDot@2084..2086 ".."
+        Literal@2086..2088
+          IntNumber@2086..2088 "15"
+      Whitespace@2088..2089 " "
+      MatchesKw@2089..2096 "matches"
+      Whitespace@2096..2097 " "
+      Literal@2097..2117
+        Regex@2097..2117 "/^\\d{2}:\\d{2}:\\d{2}/"
+      RBracket@2117..2118 "]"
+  Whitespace@2118..2120 "\n\n"
+  LineComment@2120..2152 "// ---------- Version ..."
+  Whitespace@2152..2154 "\n\n"
+  DocComment@2154..2191 "/// Semantic version  ..."
+  Whitespace@2191..2192 "\n"
+  TypeDef@2192..2246
+    TypeKw@2192..2196 "type"
+    Whitespace@2196..2197 " "
+    Name@2197..2204
+      Ident@2197..2204 "Version"
+    Whitespace@2204..2205 " "
+    Colon@2205..2206 ":"
+    Whitespace@2206..2207 " "
+    PrimitiveType@2207..2213
+      StringKw@2207..2213 "string"
+    Whitespace@2213..2214 " "
+    Constraint@2214..2246
+      LBracket@2214..2215 "["
+      Bound@2215..2220
+        Literal@2215..2216
+          IntNumber@2215..2216 "5"
+        DotDot@2216..2218 ".."
+        Literal@2218..2220
+          IntNumber@2218..2220 "32"
+      Whitespace@2220..2221 " "
+      MatchesKw@2221..2228 "matches"
+      Whitespace@2228..2229 " "
+      Literal@2229..2245
+        Regex@2229..2245 "/^\\d+\\.\\d+\\.\\d+/"
+      RBracket@2245..2246 "]"
+  Whitespace@2246..2248 "\n\n"
+  LineComment@2248..2279 "// ---------- Locale  ..."
+  Whitespace@2279..2281 "\n\n"
+  DocComment@2281..2316 "/// ISO 3166-1 alpha- ..."
+  Whitespace@2316..2317 "\n"
+  TypeDef@2317..2367
+    TypeKw@2317..2321 "type"
+    Whitespace@2321..2322 " "
+    Name@2322..2333
+      Ident@2322..2333 "CountryCode"
+    Whitespace@2333..2334 " "
+    Colon@2334..2335 ":"
+    Whitespace@2335..2336 " "
+    PrimitiveType@2336..2342
+      StringKw@2336..2342 "string"
+    Whitespace@2342..2343 " "
+    Constraint@2343..2367
+      LBracket@2343..2344 "["
+      Bound@2344..2345
+        Literal@2344..2345
+          IntNumber@2344..2345 "2"
+      Whitespace@2345..2346 " "
+      MatchesKw@2346..2353 "matches"
+      Whitespace@2353..2354 " "
+      Literal@2354..2366
+        Regex@2354..2366 "/^[A-Z]{2}$/"
+      RBracket@2366..2367 "]"
+  Whitespace@2367..2369 "\n\n"
+  DocComment@2369..2440 "/// ISO 639-1 languag ..."
+  Whitespace@2440..2441 "\n"
+  TypeDef@2441..2507
+    TypeKw@2441..2445 "type"
+    Whitespace@2445..2446 " "
+    Name@2446..2458
+      Ident@2446..2458 "LanguageCode"
+    Whitespace@2458..2459 " "
+    Colon@2459..2460 ":"
+    Whitespace@2460..2461 " "
+    PrimitiveType@2461..2467
+      StringKw@2461..2467 "string"
+    Whitespace@2467..2468 " "
+    Constraint@2468..2507
+      LBracket@2468..2469 "["
+      Bound@2469..2473
+        Literal@2469..2470
+          IntNumber@2469..2470 "2"
+        DotDot@2470..2472 ".."
+        Literal@2472..2473
+          IntNumber@2472..2473 "5"
+      Whitespace@2473..2474 " "
+      MatchesKw@2474..2481 "matches"
+      Whitespace@2481..2482 " "
+      Literal@2482..2506
+        Regex@2482..2506 "/^[a-z]{2}(-[A-Z]{2})?$/"
+      RBracket@2506..2507 "]"
+  Whitespace@2507..2509 "\n\n"
+  LineComment@2509..2551 "// ---------- Crypto  ..."
+  Whitespace@2551..2553 "\n\n"
+  DocComment@2553..2582 "/// SHA-256 hash —  ..."
+  Whitespace@2582..2583 "\n"
+  TypeDef@2583..2612
+    TypeKw@2583..2587 "type"
+    Whitespace@2587..2588 " "
+    Name@2588..2598
+      Ident@2588..2598 "Sha256Hash"
+    Whitespace@2598..2600 "  "
+    Colon@2600..2601 ":"
+    Whitespace@2601..2602 " "
+    PrimitiveType@2602..2607
+      BytesKw@2602..2607 "bytes"
+    Whitespace@2607..2608 " "
+    Constraint@2608..2612
+      LBracket@2608..2609 "["
+      Bound@2609..2611
+        Literal@2609..2611
+          IntNumber@2609..2611 "32"
+      RBracket@2611..2612 "]"
+  Whitespace@2612..2614 "\n\n"
+  DocComment@2614..2643 "/// SHA-512 hash —  ..."
+  Whitespace@2643..2644 "\n"
+  TypeDef@2644..2673
+    TypeKw@2644..2648 "type"
+    Whitespace@2648..2649 " "
+    Name@2649..2659
+      Ident@2649..2659 "Sha512Hash"
+    Whitespace@2659..2661 "  "
+    Colon@2661..2662 ":"
+    Whitespace@2662..2663 " "
+    PrimitiveType@2663..2668
+      BytesKw@2663..2668 "bytes"
+    Whitespace@2668..2669 " "
+    Constraint@2669..2673
+      LBracket@2669..2670 "["
+      Bound@2670..2672
+        Literal@2670..2672
+          IntNumber@2670..2672 "64"
+      RBracket@2672..2673 "]"
+  Whitespace@2673..2675 "\n\n"
+  DocComment@2675..2723 "/// Generic cryptogra ..."
+  Whitespace@2723..2724 "\n"
+  TypeDef@2724..2753
+    TypeKw@2724..2728 "type"
+    Whitespace@2728..2729 " "
+    Name@2729..2738
+      Ident@2729..2738 "Signature"
+    Whitespace@2738..2741 "   "
+    Colon@2741..2742 ":"
+    Whitespace@2742..2743 " "
+    PrimitiveType@2743..2748
+      BytesKw@2743..2748 "bytes"
+    Whitespace@2748..2749 " "
+    Constraint@2749..2753
+      LBracket@2749..2750 "["
+      Bound@2750..2752
+        Literal@2750..2752
+          IntNumber@2750..2752 "64"
+      RBracket@2752..2753 "]"
+  Whitespace@2753..2755 "\n\n"
+  DocComment@2755..2780 "/// X.509 DER certifi ..."
+  Whitespace@2780..2781 "\n"
+  TypeDef@2781..2815
+    TypeKw@2781..2785 "type"
+    Whitespace@2785..2786 " "
+    Name@2786..2797
+      Ident@2786..2797 "Certificate"
+    Whitespace@2797..2798 " "
+    Colon@2798..2799 ":"
+    Whitespace@2799..2800 " "
+    PrimitiveType@2800..2805
+      BytesKw@2800..2805 "bytes"
+    Whitespace@2805..2806 " "
+    Constraint@2806..2815
+      LBracket@2806..2807 "["
+      Bound@2807..2814
+        Literal@2807..2808
+          IntNumber@2807..2808 "1"
+        DotDot@2808..2810 ".."
+        Literal@2810..2814
+          IntNumber@2810..2814 "4096"
+      RBracket@2814..2815 "]"
+  Whitespace@2815..2816 "\n"
 errors: none

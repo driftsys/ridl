@@ -225,7 +225,7 @@ it: `Declaration`, `Field`, `EnumValue`, `Arm`, `Interface`, `Interaction`,
   `range`, `step`, `unit`, `length`, `pattern`, `collection_bound`, `timing`,
   `response_bound`, `errors` or `contract` (a `require` or an `ensure` clause).
   `rules` is filled on a `Declaration`, an `Interaction`, a `Field` and a
-  `Param`, and is empty on the other carriers. Each `match` clause contributes
+  `Param`, and is empty on the other carriers. Each `matches` clause contributes
   one `Rule.pattern` with the author's literal, including its delimiters.
 
 `Constraint.matches` holds one entry per clause, in source order. Its `pattern`

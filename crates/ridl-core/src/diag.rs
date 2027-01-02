@@ -404,7 +404,7 @@ diag_codes! {
         /// most 250 levels; quantifier bounds are compared as exact integers
         /// and a maximum below the minimum is refused. Emitted by the checker.
         TYPL_106 = "TYPL-106", Error,
-            "invalid regex syntax in `match` or a regex `const`";
+            "invalid regex syntax in `matches` or a regex `const`";
 
         /// A constant violates its declared type constraints, refers to no
         /// constant value or negates a non-numeric value (typl §6.1, §16.2).
@@ -438,6 +438,11 @@ diag_codes! {
         /// largest payload of any kind is 65,280 bytes.
         TYPL_116 = "TYPL-116", Warning,
             "`string`/`bytes` bound above what the largest payload of any kind can carry", lint = "bound-above-transfer";
+
+        /// The pattern constraint keyword written `match`, which `matches`
+        /// replaces (typl §16.2, §17.7). Warning. Emitted by the checker.
+        TYPL_117 = "TYPL-117", Warning,
+            "`match` written for the pattern constraint keyword `matches`", lint = "old-match-keyword";
 
         /// Array without explicit bounds (typl §16.3).
         TYPL_201 = "TYPL-201", Error,
@@ -538,7 +543,7 @@ diag_codes! {
         TYPL_219 = "TYPL-219", Error,
             "enumset bit position is not a number with an integer value";
 
-        /// A `match` pattern or regex `const` that the checker accepts and
+        /// A `matches` pattern or regex `const` that the checker accepts and
         /// the Rust `regex` crate cannot compile, such as one over the crate's
         /// size limit. Emitted by the checker.
         TYPL_220 = "TYPL-220", Error,
@@ -564,11 +569,11 @@ diag_codes! {
         TYPL_225 = "TYPL-225", Error,
             "enum value outside the `int32` range";
 
-        /// A `match` clause that cannot apply (typl §4.4, §5.4): a `match` on
-        /// `bytes`, or a `match` that names no constant or a constant that is
+        /// A `matches` clause that cannot apply (typl §4.4, §5.4): a `matches` on
+        /// `bytes`, or a `matches` that names no constant or a constant that is
         /// not a regex. No pattern would be checked. Emitted by the checker.
         TYPL_226 = "TYPL-226", Error,
-            "`match` clause that cannot apply";
+            "`matches` clause that cannot apply";
 
         /// A strict `enum` that declares no value, or a `union` that declares
         /// no arm (typl §8, §10): no value of the type exists. An `open enum`
@@ -2697,6 +2702,7 @@ mod tests {
             ("TYPL-103", "unbounded-length"),
             ("TYPL-115", "no-init-value"),
             ("TYPL-116", "bound-above-transfer"),
+            ("TYPL-117", "old-match-keyword"),
             ("TYPL-211", "duplicate-reserved"),
             ("TYPL-222", "inconsistent-unit"),
             ("TYPL-224", "duplicate-shape"),

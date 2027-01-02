@@ -14,6 +14,8 @@ pub mod expr_eval;
 pub mod init;
 /// The ridl lint pass — advisory codes over the interaction layer.
 pub mod lint;
+/// The lint on the old spelling of the pattern constraint keyword.
+mod old_match;
 /// Recognition of the typl I-Regexp pattern language.
 pub mod pattern;
 pub mod resolve;

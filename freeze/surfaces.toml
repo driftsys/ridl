@@ -44,10 +44,6 @@ name = "runtime-crates"
 baseline = "2a006fed2cf547c5532941b3197720961d916682"
 
 [[surface]]
-name = "keywords"
-baseline = "v0.10.0"
-
-[[surface]]
 name = "manifest"
 baseline = "4edf558aa886619b0338b9808d7fcae7514b3cf1"
 

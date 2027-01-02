@@ -125,7 +125,7 @@ Keywords **used** by the typl profile:
 package  import  as  internal
 type  const  struct  enum  enumset  union
 boolean  integer  float  string  bytes
-true  false  step  match  reserved  error
+true  false  step  matches  reserved  error
 ```
 
 `open` is a **contextual keyword**: it is a keyword only as the modifier that
@@ -147,11 +147,11 @@ built, `crates/ridl-syntax/src/keywords.rs`): ridl's `interface`, `service`,
 `signal`, `event`, `command`, `query` and `fixed` (family-neutral, ADR-0012
 decision 4); the expr-core words `require`, `ensure`; the ridl clause words
 `states` and `during` (general form §4.8); rmdl's `model`, `function`, `let`,
-`init`, `last`, `case`, `if`, `then`, `else`, `when`, `emit` (it also surfaces
-`signal`/`event` in signatures — same concepts, one registry entry each; `init`
-is rmdl's alone — the memory-seed keyword, needed because a flow has two
-equations; typl/ridl express init as bare `= value`; its ambient time values
-`now`/`dt` are _contextual identifiers, not keywords_; `pre`,
+`init`, `last`, `case`, `match`, `if`, `then`, `else`, `when`, `emit` (it also
+surfaces `signal`/`event` in signatures — same concepts, one registry entry
+each; `init` is rmdl's alone — the memory-seed keyword, needed because a flow
+has two equations; typl/ridl express init as bare `= value`; its ambient time
+values `now`/`dt` are _contextual identifiers, not keywords_; `pre`,
 `->`-as-followed-by, `node`, `returns`, `realizes`, and a surface `step`
 considered and rejected — models are contract-blind, so no `realizes`; `step`
 remains typl's quantization keyword alone), plus its reserved set `merge`,
@@ -276,7 +276,7 @@ FORM-002; write it `\n` or `\r`.
 
 The value of a string literal is its text with each escape replaced by the
 character it names. A length bound counts the characters of the value, or its
-UTF-8 bytes for `bytes`, a `match` clause tests the value, and the IR and the
+UTF-8 bytes for `bytes`, a `matches` clause tests the value, and the IR and the
 generated code hold it, with two exceptions where no escape is replaced:
 
 - The value of an rsdl backend key (rsdl §5, such as `vendor.note = "a\tb"`) is
@@ -321,26 +321,26 @@ nesting, write the smaller bound first, and complete the pattern's syntax.
 The following constructs are outside the accepted language. Replacements use
 explicit sets: they do not preserve the Unicode sets of every former engine.
 
-| Refused construct                                                             | Replacement                                                                                                                 |
-| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `^…$`, `\A…\z`, `\A…\Z`                                                       | Remove the anchors: the match covers the whole value.                                                                       |
-| `^…` with no end anchor                                                       | `….*` for a prefix followed by text that holds no line break.                                                               |
-| `…$` with no start anchor                                                     | `.*…` for a suffix preceded by text that holds no line break.                                                               |
-| `\d`, `\D`                                                                    | `[0-9]`, `[^0-9]`.                                                                                                          |
-| `\w`, `\W`                                                                    | `[0-9A-Za-z_]`, `[^0-9A-Za-z_]`.                                                                                            |
-| `\s`, `\S`                                                                    | `[ \t\n\r]`, `[^ \t\n\r]`.                                                                                                  |
-| `\b`, `\B`                                                                    | No word-boundary operator; write the boundary characters explicitly.                                                        |
-| `\uXXXX`, `\xXX`, identity or control escapes such as `\a`, `\cX`, `\0`, `\<` | Write the character itself; `[\x20-\x7E]` becomes `[ -~]`.                                                                  |
-| Lookahead or lookbehind                                                       | Write each condition as its own `match` clause, such as `match /.*X.*/ match /.*Y.*/` for a value that holds no line break. |
-| Backreferences (`\1` to `\9`, `\k`)                                           | Write the alternatives out.                                                                                                 |
-| Non-capturing or named groups (`(?:…)`, `(?<name>…)`, `(?P<…)`)               | Write a plain group `(…)`.                                                                                                  |
-| Lazy or possessive quantifiers (`*?`, `++`)                                   | Use a plain quantifier.                                                                                                     |
-| A quantifier after a quantifier (`a**`, `a{2}{3}`)                            | Use one quantifier, or group the repeated expression: `(a{2}){3}`.                                                          |
-| A hyphen after a class range (`[a-b-c]`)                                      | Write a hyphen first, last, or as `\-`: `[-a-bc]`, `[a-bc-]`, `[a-b\-c]`.                                                   |
-| Inline flags (`(?i)ab`)                                                       | Write each case in a class: `[Aa][Bb]`.                                                                                     |
-| POSIX classes (`[:alpha:]`)                                                   | Write an explicit range, such as `[a-z]`.                                                                                   |
-| Nested classes                                                                | Flatten the class; a literal `[` is `\[`.                                                                                   |
-| `{,n}`                                                                        | Supply a minimum: `{0,n}`.                                                                                                  |
+| Refused construct                                                             | Replacement                                                                                                                       |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `^…$`, `\A…\z`, `\A…\Z`                                                       | Remove the anchors: the match covers the whole value.                                                                             |
+| `^…` with no end anchor                                                       | `….*` for a prefix followed by text that holds no line break.                                                                     |
+| `…$` with no start anchor                                                     | `.*…` for a suffix preceded by text that holds no line break.                                                                     |
+| `\d`, `\D`                                                                    | `[0-9]`, `[^0-9]`.                                                                                                                |
+| `\w`, `\W`                                                                    | `[0-9A-Za-z_]`, `[^0-9A-Za-z_]`.                                                                                                  |
+| `\s`, `\S`                                                                    | `[ \t\n\r]`, `[^ \t\n\r]`.                                                                                                        |
+| `\b`, `\B`                                                                    | No word-boundary operator; write the boundary characters explicitly.                                                              |
+| `\uXXXX`, `\xXX`, identity or control escapes such as `\a`, `\cX`, `\0`, `\<` | Write the character itself; `[\x20-\x7E]` becomes `[ -~]`.                                                                        |
+| Lookahead or lookbehind                                                       | Write each condition as its own `matches` clause, such as `matches /.*X.*/ matches /.*Y.*/` for a value that holds no line break. |
+| Backreferences (`\1` to `\9`, `\k`)                                           | Write the alternatives out.                                                                                                       |
+| Non-capturing or named groups (`(?:…)`, `(?<name>…)`, `(?P<…)`)               | Write a plain group `(…)`.                                                                                                        |
+| Lazy or possessive quantifiers (`*?`, `++`)                                   | Use a plain quantifier.                                                                                                           |
+| A quantifier after a quantifier (`a**`, `a{2}{3}`)                            | Use one quantifier, or group the repeated expression: `(a{2}){3}`.                                                                |
+| A hyphen after a class range (`[a-b-c]`)                                      | Write a hyphen first, last, or as `\-`: `[-a-bc]`, `[a-bc-]`, `[a-b\-c]`.                                                         |
+| Inline flags (`(?i)ab`)                                                       | Write each case in a class: `[Aa][Bb]`.                                                                                           |
+| POSIX classes (`[:alpha:]`)                                                   | Write an explicit range, such as `[a-z]`.                                                                                         |
+| Nested classes                                                                | Flatten the class; a literal `[` is `\[`.                                                                                         |
+| `{,n}`                                                                        | Supply a minimum: `{0,n}`.                                                                                                        |
 
 Six spellings allowed by RFC 9485 are also refused because engine meanings would
 differ:
@@ -660,7 +660,7 @@ a rejected alternative of that record.
 
 ### 4.5 Bytes
 
-Bound is in bytes; constraint syntax mirrors `string` but has no `match`.
+Bound is in bytes; constraint syntax mirrors `string` but has no `matches`.
 Default `[0..256]` when unspecified (warning). As for `string` (§4.4), the
 default and TYPL-103 do not apply to a bare `bytes` as the element of a ridl
 stream (`<bytes>`, ridl §12.2): there the element has no bound, and the stream
@@ -720,20 +720,20 @@ Common automotive UCUM units: `km/h`, `Cel`, `N.m`, `/min`, `m/s2`, `bar`, `V`,
 ```ridl
 type Counter : integer [0..65535]
 type Gain    : float   [0.0..1.0 step 0.01]
-type Vin     : string  [17 match VIN_PATTERN]
+type Vin     : string  [17 matches VIN_PATTERN]
 type Frame   : bytes   [8]
 ```
 
 ### 5.3 String Constraint Syntax
 
-| Syntax                            | Meaning               |
-| --------------------------------- | --------------------- |
-| `string [N]`                      | exactly N characters  |
-| `string [min..max]`               | min to max characters |
-| `string [N match PATTERN]`        | exactly N, validated  |
-| `string [min..max match PATTERN]` | range with validation |
-| `string [min..]`                  | min to 256 characters |
-| `string [..max]`                  | 0 to max characters   |
+| Syntax                              | Meaning               |
+| ----------------------------------- | --------------------- |
+| `string [N]`                        | exactly N characters  |
+| `string [min..max]`                 | min to max characters |
+| `string [N matches PATTERN]`        | exactly N, validated  |
+| `string [min..max matches PATTERN]` | range with validation |
+| `string [min..]`                    | min to 256 characters |
+| `string [..max]`                    | 0 to max characters   |
 
 Each limit of a length is a whole number from 0 to 2⁶⁴−1, written as a literal
 or as the name of a numeric constant with an optional minus (§2.4). A limit
@@ -744,11 +744,11 @@ code, and the name of a constant that is not numeric is TYPL-105. The minimum is
 not above the maximum (TYPL-104). `[min..]` keeps the default maximum of 256, so
 a minimum above 256 written this way is also TYPL-104. An open-ended length is a
 written bound, so TYPL-103 is not reported for it. An open-ended length takes no
-`match` clause. A length takes no `step` clause: `step` quantizes floats (§4.3).
-On a length range (`min..max`, `min..` or `..max`) it is TYPL-105; after a
-single length `[N]` or after a `match` clause it is a parse error.
+`matches` clause. A length takes no `step` clause: `step` quantizes floats
+(§4.3). On a length range (`min..max`, `min..` or `..max`) it is TYPL-105; after
+a single length `[N]` or after a `matches` clause it is a parse error.
 
-A constraint takes `match` zero or more times after a length bound, and one or
+A constraint takes `matches` zero or more times after a length bound, and one or
 more times without a length bound. A value must match every clause. Clause order
 does not change which values match, and `ridl diff` ignores it. The IR keeps
 source order, and changing the order changes the catalog hash when the unit
@@ -756,9 +756,11 @@ reaches the type. Each clause references a named regex constant or an inline
 regex literal; a clause that names no constant, or a constant that is not a
 regex, or that puts a minus before a regex name, is TYPL-226. The example below
 requires a value that holds no line break (see [§2.7](#27-regex-literals)).
+[§17.7](#177-value-rule-expressions--deferred-to-the-family-expr-core) owns the
+keyword and the transition from its earlier spelling `match`.
 
 ```ridl
-type Token : string [8..64 match /.*[0-9].*/ match /.*[A-Z].*/]
+type Token : string [8..64 matches /.*[0-9].*/ matches /.*[A-Z].*/]
 ```
 
 See [§5.8](#58-init-values) for declared and derived init values.
@@ -774,7 +776,7 @@ See [§5.8](#58-init-values) for declared and derived init values.
 
 The limits follow the rules of a `string` length (§5.3).
 
-No `match` — bytes are opaque. A `match` clause on `bytes` is TYPL-226.
+No `matches` — bytes are opaque. A `matches` clause on `bytes` is TYPL-226.
 
 ### 5.5 Range Bounds
 
@@ -891,19 +893,19 @@ is needed to disambiguate it from the equation).
 
 **Derived** — when no `= value` is declared:
 
-| Type                      | Derived init                                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `boolean`                 | `false`                                                                                                 |
-| numeric / unit type       | `0` (or `0.0`) if admitted by both range and step, else the lower bound when declared                   |
-| `string` / `bytes`        | empty if the bounds admit length 0; **not derivable** otherwise                                         |
-| type with `match` pattern | **not derivable** (a pattern-valid value cannot be synthesised) — declare a `= value`                   |
-| `enum`                    | the value `0` if declared, else the lowest declared value                                               |
-| `enumset`                 | empty set                                                                                               |
-| `struct`                  | each field's init, recursively; optional fields absent                                                  |
-| `union`                   | first arm's init                                                                                        |
-| tuple                     | each field's init                                                                                       |
-| array                     | `min`-bound count of element inits (empty when `min = 0`)                                               |
-| map                       | empty when `min = 0`; one key/value init when `min = 1` and both are derivable; otherwise not derivable |
+| Type                        | Derived init                                                                                            |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `boolean`                   | `false`                                                                                                 |
+| numeric / unit type         | `0` (or `0.0`) if admitted by both range and step, else the lower bound when declared                   |
+| `string` / `bytes`          | empty if the bounds admit length 0; **not derivable** otherwise                                         |
+| type with `matches` pattern | **not derivable** (a pattern-valid value cannot be synthesised) — declare a `= value`                   |
+| `enum`                      | the value `0` if declared, else the lowest declared value                                               |
+| `enumset`                   | empty set                                                                                               |
+| `struct`                    | each field's init, recursively; optional fields absent                                                  |
+| `union`                     | first arm's init                                                                                        |
+| tuple                       | each field's init                                                                                       |
+| array                       | `min`-bound count of element inits (empty when `min = 0`)                                               |
+| map                         | empty when `min = 0`; one key/value init when `min = 1` and both are derivable; otherwise not derivable |
 
 For a numeric range with no lower bound whose upper bound is negative, derive
 the upper bound when no step is declared. With a step, derive the greatest grid
@@ -936,7 +938,7 @@ payload, ridl §4.4) and none is declared.
 ## 6. Constants
 
 `const` defines a named compile-time constant — package-scoped, importable, and
-reusable in range constraints, `match` patterns, and init (`= value`)
+reusable in range constraints, `matches` patterns, and init (`= value`)
 declarations. Higher profiles also use constants in `require`/`ensure`
 expressions.
 
@@ -981,9 +983,9 @@ struct GearState {
 
 ### 6.2 Regex Constants
 
-A `const` may hold a regex literal, reusable in `match` constraints. The pattern
-follows §2.7, and TYPL-106 or TYPL-220 is reported at the constant's
-declaration, not at each `match` that names it. The Rust backend emits the
+A `const` may hold a regex literal, reusable in `matches` constraints. The
+pattern follows §2.7, and TYPL-106 or TYPL-220 is reported at the constant's
+declaration, not at each `matches` that names it. The Rust backend emits the
 constant itself as text, not as a compiled pattern:
 
 ```ridl
@@ -992,8 +994,8 @@ const ASCII_PATTERN = /[ -~]+/
 ```
 
 ```ridl
-type Vin   : string [17 match VIN_PATTERN]
-type Email : string [1..254 match /[^@]+@[^@]+\.[^@]+/]
+type Vin   : string [17 matches VIN_PATTERN]
+type Email : string [1..254 matches /[^@]+@[^@]+\.[^@]+/]
 ```
 
 ---
@@ -1655,7 +1657,7 @@ scope is checked under, is in ridl §16.4.
 | TYPL-103 | `string`/`bytes` without explicit bounds — default `[0..256]` applied                                                                                                                                                                                                                                  | warning; error if active profile requires          |
 | TYPL-104 | range or length bound `min > max` — a `string` or `bytes` length, also where `[min..]` takes the default maximum of 256 (§5.3), or a count bound written as `min..max` with integers                                                                                                                   | error                                              |
 | TYPL-105 | `step` type mismatch, non-positive, or larger than the range — also a `step` on a `string` or `bytes` length, or a range, length or count bound that names a non-numeric constant                                                                                                                      | error                                              |
-| TYPL-106 | invalid regex syntax in `match` or a regex `const` — not an I-Regexp, or a refused construct (§2.7); an accepted pattern the Rust `regex` crate refuses is TYPL-220                                                                                                                                    | error                                              |
+| TYPL-106 | invalid regex syntax in `matches` or a regex `const` — not an I-Regexp, or a refused construct (§2.7); an accepted pattern the Rust `regex` crate refuses is TYPL-220                                                                                                                                  | error                                              |
 | TYPL-107 | regex contradicts declared character bound — not implemented: the compiler does not emit it                                                                                                                                                                                                            | warning                                            |
 | TYPL-108 | `const` value violates its declared type constraints — also a reference without a constant value (§6.1) or a minus on a non-numeric constant                                                                                                                                                           | error                                              |
 | TYPL-109 | init `= value` incompatible with the type or field constraints                                                                                                                                                                                                                                         | error                                              |
@@ -1664,6 +1666,7 @@ scope is checked under, is in ridl §16.4.
 | TYPL-112 | a concrete wire-width name (`uint8` … `float64`) written in source — width is inferred, not written (§5.6) — not implemented: the compiler does not emit it (§5.6 states what a width name draws)                                                                                                      | error                                              |
 | TYPL-115 | type has no derivable init value and no declared `= value` (§5.8)                                                                                                                                                                                                                                      | info — escalated by consumers that require an init |
 | TYPL-116 | `string`/`bytes` bound above what the largest payload of any kind can carry — a `string` bound above 16,256 characters or a `bytes` bound above 65,280 bytes (§4.4, §4.5), reported on the bound; the largest payload of any kind is 65,280 bytes                                                      | warning                                            |
+| TYPL-117 | `match` written for the pattern constraint keyword `matches` — accepted for one release, then removed (§17.7)                                                                                                                                                                                          | warning                                            |
 
 ### 16.3 Composites (TYPL-2xx)
 
@@ -1692,7 +1695,7 @@ scope is checked under, is in ridl §16.4.
 | TYPL-222 | one field name used with different units                                                                                                                                       | info     |
 | TYPL-224 | duplicate declaration shape                                                                                                                                                    | info     |
 | TYPL-225 | enum value outside the `int32` range (declared live values only)                                                                                                               | error    |
-| TYPL-226 | `match` clause that cannot apply — on `bytes` (§5.4), with a negated name or with a name that denotes no regex constant — numbered in this range, but not a composite          | error    |
+| TYPL-226 | `matches` clause that cannot apply — on `bytes` (§5.4), with a negated name or with a name that denotes no regex constant — numbered in this range, but not a composite        | error    |
 | TYPL-227 | strict enum or union declares no value or arm — a strict `enum` with no value, or a `union` with no arm                                                                        | error    |
 
 ### 16.4 Profile Boundary (TYPL-3xx)
@@ -1787,7 +1790,7 @@ container would add a surface with no projection, and every backend would
 flatten it back into an array.
 
 Uniqueness is instead a **constraint on an array**, alongside the range, `step`,
-length bound and `match`: enforced by the generated validator and carried as
+length bound and `matches`: enforced by the generated validator and carried as
 documentation on the wire targets. **Deferred to v0.2**, where the generated
 validator is the enforcement point.
 
@@ -1821,20 +1824,39 @@ grammar admits a bare unit atom after a number.
 ### 17.7 Value-Rule Expressions — deferred to the family `expr` core
 
 typl v0.1 constraints are deliberately closed-form: literal/const ranges,
-`step`, length bounds, and `match` patterns. Everything requiring a general
+`step`, length bounds, and `matches` patterns. Everything requiring a general
 expression language is deferred to the family `expr` core and will arrive with
 `require`/`ensure`: **(a)** arithmetic in constraint bounds
 (`[0.0..MAX_SPEED * 0.5]` — v0.1 bounds accept only literals and constant
 references, which may have a leading minus as in §2.4); **(b)** predicate
 constraints on a single value (`value % 2 == 0`); **(c)** regex matching as a
-predicate operator — declarative `match` on string types exists today; when expr
-lands, the **same `match` keyword** serves infix in predicates
-(`require vin match VIN_PATTERN`): one keyword, one concept (pattern
-conformance), two positions. (A `~` sigil was considered and rejected — the
-family is deliberately sigil-poor, and `match` reads as English to
-non-programmer audiences); **(d)** cross-field invariants on structs
-(`min <= max`) — the likely surface is a struct-level `invariant` block
-completing the Eiffel triad beside ridl's `require`/`ensure`.
+predicate operator — declarative `matches` on string types exists today; when
+expr lands, the **same `matches` keyword** serves infix in predicates
+(`require vin matches VIN_PATTERN`): one keyword, one concept (pattern
+conformance), two positions (the keyword decision below); **(d)** cross-field
+invariants on structs (`min <= max`) — the likely surface is a struct-level
+`invariant` block completing the Eiffel triad beside ridl's `require`/`ensure`.
+
+**The keyword of pattern conformance is `matches`** (decided 2027-01-01,
+driftsys/ridl#1676). It was `match` before. Each of the two words has one role:
+
+- `matches` is the general boolean test that a value conforms to a pattern. It
+  is not a word for regular expressions only, although a regex is the one
+  pattern a constraint takes today.
+- `match` stays in the family registry (§1.4) and is not a typl keyword. Its
+  only use is value dispatch in rmdl, which selects among several patterns.
+
+The negated predicate is written `!(x matches p)` (expr-core §3.2), so no second
+word or sigil is needed for it. A `~` sigil was considered and rejected: the
+family is deliberately sigil-poor, `matches` reads as English to non-programmer
+audiences, and `~` reads as "approximately" in a language of ranges and
+tolerances.
+
+The transition lasts for one release. In that release the compiler still accepts
+`match` in a constraint, where it means `matches`; each use draws TYPL-117
+(`old-match-keyword`), and `ridl fmt` rewrites it. The release after that
+removes the old spelling. `matches` is reserved in every profile from the start
+of the transition, so a declaration named `matches` needs a new name.
 
 Rationale for the deferral: closed-form constraints keep every typl type
 decidable for width inference and mechanically derivable into property-test
@@ -2068,38 +2090,38 @@ const ASCII_PATTERN = /[ -~]+/
 // ---------- Identity Types ----------
 
 /// RFC 4122 UUID — 36 characters including hyphens
-type Uuid : string [36 match UUID_PATTERN]
+type Uuid : string [36 matches UUID_PATTERN]
 
 /// ULID — 26 characters, lexicographically sortable
-type Ulid : string [26 match ULID_PATTERN]
+type Ulid : string [26 matches ULID_PATTERN]
 
 // ---------- Network Types ----------
 
 /// RFC 3986 URI
-type Uri   : string [1..2048 match URI_PATTERN]
+type Uri   : string [1..2048 matches URI_PATTERN]
 
 /// HTTP/HTTPS URL
-type Url   : string [1..2048 match URL_PATTERN]
+type Url   : string [1..2048 matches URL_PATTERN]
 
 /// Email address — RFC 5321
-type Email : string [1..254 match EMAIL_PATTERN]
+type Email : string [1..254 matches EMAIL_PATTERN]
 
 /// IPv4 address — dotted decimal notation
-type IpV4  : string [7..15 match IPV4_PATTERN]
+type IpV4  : string [7..15 matches IPV4_PATTERN]
 
 /// IPv6 address
-type IpV6  : string [2..39 match IPV6_PATTERN]
+type IpV6  : string [2..39 matches IPV6_PATTERN]
 
 // ---------- General String Types ----------
 
 /// Short human-readable label — ASCII printable, max 64 characters
-type Label   : string [1..64 match ASCII_PATTERN]
+type Label   : string [1..64 matches ASCII_PATTERN]
 
 /// Human-readable name — max 128 characters
-type Name    : string [1..128 match ASCII_PATTERN]
+type Name    : string [1..128 matches ASCII_PATTERN]
 
 /// Short message or description — max 256 characters
-type Message : string [1..256 match ASCII_PATTERN]
+type Message : string [1..256 matches ASCII_PATTERN]
 
 // ---------- Time Types ----------
 
@@ -2113,23 +2135,23 @@ type Timestamp : integer [0..9223372036854775807]
 type Duration  : ms [0.0..9223372036854775807]
 
 /// Calendar date — ISO 8601 YYYY-MM-DD
-type Date : string [10 match /[0-9]{4}-[0-9]{2}-[0-9]{2}/]
+type Date : string [10 matches /[0-9]{4}-[0-9]{2}-[0-9]{2}/]
 
 /// Time of day — ISO 8601 HH:MM:SS
-type TimeOfDay : string [8..15 match /[0-9]{2}:[0-9]{2}:[0-9]{2}.*/]
+type TimeOfDay : string [8..15 matches /[0-9]{2}:[0-9]{2}:[0-9]{2}.*/]
 
 // ---------- Version ----------
 
 /// Semantic version — SemVer 2.0.0
-type Version : string [5..32 match /[0-9]+\.[0-9]+\.[0-9]+.*/]
+type Version : string [5..32 matches /[0-9]+\.[0-9]+\.[0-9]+.*/]
 
 // ---------- Locale ----------
 
 /// ISO 3166-1 alpha-2 country code
-type CountryCode : string [2 match /[A-Z]{2}/]
+type CountryCode : string [2 matches /[A-Z]{2}/]
 
 /// ISO 639-1 language code with optional region — e.g. "en", "en-US"
-type LanguageCode : string [2..5 match /[a-z]{2}(-[A-Z]{2})?/]
+type LanguageCode : string [2..5 matches /[a-z]{2}(-[A-Z]{2})?/]
 
 // ---------- Crypto / Security ----------
 
@@ -2350,7 +2372,7 @@ per-deployment choice (an rsdl concern, not a type property).
 
 **Schema targets.** Because typl is a schema language, schema languages are
 themselves backends: **JSON Schema 2020-12** (each named type → `$defs` entry;
-ranges → `minimum`/`maximum`, step → `multipleOf`, a `match` →
+ranges → `minimum`/`maximum`, step → `multipleOf`, a `matches` →
 `pattern: "^(?:P)$"` with `P` the normalised pattern (§2.7), several clauses →
 `allOf` with one such pattern per clause, structs → closed objects with
 `additionalProperties: false`), **OpenAPI/AsyncAPI component schemas**,
@@ -2396,8 +2418,8 @@ constraint_spec
               = scalar ".." scalar ( "step" scalar )?
               | scalar ".."
               | ".." scalar
-              | bound ( "match" pattern )*
-              | ( "match" pattern )+
+              | bound ( "matches" pattern )*
+              | ( "matches" pattern )+
               ;
 
 pattern       = regex_lit | SCREAMING_SNAKE_ID ;
@@ -2511,7 +2533,7 @@ This specification is the successor, not a superset. The mapping:
 | kind `namespace` + `$.` relative refs + published tier  | `package` / `import` (ADR-0002 `ns` core)                           | superseded — packages give declared-once, absolute citation, and ownership corpus-wide                                                                               |
 | `int[0..300]`, `float[0..1.0]` postfix ranges           | `integer [0..300]`, `float [0.0..1.0 step s]`                       | kept in spirit; family `name : Type [constraint]` syntax; `step` added                                                                                               |
 | `string[3..6]`, `bytes[32]` length shapes               | `string [3..6]`, `bytes [32]`                                       | kept                                                                                                                                                                 |
-| `pattern /re/` shape                                    | `match /re/` inside the string constraint                           | merged into the constraint; named regex constants added                                                                                                              |
+| `pattern /re/` shape                                    | `matches /re/` inside the string constraint                         | merged into the constraint; named regex constants added                                                                                                              |
 | `'low' \| 'mid' \| 'high'` literal-union enums          | `enum` (integer-backed)                                             | **not carried over** — string enums are planned for v0.2 (§17.1)                                                                                                     |
 | `{ field: shape }` records                              | `struct`                                                            | kept; structs are named and closed                                                                                                                                   |
 | `element[](min..max)` arrays                            | `[T; min..max]`                                                     | kept; bounds made mandatory                                                                                                                                          |
@@ -2552,7 +2574,7 @@ stricter), ✗ not expressible (deliberate or open).
 | `exclusiveMinimum` / `exclusiveMaximum`                       | —                                                                                      | ✗ deliberate — not supported and not planned (§5.5)                                                                                                                           |
 | `multipleOf`                                                  | `step` (quantization anchored at range min)                                            | ✓                                                                                                                                                                             |
 | `minLength` / `maxLength`                                     | `string [min..max]`                                                                    | ✓                                                                                                                                                                             |
-| `pattern`                                                     | `match /re/` or named regex `const`                                                    | ✓ whole-value `pattern: "^(?:P)$"` over the normalised pattern (§2.7); several clauses map to `allOf`, one pattern per clause                                                 |
+| `pattern`                                                     | `matches /re/` or named regex `const`                                                  | ✓ whole-value `pattern: "^(?:P)$"` over the normalised pattern (§2.7); several clauses map to `allOf`, one pattern per clause                                                 |
 | `format` (uuid, email, uri, ipv4, date, …)                    | `ridl.std` named types (`Uuid`, `Email`, `Uri`, `IpV4`, `Date`, …)                     | ✓ and normative (JSON Schema `format` is annotation-only by default)                                                                                                          |
 | `contentEncoding` / `contentMediaType`                        | `bytes` + doc comment                                                                  | ≈ partial                                                                                                                                                                     |
 | `minItems` / `maxItems`                                       | `[T; min..max]`                                                                        | ✓ mandatory                                                                                                                                                                   |
@@ -2561,8 +2583,8 @@ stricter), ✗ not expressible (deliberate or open).
 | `contains` / `minContains` / `maxContains`                    | —                                                                                      | ✗ deliberate (validation logic, not shape)                                                                                                                                    |
 | `properties` + `required`                                     | `struct` fields; optional via `?` (required is the default)                            | ✓ inverted default, stricter                                                                                                                                                  |
 | `additionalProperties: false`                                 | implicit — structs are closed                                                          | ✓ by construction                                                                                                                                                             |
-| `additionalProperties: <schema>` / `patternProperties`        | bounded map `[K:V; min..max]` with `match`-constrained key type                        | ≈                                                                                                                                                                             |
-| `propertyNames`                                               | map key = named string type with `match`                                               | ✓                                                                                                                                                                             |
+| `additionalProperties: <schema>` / `patternProperties`        | bounded map `[K:V; min..max]` with `matches`-constrained key type                      | ≈                                                                                                                                                                             |
+| `propertyNames`                                               | map key = named string type with `matches`                                             | ✓                                                                                                                                                                             |
 | `minProperties` / `maxProperties`                             | map bounds                                                                             | ✓                                                                                                                                                                             |
 | `dependentRequired` / `dependentSchemas` / `if`/`then`/`else` | —                                                                                      | ✗ deliberate: conditional shape is undecidable for width inference and hostile to certification; cross-field invariants belong to `expr` contracts in higher profiles (§17.7) |
 | `enum` (numeric)                                              | `enum`                                                                                 | ✓                                                                                                                                                                             |
@@ -2629,11 +2651,11 @@ planned for v0.2: string enums (§17.1) and `uniqueItems` as an array constraint
 | **backing**                        | the primitive (or UCUM unit, itself float-backed) underneath a named type                                                                                                                                                                                           |
 | **unit type**                      | a named type whose backing is a UCUM unit expression (`km/h`, `Cel`) — carries dimensional identity into every layer                                                                                                                                                |
 | **UCUM**                           | Unified Code for Units of Measure — the unit vocabulary standard (also used by OpenTelemetry, HL7 FHIR)                                                                                                                                                             |
-| **constraint**                     | the `[ ]` clause on a type: range, `step`, length, `match` — closed-form by design (no general expressions, §17.7)                                                                                                                                                  |
+| **constraint**                     | the `[ ]` clause on a type: range, `step`, length, `matches` — closed-form by design (no general expressions, §17.7)                                                                                                                                                |
 | **range**                          | closed (inclusive) `[min..max]` bounds; the semantic truth from which wire width is inferred                                                                                                                                                                        |
 | **step**                           | quantization: valid values are `min + n·step`; drives float width inference and the scaled-integer wire form                                                                                                                                                        |
 | **quantized float**                | a float with range + step — losslessly representable as a scaled integer (`raw = (value − min)/step`), the CAN/AUTOSAR wire form                                                                                                                                    |
-| **`match`**                        | the constraint keyword requiring a string to match an I-Regexp pattern over the whole value (named `const` or inline literal); every clause must match (§2.7, §5.3)                                                                                                 |
+| **`matches`**                      | the constraint keyword requiring a string to match an I-Regexp pattern over the whole value (named `const` or inline literal); every clause must match (§2.7, §5.3)                                                                                                 |
 | **pattern**                        | an I-Regexp with the refusals of §2.7, matched against the whole Unicode scalar value string                                                                                                                                                                        |
 | **width inference**                | the compiler deriving the narrowest safe wire type from a declared range/step — computed once, passed to all backends                                                                                                                                               |
 | **language layer**                 | the value domain and its generated representation: declared live enum values have the `int32` domain (Rust strict enums retain `#[repr(i64)]`, open enums retain `From<i64>`); integers and enum sets use `int64`; floats use `float64`                             |
