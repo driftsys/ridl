@@ -192,7 +192,12 @@ Reading notes on the V2 layer (semantics owned by the rmdl reference):
   exhaustive, with `else` as the explicit catch-all (rmdl §4.3, RMDL-108).
 - `matches` in expression position is the **pattern-conformance predicate**
   (`value matches "pattern"` — boolean), the expression form of typl's `matches`
-  constraint (typl §17.7c). It is not value dispatch — that is `case`.
+  constraint (typl §17.7c). It is not value dispatch — that is `case` in this
+  grammar. The predicate is not built, so a `match` in its place draws no
+  suggestion of `matches` yet.
+- **Note (2027-01-01, driftsys/ridl#1676).** The family now gives the word
+  `match` to value dispatch in rmdl (typl §17.7). The grammar above still writes
+  `case` for it and is not revised yet.
 - The negated predicate is written `!(x matches p)`. There is no negated word
   and no sigil for it. The parentheses are required, because `!` binds more
   tightly than `matches`.

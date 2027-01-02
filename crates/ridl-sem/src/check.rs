@@ -2602,7 +2602,7 @@ impl Checker<'_> {
                         // Keep the name of an unresolved or non-regex constant,
                         // and report it: no pattern would be checked. A name
                         // that ends the constraint with no closing `]` (as in
-                        // `match lib.R`, where the parser stops at `.`) already
+                        // `matches lib.R`, where the parser stops at `.`) already
                         // drew a parse error, so it is not reported again.
                         None => {
                             let name = significant_text(match_literal.syntax());
@@ -2612,7 +2612,7 @@ impl Checker<'_> {
                                     DiagCode::TYPL_226,
                                     match_literal.syntax().text_range(),
                                     format!(
-                                        "`match {name}` does not name a regex constant; \
+                                        "`matches {name}` does not name a regex constant; \
                                          no pattern would be checked"
                                     ),
                                 );
@@ -11947,7 +11947,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
             ("interface I { signal s : P = -M @10ms }", "RIDL-110", "-M"),
             ("type T : string [-M]", "TYPL-111", "-M"),
             ("type T : integer [-G..10]", "TYPL-105", "-G"),
-            ("type T : string [2 match -R]", "TYPL-226", "-R"),
+            ("type T : string [2 matches -R]", "TYPL-226", "-R"),
         ] {
             let source = format!(
                 "{CONSTANT_TYPES}type P : integer [0..10]\nconst M = 5\n\
@@ -12708,12 +12708,32 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     /// `bytes`, naming a constant that is not a regex, and naming no constant.
     #[test]
     fn typl_226_reports_a_match_clause_that_cannot_apply() {
-        for (decl, clause) in [
-            ("type T : bytes [4 matches /a/]", "/a/"),
-            ("const N : int = 3\ntype T : string [8 matches N]", "N"),
-            ("type T : string [8 matches MISSING]", "MISSING"),
-            ("struct S { s : string [8 matches MISSING] }", "MISSING"),
-            ("struct S { b : bytes [4 matches /a/] }", "/a/"),
+        for (decl, clause, message) in [
+            (
+                "type T : bytes [4 matches /a/]",
+                "/a/",
+                "`bytes` takes no `matches` clause; it is opaque",
+            ),
+            (
+                "const N : int = 3\ntype T : string [8 matches N]",
+                "N",
+                "`matches N` does not name a regex constant; no pattern would be checked",
+            ),
+            (
+                "type T : string [8 matches MISSING]",
+                "MISSING",
+                "`matches MISSING` does not name a regex constant; no pattern would be checked",
+            ),
+            (
+                "struct S { s : string [8 matches MISSING] }",
+                "MISSING",
+                "`matches MISSING` does not name a regex constant; no pattern would be checked",
+            ),
+            (
+                "struct S { b : bytes [4 matches /a/] }",
+                "/a/",
+                "`bytes` takes no `matches` clause; it is opaque",
+            ),
         ] {
             let source = format!("package app\n{decl}\n");
             let checked = check_source("app", &source);
@@ -12723,6 +12743,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
                 .filter(|d| d.code.as_str() == "TYPL-226")
                 .collect();
             assert_eq!(found.len(), 1, "{decl}: got: {:?}", checked.diagnostics);
+            assert_eq!(found[0].message, message, "{decl}");
             let start = source.rfind(clause).expect("the clause is in the source");
             let range = found[0].primary.range;
             assert_eq!(usize::from(range.start()), start, "{decl}");
@@ -12757,7 +12778,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     fn typl_226_is_not_reported_after_a_qualified_match_name() {
         let checked = check_source(
             "app",
-            "package app\nconst R = /a/\ntype T : string [8 match lib.R]\n",
+            "package app\nconst R = /a/\ntype T : string [8 matches lib.R]\n",
         );
         // `check_source` reports checker diagnostics only; FORM-101 comes
         // from the parser.

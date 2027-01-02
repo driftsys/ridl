@@ -1438,26 +1438,44 @@ fn completion_inside_match_offers_regex_consts() {
     let server = std::thread::spawn(move || ridl_lsp::server::run(server_side));
     initialize(&client, None);
 
-    // `type Code: string [1..8 match ]` on line 2: `match ` ends at column 30,
-    // so a cursor there sits just past the keyword and its space.
-    let text = "package demo\nconst CODE_PATTERN = /[A-Z]+/\ntype Code: string [1..8 match ]\n";
-    did_open(&client, &uri, text);
-    let items = complete_at(&client, 10, uri.clone(), pos(2, 30));
-    let offered = labels(&items);
+    did_open(&client, &uri, "package demo\n");
+    for (index, keyword) in ["matches", "match"].into_iter().enumerate() {
+        // The cursor sits just past the keyword and its space.
+        let line = format!("type Code: string [1..8 {keyword} ");
+        let text = format!(
+            "package demo\nconst CODE_PATTERN = /[A-Z]+/\nconst MAX_SPEED: integer = 9\n{line}]\n"
+        );
+        client
+            .sender
+            .send(
+                lsp_server::Notification::new(
+                    "textDocument/didChange".to_string(),
+                    serde_json::json!({
+                        "textDocument": { "uri": uri.as_str(), "version": index + 2 },
+                        "contentChanges": [{ "text": text }],
+                    }),
+                )
+                .into(),
+            )
+            .expect("the server takes the change");
+        let at = pos(3, line.len() as u32);
+        let items = complete_at(&client, 10 + index as i32, uri.clone(), at);
+        let offered = labels(&items);
 
-    assert!(
-        offered.contains(&"CODE_PATTERN"),
-        "a local regex const offered: {offered:?}",
-    );
-    assert!(
-        offered.contains(&"UUID_PATTERN"),
-        "a ridl.std regex const offered: {offered:?}",
-    );
-    // A non-regex const is not offered as a pattern.
-    assert!(
-        !offered.contains(&"MAX_SPEED"),
-        "only regex consts are offered: {offered:?}",
-    );
+        assert!(
+            offered.contains(&"CODE_PATTERN"),
+            "a local regex const offered after `{keyword}`: {offered:?}",
+        );
+        assert!(
+            offered.contains(&"UUID_PATTERN"),
+            "a ridl.std regex const offered after `{keyword}`: {offered:?}",
+        );
+        // A non-regex const is not offered as a pattern.
+        assert!(
+            !offered.contains(&"MAX_SPEED"),
+            "only regex consts are offered after `{keyword}`: {offered:?}",
+        );
+    }
 
     shut_down(&client, 11);
     server.join().expect("thread joins").expect("clean exit");
@@ -1484,6 +1502,8 @@ fn completion_offers_matches_where_a_pattern_clause_can_start() {
         ("type A: string [1..8 |", true),
         ("struct S { a: string [8 |] }", true),
         ("type A: string [1..|]", false),
+        ("type A: string [..100 |]", false),
+        ("type A: string [..100 ma|]", false),
         ("type A: string [1..8 matches |]", false),
         ("type A: bytes [8 |]", false),
         ("type A: integer [0..8 |]", false),

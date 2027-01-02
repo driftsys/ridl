@@ -260,7 +260,8 @@ non-programmer audiences.)
 **Note (2027-01-01, driftsys/ridl#1676).** The family now gives the word `match`
 to value dispatch in rmdl (typl §17.7). This draft still writes `case` for it
 everywhere, and the preference for `case` stated above is older than that
-decision. The grammar of this draft is not revised yet.
+decision. The grammar of this draft is not revised yet, and neither is the
+fix-it above that suggests `case` for `match x {`.
 
 ### 4.4 Optionals
 

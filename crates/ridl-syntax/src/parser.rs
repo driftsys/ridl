@@ -2601,13 +2601,16 @@ impl<'a> Parser<'a> {
     }
 
     /// Makes each `match` between the brackets of the constraint that the
-    /// cursor opens a [`SyntaxKind::MatchesKw`] token that keeps its text, so
-    /// nothing after this call sees the old spelling of `matches`. The parser
-    /// draws no diagnostic for it: a [`SyntaxError`] is always an error, and
-    /// the old spelling is the warning TYPL-117 of the checker. This goes when
-    /// the old spelling is removed (typl reference §17.7).
+    /// cursor opens a [`SyntaxKind::MatchesKw`] token, so the grammar after this
+    /// call handles one keyword. The token keeps its text: the lint TYPL-117 of
+    /// the checker and the formatter read it to find the old spelling. The
+    /// parser draws no diagnostic for it, because a [`SyntaxError`] is always an
+    /// error and the old spelling is a warning. A `match` before a `:` is a
+    /// field name after a constraint with no `]`, and stays a reserved word.
+    /// This goes when the old spelling is removed (typl reference §17.7).
     fn accept_old_match(&mut self) {
-        for token in &mut self.tokens[self.pos..] {
+        for index in self.pos..self.tokens.len() {
+            let token = &self.tokens[index];
             // A `:` or a `}` is in no constraint: this one has no `]`.
             if matches!(
                 token.kind,
@@ -2616,8 +2619,14 @@ impl<'a> Parser<'a> {
             {
                 break;
             }
-            if token.kind == SyntaxKind::ReservedWord && token.text == "match" {
-                token.kind = SyntaxKind::MatchesKw;
+            let next = self.tokens[index + 1..]
+                .iter()
+                .find(|token| !token.kind.is_trivia());
+            if token.kind == SyntaxKind::ReservedWord
+                && token.text == "match"
+                && next.is_none_or(|token| token.kind != SyntaxKind::Colon)
+            {
+                self.tokens[index].kind = SyntaxKind::MatchesKw;
             }
         }
     }
@@ -4889,6 +4898,7 @@ interface I {{
         for source in [
             "package p\ntype A : string [8\nstruct match { a: A }\n",
             "package p\nstruct S { a : string [3, b : A, match : A }\n",
+            "package p\nstruct S { a : string [3, match : string }\n",
             "package p\nstruct S { a : string [3 } match\n",
             "package p\nstruct S { a : string [3], match : A }\n",
             "package p\ntype A : string [3 case /a/]\n",

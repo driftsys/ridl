@@ -3,7 +3,7 @@ source: crates/ridl-syntax/tests/lexer_corpus.rs
 expression: "lex_corpus_file(path, Profile::Typl)"
 input_file: crates/ridl-syntax/test_data/lexer/inline_match_regex.typl
 ---
-LineComment "// Inline match-regex string types, verbatim from ridl.std (typl reference"
+LineComment "// Inline `matches` regex string types, verbatim from ridl.std (typl reference"
 Whitespace "\n"
 LineComment "// Appendix A) and typl reference §6.2. Each regex literal follows the `matches`"
 Whitespace "\n"

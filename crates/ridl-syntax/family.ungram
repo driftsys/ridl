@@ -460,7 +460,7 @@ PathType =
 // One literal value token, with the optional unary minus of a negative
 // number (the lexer emits '-' separately, typl reference §2.4). An
 // 'ident' here is a SCREAMING_SNAKE constant reference in a value
-// position — a scalar bound or a match pattern (Appendix E `scalar` and
+// position — a scalar bound or a `matches` pattern (Appendix E `scalar` and
 // `pattern`).
 Literal =
   '-'? ('int_number' | 'float_number' | 'string_lit' | 'true' | 'false' | 'regex' | 'ident')

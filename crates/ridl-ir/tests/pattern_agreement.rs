@@ -25,7 +25,10 @@ fn engine_texts_and_lowering_agree_with_the_shared_table() {
         let file = ridl_core::InputFile::new(
             &db,
             "test.typl".into(),
-            format!("package test\ntype Text : string [match {}]\n", row.literal),
+            format!(
+                "package test\ntype Text : string [matches {}]\n",
+                row.literal
+            ),
         );
         let pkg = ridl_core::Package::new(
             &db,

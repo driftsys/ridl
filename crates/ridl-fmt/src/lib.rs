@@ -2655,6 +2655,11 @@ mod tests {
                 "package p\n\n/// A match /a/.\nstruct S {\n  t: string [3..3 match /a/] // match /a/\n}\n",
                 "package p\n\n/// A match /a/.\nstruct S {\n  t: string [3..3 matches /a/] // match /a/\n}\n",
             ),
+            (
+                Profile::Ridl,
+                "package p\ninterface I{\n    signal   s:string[1..8 match /a/]@10ms\n}\n",
+                "package p\n\ninterface I {\n  signal s: string [1..8 matches /a/] @10ms\n}\n",
+            ),
         ] {
             let FormatOutcome::Formatted(output) =
                 format(input, profile, &FormatOptions::default())

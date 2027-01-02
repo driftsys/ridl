@@ -329,7 +329,7 @@ fn struct_with_optional_and_reserved() {
             "Label",
             primitive_type(
                 v2::PrimitiveType::String,
-                // A match-constrained string is not derivable.
+                // A `matches`-constrained string is not derivable.
                 init_value(false, None),
                 None,
             ),
@@ -808,7 +808,7 @@ fn leaf_recursion_denies_init_through_a_composite_field() {
             1,
             "Vin",
             false,
-            // A match-constrained string leaf: not derivable.
+            // A `matches`-constrained string leaf: not derivable.
             init_value(false, None),
         ))],
         fixed_layout: false,
@@ -1229,7 +1229,7 @@ fn appendix_b() -> v2::Package {
         "DriverProfile",
         v2::decl::Kind::StructDef(v2::StructDef {
             members: vec![
-                // name : Name — ridl.std, string+match, not derivable.
+                // name : Name — ridl.std, string + `matches`, not derivable.
                 field_member(named_field(
                     "name",
                     1,
@@ -1588,7 +1588,7 @@ fn see_link(text: &str, target: &str) -> v2::DocLink {
     }
 }
 
-/// `type Vin : string [len 17] match <pattern>`.
+/// `type Vin : string [len 17] matches <pattern>`.
 #[allow(deprecated)]
 fn string_type(name: &str, pattern: &str) -> v2::Decl {
     public_decl(

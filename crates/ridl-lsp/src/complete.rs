@@ -857,8 +857,10 @@ fn rsdl_import_items(
 
 /// Whether a pattern clause of a `string` constraint can start at `offset`:
 /// after the `[`, after the length bound or after another clause, with `anchor`
-/// the token that introduces the position. It reads tokens and not nodes,
-/// because an incomplete constraint leaves the tree of its node.
+/// the token that introduces the position. No clause follows a bound with an
+/// open lower end (`[..100`), which the grammar reads as a scalar range. The
+/// check reads tokens and not nodes, because an incomplete constraint leaves
+/// the tree of its node.
 fn is_clause_start(anchor: &SyntaxToken, offset: TextSize) -> bool {
     let before = |token: &SyntaxToken| {
         token
@@ -898,6 +900,9 @@ fn is_clause_start(anchor: &SyntaxToken, offset: TextSize) -> bool {
         let Some(previous) = before(&token) else {
             return false;
         };
+        if token.kind() == SyntaxKind::DotDot && previous.kind() == SyntaxKind::LBracket {
+            return false;
+        }
         token = previous;
     }
     before(&token).is_some_and(|token| token.kind() == SyntaxKind::StringKw)

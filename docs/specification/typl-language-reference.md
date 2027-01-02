@@ -755,9 +755,9 @@ source order, and changing the order changes the catalog hash when the unit
 reaches the type. Each clause references a named regex constant or an inline
 regex literal; a clause that names no constant, or a constant that is not a
 regex, or that puts a minus before a regex name, is TYPL-226. The example below
-requires a value that holds no line break (see [§2.7](#27-regex-literals)). The
-keyword was `match` before; that spelling is accepted with a warning for one
-release (§17.7).
+requires a value that holds no line break (see [§2.7](#27-regex-literals)).
+[§17.7](#177-value-rule-expressions--deferred-to-the-family-expr-core) owns the
+keyword and the transition from its earlier spelling `match`.
 
 ```ridl
 type Token : string [8..64 matches /.*[0-9].*/ matches /.*[A-Z].*/]

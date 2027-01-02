@@ -581,6 +581,7 @@ fn pre_match_json_with_constraints_keeps_its_baseline_context() {
         remote_units: vec![],
     };
     write_context(dir.path(), &expected).unwrap();
-    let side = load(dir.path()).expect("pre-match constraint snapshots retain their fingerprints");
+    let side =
+        load(dir.path()).expect("pre-`matches` constraint snapshots retain their fingerprints");
     assert_eq!(side.packages.len(), expected.local_packages.len());
 }

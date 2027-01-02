@@ -1,4 +1,4 @@
-// Inline match-regex string types, verbatim from ridl.std (typl reference
+// Inline `matches` regex string types, verbatim from ridl.std (typl reference
 // Appendix A) and typl reference §6.2. Each regex literal follows the `matches`
 // keyword, not `=`, and must lex as one Regex token between MatchesKw and `]`.
 type Email : string [1..254 matches /^[^@]+@[^@]+\.[^@]+$/]

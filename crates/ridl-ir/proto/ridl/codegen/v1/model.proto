@@ -228,7 +228,7 @@ message Constraint {
   // Deprecated: the first clause of matches, still written and read
   // (IR specification §6).
   optional string pattern_const = 7 [deprecated = true];
-  // Every match clause, in source order.
+  // Every `matches` clause, in source order.
   repeated Match matches = 8;
 }
 

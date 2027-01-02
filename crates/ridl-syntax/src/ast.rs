@@ -1302,7 +1302,7 @@ mod tests {
         assert!(several.step().is_none());
     }
 
-    /// `[matches PATTERN]` — a bare match pattern is not a scalar endpoint.
+    /// `[matches PATTERN]` — a bare `matches` pattern is not a scalar endpoint.
     #[test]
     fn bare_match_pattern_is_not_a_scalar_endpoint() {
         let bare_match = constraint(|b| {

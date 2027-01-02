@@ -65,8 +65,9 @@ that crate with Rust 1.88.
   add a required one to an existing subcommand or tool, and does not make an
   optional one required. A new subcommand or tool may have required ones.
 - **New lints.** A new lint starts at the `allow` or `info` level, so it does
-  not fail a build that passed before. ADR-0029 names two exceptions that start
-  at `warn`, which does not fail `ridl check` either: TYPL-116
+  not fail a build that passed before. ADR-0029 names three exceptions that
+  start at `warn`, which does not fail `ridl check` either. One of them,
+  RIDL-150 (`payload-above-ceiling`), is retired. The other two are TYPL-116
   (`bound-above-transfer`), because a bound that no interaction kind can carry
   is a defect, and TYPL-117 (`old-match-keyword`), because the next minor
   release removes the spelling it reports.
@@ -337,7 +338,7 @@ To migrate a workspace:
 The change breaks the `diagnostics`, `accepted-sources`, `wire` and
 `generated-crate` [frozen surfaces](#how-the-promise-is-checked).
 
-## Match pattern migration
+## `matches` pattern migration
 
 An unanchored pattern with no refused construct still compiles and now matches
 the whole value. `/ABC/` accepts only `"ABC"`; write `/.*ABC.*/` for a value
@@ -380,7 +381,7 @@ the refused constructs inside, the accepted values did not change apart from the
 dot and Unicode changes above. Publish a new baseline with `ridl baseline` after
 migration.
 
-## Match clause catalog hashes
+## `matches` clause catalog hashes
 
 The addition of `Constraint.matches` and the rewritten `ridl.std` patterns
 change the catalog hash of each unit whose interfaces reach a type with a
@@ -392,14 +393,15 @@ the hash, although `ridl diff` ignores clause order.
 
 Pre-addition baseline snapshots remain readable, including snapshots with only
 numeric ranges, string length bounds, or the deprecated `pattern` field. Empty
-`matches` lists are omitted from canonical JSON, so each package with no match
-clause keeps its snapshot bytes and baseline-context fingerprints. No recovery
-flag is required for this schema addition. For an unchanged local match clause
-without a reached built-in match, plain `ridl baseline` adds the new hash to the
-existing compatibility history and retains the old hash. A unit that reaches a
-built-in match, such as `ridl.std.Date`, instead starts a new history during
-plain publication: the built-in vocabulary is recompiled by the current
-compiler, so the old hash cannot be reproduced from the stored snapshots.
+`matches` lists are omitted from canonical JSON, so each package with no
+`matches` clause keeps its snapshot bytes and baseline-context fingerprints. No
+recovery flag is required for this schema addition. For an unchanged local
+`matches` clause without a reached built-in clause, plain `ridl baseline` adds
+the new hash to the existing compatibility history and retains the old hash. A
+unit that reaches a built-in clause, such as `ridl.std.Date`, instead starts a
+new history during plain publication: the built-in vocabulary is recompiled by
+the current compiler, so the old hash cannot be reproduced from the stored
+snapshots.
 
 To restart that history explicitly, run:
 
@@ -408,11 +410,11 @@ ridl baseline CURRENT_SOURCE --reset-history --out BASELINE
 ```
 
 This preserves the prior baseline and starts each current unit's history at its
-current hash. For a unit whose only match clause comes from `ridl.std`,
-`ridl baseline --repair-context` exits 0; for a unit with its own match clause,
-it exits 2 with "complete historical local snapshot set does not match SOURCE",
-so use `--reset-history`. A pre-addition snapshot with a local match clause
-cannot be repaired from source rebuilt by this compiler: the new non-empty
-`matches` list changes its canonical JSON, so the historical snapshot equality
-check refuses it. Units with no match clause need neither repair nor reset for
-this addition.
+current hash. For a unit whose only `matches` clause comes from `ridl.std`,
+`ridl baseline --repair-context` exits 0; for a unit with its own `matches`
+clause, it exits 2 with "complete historical local snapshot set does not match
+SOURCE", so use `--reset-history`. A pre-addition snapshot with a local
+`matches` clause cannot be repaired from source rebuilt by this compiler: the
+new non-empty `matches` list changes its canonical JSON, so the historical
+snapshot equality check refuses it. Units with no `matches` clause need neither
+repair nor reset for this addition.
