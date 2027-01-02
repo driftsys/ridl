@@ -763,7 +763,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl/tests/interface_history.rs",
-        lines: 19,
+        lines: 20,
         why: "the name of the `demo.interfaces` file, the catalog \
               descriptor's own `Catalog.interfaces` and the codegen model's \
               own `Model.interfaces` read back from built files, and a test \
