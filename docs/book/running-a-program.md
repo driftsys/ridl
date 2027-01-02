@@ -67,8 +67,8 @@ of the fragment is the one that manifest uses, `../generated`:
 ```toml
 [dependencies]
 veh_cabin = { path = "../generated", features = ["std"] }
-ridl-loopback = "0.26.0"
-ridl-rt = { version = "0.26.0", features = ["std"] }
+ridl-loopback = "0.27.0"
+ridl-rt = { version = "0.27.0", features = ["std"] }
 ```
 
 The program imports `CatalogRef`, `Interface` and `Provenance` from `ridl-rt`

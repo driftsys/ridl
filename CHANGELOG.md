@@ -1,5 +1,400 @@
 # Changelog
 
+## [0.27.0] (2027-01-02)
+
+### Features
+
+- **ridl:** keep a history of compatible hashes per interface ([#1681])
+  ([b0a072d])
+- **typl:** rename the pattern constraint keyword match to matches ([#1680])
+  ([d333deb]), refs driftsys/ridl#1676
+- **ridl-backend-rust:** render contract clauses from resolved expression trees
+  ([#1678]) ([61d82b8]), closes [#704]
+- **ridl-loopback:** accept an app interface by interface ([#1679]) ([c649d94]),
+  refs [#1537]
+- **ridl-rt:** expose the interface hash and restrict a port to one interface
+  ([#1677]) ([01ed16d]), refs [#1537]
+- **ridl-descriptor:** hash each interface in the codegen model and the catalog
+  descriptor ([#1670]) ([2a006fe]), refs driftsys/ridl#1537
+
+### Bug Fixes
+
+- **ridl-ir:** follow the resolved names of a contract clause in the hashes and
+  the diff ([#1675]) ([fbdc25e])
+- **ridl-diff:** report each other change of a body beside an added member
+  ([#1672]) ([f9b51a7]), closes [#1671]
+- **ridl:** keep only compatible catalogs in the history of a unit ([#1669])
+  ([4429e9a])
+- **ridl-sem:** give an enum named result one meaning in a clause ([#1668])
+  ([7695722]), fixes [#1667]
+- **ridl-backend-rust:** allow the snake case lint a member name draws ([#1666])
+  ([f35c98c]), closes [#1663]
+- **ridl:** evaluate enum constants in their enum domain ([#1665]) ([641b934]),
+  closes [#1661]
+- **ridl-mcp:** report enum references in contract clauses ([#1664])
+  ([af05bfd]), closes [#1662]
+- **ridl-backend-rust:** allow the naming lint a declared name draws ([#1660])
+  ([73c5bb5]), closes [#1654]
+- **ridl-lsp:** resolve the names inside a require or ensure clause ([#1659])
+  ([19b4d69]), closes [#1606]
+- **ridl:** evaluate a chain to a Duration constant as a duration ([#1658])
+  ([9ece365]), closes [#1614]
+- **ridl-syntax:** report an unclosed delimiter at its opening token ([#1657])
+  ([1bd729d]), closes [#1578]
+- **ridl-backend-rust:** reject optional podbuf elements and escape bidi
+  controls ([#1656]) ([afd0a7e])
+- **ridl-backend-rust:** avoid lints on array fills, enum set bits and doc tabs
+  ([#1652]) ([9796999])
+- **ridl:** accept a leading byte order mark in snapshots and baselines
+  ([#1651]) ([0e5de1f])
+- **ridl-backend-flatbuffers:** write a schema reference that flatc binds, or
+  refuse it ([#1650]) ([6c5171a])
+- **ridl-sem:** apply the sign of -NAME and check counts, untyped constants and
+  duration reads ([#1649]) ([7e1d1c1])
+- **ridl-mcp:** report the uses of a constant in ridl_references ([#1640])
+  ([70c45a1])
+- **ridl-backend-rust:** make a generated crate pass its own lints and doctests
+  ([#1639]) ([29dfe30])
+- **ridl-sem:** refuse a duration above 2^63-1 microseconds ([#1638])
+  ([0e71109])
+- **ridl-backend-flatbuffers:** bind each schema reference to its target
+  ([#1637]) ([094e9b1])
+- **ridl-ir:** do not follow names inside a string constant in the catalog hash
+  ([#1636]) ([8185ccc])
+- **ridl-sem:** refuse a fractional array or map count ([#1635]) ([1c19977])
+- **ridl-sem:** refuse a constant whose value or named type does not fit
+  ([#1634]) ([cb57a10])
+- **ridl-core:** accept a byte order mark at the start of a lock file ([#1633])
+  ([6f9d4f2])
+- **ridl-backend-flatbuffers:** qualify a declaration named like a scalar type
+  ([#1632]) ([9a3d92c])
+- **ridl-syntax:** refuse a raw control character in a string literal ([#1631])
+  ([632da6f])
+- **ridl-backend-rust:** return the value written on a signal from init()
+  ([#1627]) ([02b0cba])
+- **repo:** read a captured text with a here-string in the gate recipes
+  ([#1626]) ([e904f19])
+- **ridl-backend-rust:** decide a Default impl the same way across packages
+  ([#1624]) ([8005728])
+- **ridl-sem:** accept a constant declared boolean in a contract ([#1623])
+  ([7c6e0fb])
+- **ridl-sem:** decode the escapes of a string literal ([#1622]) ([364b0bd])
+- **ridl-backend-rust:** build a foreign empty enum set through Default
+  ([#1616]) ([cc3d8bb])
+- **ridl-backend-flatbuffers:** qualify a table name a parent package declares
+  ([#1615]) ([eca419a])
+- **ridl:** refuse a named file whose extension is not a RIDL extension
+  ([#1613]) ([72db5fe])
+- **ridl-sem:** accept a bare integer or float constant in a contract ([#1612])
+  ([58b8001])
+- **ridl-backend-flatbuffers:** write an enum before a table that uses it
+  ([#1609]) ([7a6e8d1])
+- **ridl-backend-ts:** refuse the names that fail beside another declaration
+  ([#1599]) ([418ca57])
+- **ridl-sem:** apply the written limits of every string and bytes length
+  ([#1598]) ([6fec81c])
+- **ridl-backend-flatbuffers:** refuse an enum value `null` on a `= null` field
+  ([#1597]) ([5697373])
+- **ridl-backend-ts:** read the flatc member of a field name with an underscore
+  ([#1596]) ([fdba3d5])
+- **ridl-backend-rust:** give a nested member only what its face carries
+  ([#1595]) ([d9a0463]), refs driftsys/ridl#1592
+- **ridl-backend-ts:** refuse the names whose TypeScript never type-checks
+  ([#1590]) ([d8a9f3e])
+- **ridl-backend-ts:** name what flatc renames in the codec module ([#1589])
+  ([428c110])
+- **ridl-backend-rust:** call a member through a path, not a dot call ([#1587])
+  ([e420cbf])
+- **ridl-sem:** refuse integer values outside their domain, inverted length
+  bounds and empty enums ([#1586]) ([dbde9b1])
+- **ridl-fmt:** keep a comment after `=` in a type or field init ([#1585])
+  ([36f1fd1])
+
+### Documentation
+
+- **ridl:** record compatibility per interface and archive its design ([#1683])
+  ([6bd249e])
+- **docs:** correct the running-a-program commands and record the series rule of
+  the stability policy ([#1584]) ([4fd4832])
+- **repo:** format with prim 0.11 ([#1574]) ([6443707])
+
+### BREAKING CHANGES
+
+#### What to do when you upgrade
+
+1. Regenerate and redeploy the app and the platform together for each unit whose
+   catalog hash changes (the five cases below). To find such units, compare the
+   catalog hash that `ridl describe` prints for a build of each release
+   ([#1675], [#1636], [#1622], [#1598], [#1649]).
+   - A unit with a contract clause that names a constant or an enum of another
+     package, or whose clause text made the old scan include an unrelated
+     declaration, for example one spelled like a parameter or a field ([#1675]).
+   - A unit that reaches a string constant whose longer text holds the name of a
+     declaration that nothing else in the catalog reaches ([#1636]).
+   - A unit that reaches a string literal that holds a backslash ([#1622]).
+   - A unit that reaches a `string` or `bytes` length written `[n..]`, `[..n]`
+     or with a decimal point, whose limits now apply ([#1598]).
+   - A unit (the hash can change) that reaches a value written `-NAME`
+     ([#1649]).
+2. Rebuild each consumer that was built against an earlier catalog than your
+   published baseline: each existing `<unit>.catalogs` file keeps only its first
+   hash, for every unit, and a unit with a clause described above starts a new
+   history ([#1669], [#1675]).
+3. Run `ridl baseline` and commit the result. It adds `# history rules: 1` to
+   `<unit>.catalogs` and writes a second file, `<unit>.interfaces`, which you
+   must also commit ([#1669], [#1681]). This file lets a platform accept an app
+   interface by interface. A rename of a service with an inline body restarts
+   the list of its interface.
+4. `matches` is now a reserved word. Rename each declaration, field, parameter
+   or other item with that name ([#1680]).
+5. Run `ridl fmt` to rewrite the constraint keyword `match` to `matches`.
+   `match` is accepted for this release only, with warning TYPL-117 ([#1680]).
+6. Run `ridl check` and `ridl build` on every workspace: several sources that
+   passed are now refused (see below).
+7. Check CI steps that run `ridl diff` or `ridl baseline`: `ridl diff` can now
+   exit 1, and `ridl baseline` can now exit 2, where each exited 0 ([#1672],
+   [#1675], [#1669]).
+
+#### Source and input that is now refused
+
+- **typl:** `matches` is a reserved word. `match` as the pattern keyword draws
+  warning TYPL-117, and the next minor release removes it. Rename items named
+  `matches`, and run `ridl fmt` ([#1680]).
+- **ridl-sem:** integers outside `int64`, length bounds above 2^64-1, fixed
+  array counts above 2^63-1, inverted or negative length bounds, and a strict
+  `enum` without a value or a `union` without an arm (TYPL-227) are errors.
+  Correct the declaration ([#1586]).
+- **ridl-sem:** `[n..]`, `[..n]` and decimal-point lengths of `string` and
+  `bytes` were ignored and now apply. Invalid limits, a `step` on a length, and
+  init values outside the limits are refused. Correct the limit or the init
+  value ([#1598]).
+- **ridl-sem:** a constant whose value does not fit its declared type or
+  constraints is refused, and so is an init or constant that names a constant of
+  another named type. Correct the value or the type ([#1634]).
+- **ridl-sem:** an array or map count with a fractional part, such as `2.5`, is
+  TYPL-111. Write a whole number ([#1635]).
+- **ridl-sem:** `-NAME` now gives the negated value everywhere. A value that
+  then breaks a rule, a minus on a non-numeric name, a count that is not a
+  number, and an untyped constant that names an unknown name or forms a cycle
+  are refused. Check each use of `-NAME` ([#1649]).
+- **ridl-sem:** a duration above 9223372036854775807 microseconds, in a timing
+  annotation, a contract clause or `[defaults]` of `ridl.toml`, is refused.
+  Write a smaller value ([#1638], [#1649]).
+- **ridl-sem:** in an `ensure`, `result` is always the return value, so
+  `result.MEMBER` no longer reads an enum named `result`. Rename the enum
+  ([#1668]).
+- **ridl-syntax:** an invalid escape in a string literal, a lone surrogate, or a
+  raw character U+0000 to U+001F between the quotes is FORM-102. Write a valid
+  escape, such as `\t` ([#1622], [#1631]).
+- **ridl:** a file named on the command line, or in an MCP tool `path`, must end
+  in `.typl`, `.ridl` or `.rsdl`; `/dev/stdin` is refused, and `ridl fmt` no
+  longer rewrites `.rxdl` or `.rmdl` files. Rename the file or change the script
+  ([#1613]).
+- **ridl-backend-ts:** `--emit typescript` refuses names whose output did not
+  type-check. Rename the item; `docs/design/ts-codec-table.md`, "Refused names",
+  lists them ([#1590]).
+- **ridl-backend-ts:** with `codec = true`, the build refuses two names of a
+  package that collide in the output of `flatc`, such as the fields `a1` and
+  `a_1`. Rename one of the two ([#1599]).
+- **ridl-backend-flatbuffers:** an enum value `null` is refused when the enum
+  has no zero member or a field of it is optional. Rename the value ([#1597],
+  [#1632]).
+- **ridl-backend-flatbuffers:** a reference that no spelling makes `flatc` bind
+  to the intended declaration is refused. Rename the package segment or the
+  declaration that the message names ([#1632], [#1637], [#1650]).
+- **ridl-backend-rust, ridl-backend-podbuf:** podbuf output refuses arrays with
+  optional elements. Make the element a struct with an optional field, or do not
+  select podbuf ([#1656]).
+
+#### `ridl diff` verdicts, hashes and baselines
+
+- **ridl-ir:** hashes follow the declaration that each name in a contract clause
+  resolves to. The hash of some units changes once; regenerate both peers
+  ([#1675]).
+- **ridl-diff:** unchanged clause text whose name now means another declaration,
+  a signal or a parameter is a breaking `contract_changed`, and so is a breaking
+  change of a remote constant or enum that a clause names. A comparison with an
+  older snapshot cannot detect all of these; publish a new baseline ([#1675]).
+- **ridl-diff:** beside an added or removed member, other changes of the same
+  struct, union, enum or enum set are now reported as a breaking
+  `constraint_changed`. Review the change, then publish a new baseline if you
+  accept it ([#1672]).
+- **ridl:** the catalog history keeps only compatible catalogs. It judges every
+  encoding, restarts when a strict enum is opened or a nested count is lowered,
+  and drops all but the first hash of existing files. Rebuild older consumers
+  ([#1669]).
+- **ridl:** `ridl baseline` exits 2 on missing remote evidence also when the
+  manifest lists no encoding. Follow the recovery procedure in the CLI reference
+  ([#1669]).
+- **ridl-ir:** a word inside a string constant no longer adds a declaration to
+  the catalog hash. Regenerate both peers if the hash changed ([#1636]).
+- **ridl-sem:** decoded string literals, applied length limits and negated
+  constants change values. `ridl diff` against output of the previous release
+  can report them as breaking; publish a new baseline ([#1622], [#1598],
+  [#1649]).
+
+#### Generated code
+
+- **ridl-backend-rust:** `Signal::init()` returns the `= value` of the signal,
+  not the `Default` of the payload type; so does a consumer face for a missing
+  or invalid payload. Check code and tests that expect the old value ([#1627]).
+- **ridl-backend-rust:** in a build with several packages, podbuf can now write
+  a `@deprecated` field as its init value instead of zero bytes. Readers accept
+  both; update byte-exact test data ([#1624]).
+- **ridl-backend-flatbuffers:** some type references in `.fbs` files are now
+  qualified or spelled differently, so the code that `flatc` generates can use
+  other types. Regenerate it and update code that names those types ([#1615],
+  [#1632], [#1637], [#1650]).
+
+#### Rust API and runtimes
+
+- **ridl-loopback:** a port from `producer::<I>()` or `consumer_for::<I>()` of a
+  node reaches only that side of `I` and its nested instances. Open one port for
+  each interface and side, or use `consumer(catalog)` or `Node::attach`
+  ([#1679]).
+- **ridl-loopback:** when both sides carry interface hashes, a typed request
+  with an unknown catalog hash and no grant for the catalog name gets
+  `CatalogNotGranted`, not `UnknownCatalog`. Update code that matches on the
+  error ([#1679]).
+- **ridl-descriptor:** `Interface` has the new fields `hash` and `compatible`.
+  Add `..Default::default()` to struct literals, pass two more arguments to
+  `Interface::create`, and set both in builder chains ([#1670]).
+- **ridl-ir:** `ir::v2::Contract` and `codegen::v1::Clause` have a new field
+  `tree`, `codegen::v1::Interface` has `hash` and `compatible`, and
+  `NestedTargetMember` has `streams`. Set them in struct literals ([#1595],
+  [#1670], [#1675], [#1678]).
+- **ridl-sem:** `CheckedPackage` has the new fields `float_constants`,
+  `duration_constants` and `enum_constants`, and `ContractVocabulary` has
+  `oversized_durations`. Set them in struct literals; `ContractVocabulary` also
+  accepts `..Default::default()` ([#1612], [#1649], [#1658], [#1665]).
+- **ridl-diff:** `Change` has a new field `pattern_sides`. Set it where you
+  build a `Change` ([#1622]).
+- **ridl-syntax:** `match_token` is renamed to `matches_token`, and
+  `SyntaxKind::MatchKw` to `MatchesKw`. Use the new names ([#1680]).
+
+[0.27.0]: https://github.com/driftsys/ridl/compare/v0.26.0...v0.27.0
+[b0a072d]: https://github.com/driftsys/ridl/commit/b0a072d
+[#1681]: https://github.com/driftsys/ridl/issues/1681
+[d333deb]: https://github.com/driftsys/ridl/commit/d333deb
+[#1680]: https://github.com/driftsys/ridl/issues/1680
+[61d82b8]: https://github.com/driftsys/ridl/commit/61d82b8
+[#1678]: https://github.com/driftsys/ridl/issues/1678
+[#704]: https://github.com/driftsys/ridl/issues/704
+[c649d94]: https://github.com/driftsys/ridl/commit/c649d94
+[#1679]: https://github.com/driftsys/ridl/issues/1679
+[#1537]: https://github.com/driftsys/ridl/issues/1537
+[01ed16d]: https://github.com/driftsys/ridl/commit/01ed16d
+[#1677]: https://github.com/driftsys/ridl/issues/1677
+[2a006fe]: https://github.com/driftsys/ridl/commit/2a006fe
+[#1670]: https://github.com/driftsys/ridl/issues/1670
+[fbdc25e]: https://github.com/driftsys/ridl/commit/fbdc25e
+[#1675]: https://github.com/driftsys/ridl/issues/1675
+[f9b51a7]: https://github.com/driftsys/ridl/commit/f9b51a7
+[#1672]: https://github.com/driftsys/ridl/issues/1672
+[#1671]: https://github.com/driftsys/ridl/issues/1671
+[4429e9a]: https://github.com/driftsys/ridl/commit/4429e9a
+[#1669]: https://github.com/driftsys/ridl/issues/1669
+[7695722]: https://github.com/driftsys/ridl/commit/7695722
+[#1668]: https://github.com/driftsys/ridl/issues/1668
+[#1667]: https://github.com/driftsys/ridl/issues/1667
+[f35c98c]: https://github.com/driftsys/ridl/commit/f35c98c
+[#1666]: https://github.com/driftsys/ridl/issues/1666
+[#1663]: https://github.com/driftsys/ridl/issues/1663
+[641b934]: https://github.com/driftsys/ridl/commit/641b934
+[#1665]: https://github.com/driftsys/ridl/issues/1665
+[#1661]: https://github.com/driftsys/ridl/issues/1661
+[af05bfd]: https://github.com/driftsys/ridl/commit/af05bfd
+[#1664]: https://github.com/driftsys/ridl/issues/1664
+[#1662]: https://github.com/driftsys/ridl/issues/1662
+[73c5bb5]: https://github.com/driftsys/ridl/commit/73c5bb5
+[#1660]: https://github.com/driftsys/ridl/issues/1660
+[#1654]: https://github.com/driftsys/ridl/issues/1654
+[19b4d69]: https://github.com/driftsys/ridl/commit/19b4d69
+[#1659]: https://github.com/driftsys/ridl/issues/1659
+[#1606]: https://github.com/driftsys/ridl/issues/1606
+[9ece365]: https://github.com/driftsys/ridl/commit/9ece365
+[#1658]: https://github.com/driftsys/ridl/issues/1658
+[#1614]: https://github.com/driftsys/ridl/issues/1614
+[1bd729d]: https://github.com/driftsys/ridl/commit/1bd729d
+[#1657]: https://github.com/driftsys/ridl/issues/1657
+[#1578]: https://github.com/driftsys/ridl/issues/1578
+[afd0a7e]: https://github.com/driftsys/ridl/commit/afd0a7e
+[#1656]: https://github.com/driftsys/ridl/issues/1656
+[9796999]: https://github.com/driftsys/ridl/commit/9796999
+[#1652]: https://github.com/driftsys/ridl/issues/1652
+[0e5de1f]: https://github.com/driftsys/ridl/commit/0e5de1f
+[#1651]: https://github.com/driftsys/ridl/issues/1651
+[6c5171a]: https://github.com/driftsys/ridl/commit/6c5171a
+[#1650]: https://github.com/driftsys/ridl/issues/1650
+[7e1d1c1]: https://github.com/driftsys/ridl/commit/7e1d1c1
+[#1649]: https://github.com/driftsys/ridl/issues/1649
+[70c45a1]: https://github.com/driftsys/ridl/commit/70c45a1
+[#1640]: https://github.com/driftsys/ridl/issues/1640
+[29dfe30]: https://github.com/driftsys/ridl/commit/29dfe30
+[#1639]: https://github.com/driftsys/ridl/issues/1639
+[0e71109]: https://github.com/driftsys/ridl/commit/0e71109
+[#1638]: https://github.com/driftsys/ridl/issues/1638
+[094e9b1]: https://github.com/driftsys/ridl/commit/094e9b1
+[#1637]: https://github.com/driftsys/ridl/issues/1637
+[8185ccc]: https://github.com/driftsys/ridl/commit/8185ccc
+[#1636]: https://github.com/driftsys/ridl/issues/1636
+[1c19977]: https://github.com/driftsys/ridl/commit/1c19977
+[#1635]: https://github.com/driftsys/ridl/issues/1635
+[cb57a10]: https://github.com/driftsys/ridl/commit/cb57a10
+[#1634]: https://github.com/driftsys/ridl/issues/1634
+[6f9d4f2]: https://github.com/driftsys/ridl/commit/6f9d4f2
+[#1633]: https://github.com/driftsys/ridl/issues/1633
+[9a3d92c]: https://github.com/driftsys/ridl/commit/9a3d92c
+[#1632]: https://github.com/driftsys/ridl/issues/1632
+[632da6f]: https://github.com/driftsys/ridl/commit/632da6f
+[#1631]: https://github.com/driftsys/ridl/issues/1631
+[02b0cba]: https://github.com/driftsys/ridl/commit/02b0cba
+[#1627]: https://github.com/driftsys/ridl/issues/1627
+[e904f19]: https://github.com/driftsys/ridl/commit/e904f19
+[#1626]: https://github.com/driftsys/ridl/issues/1626
+[8005728]: https://github.com/driftsys/ridl/commit/8005728
+[#1624]: https://github.com/driftsys/ridl/issues/1624
+[7c6e0fb]: https://github.com/driftsys/ridl/commit/7c6e0fb
+[#1623]: https://github.com/driftsys/ridl/issues/1623
+[364b0bd]: https://github.com/driftsys/ridl/commit/364b0bd
+[#1622]: https://github.com/driftsys/ridl/issues/1622
+[cc3d8bb]: https://github.com/driftsys/ridl/commit/cc3d8bb
+[#1616]: https://github.com/driftsys/ridl/issues/1616
+[eca419a]: https://github.com/driftsys/ridl/commit/eca419a
+[#1615]: https://github.com/driftsys/ridl/issues/1615
+[72db5fe]: https://github.com/driftsys/ridl/commit/72db5fe
+[#1613]: https://github.com/driftsys/ridl/issues/1613
+[58b8001]: https://github.com/driftsys/ridl/commit/58b8001
+[#1612]: https://github.com/driftsys/ridl/issues/1612
+[7a6e8d1]: https://github.com/driftsys/ridl/commit/7a6e8d1
+[#1609]: https://github.com/driftsys/ridl/issues/1609
+[418ca57]: https://github.com/driftsys/ridl/commit/418ca57
+[#1599]: https://github.com/driftsys/ridl/issues/1599
+[6fec81c]: https://github.com/driftsys/ridl/commit/6fec81c
+[#1598]: https://github.com/driftsys/ridl/issues/1598
+[5697373]: https://github.com/driftsys/ridl/commit/5697373
+[#1597]: https://github.com/driftsys/ridl/issues/1597
+[fdba3d5]: https://github.com/driftsys/ridl/commit/fdba3d5
+[#1596]: https://github.com/driftsys/ridl/issues/1596
+[d9a0463]: https://github.com/driftsys/ridl/commit/d9a0463
+[#1595]: https://github.com/driftsys/ridl/issues/1595
+[d8a9f3e]: https://github.com/driftsys/ridl/commit/d8a9f3e
+[#1590]: https://github.com/driftsys/ridl/issues/1590
+[428c110]: https://github.com/driftsys/ridl/commit/428c110
+[#1589]: https://github.com/driftsys/ridl/issues/1589
+[e420cbf]: https://github.com/driftsys/ridl/commit/e420cbf
+[#1587]: https://github.com/driftsys/ridl/issues/1587
+[dbde9b1]: https://github.com/driftsys/ridl/commit/dbde9b1
+[#1586]: https://github.com/driftsys/ridl/issues/1586
+[36f1fd1]: https://github.com/driftsys/ridl/commit/36f1fd1
+[#1585]: https://github.com/driftsys/ridl/issues/1585
+[6bd249e]: https://github.com/driftsys/ridl/commit/6bd249e
+[#1683]: https://github.com/driftsys/ridl/issues/1683
+[4fd4832]: https://github.com/driftsys/ridl/commit/4fd4832
+[#1584]: https://github.com/driftsys/ridl/issues/1584
+[6443707]: https://github.com/driftsys/ridl/commit/6443707
+[#1574]: https://github.com/driftsys/ridl/issues/1574
+
 ## [0.26.0] (2026-12-24)
 
 ### Refactoring

@@ -2509,7 +2509,7 @@ fn refuse_overwrite(
 /// exported symbol, and the size settings come from the caller's environment.
 /// Without it the manifest is the one written before the option existed.
 ///
-/// The `ridl-rt = "0.26"` requirement is a literal, not read from
+/// The `ridl-rt = "0.27"` requirement is a literal, not read from
 /// `crates/ridl-rt/Cargo.toml`, because `ridlc` is an installed binary with no
 /// access to this repository's sources at run time; a guard test
 /// (`crates/ridlc/tests/`) keeps the two from drifting apart silently.
@@ -2517,7 +2517,7 @@ fn refuse_overwrite(
 /// The comment of `validate-pattern` spells the pattern keyword `match`, the
 /// earlier spelling of `matches` (typl §17.7); the manifest text keeps it.
 fn render_cargo_toml(crate_name: &str, preamble: &str, encodings: &[String], wasm: bool) -> String {
-    const RIDL_RT_REQUIREMENT: &str = "0.26";
+    const RIDL_RT_REQUIREMENT: &str = "0.27";
     let ridl_rt = if encodings.is_empty() {
         format!(r#"ridl-rt = {{ version = "{RIDL_RT_REQUIREMENT}" }}"#)
     } else {
