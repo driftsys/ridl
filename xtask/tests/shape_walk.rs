@@ -244,6 +244,11 @@ const ALLOWED: &[Allowed] = &[
               which holds an inline shape already",
     },
     Allowed {
+        path: "crates/ridl-core/src/catalog_history.rs",
+        lines: 1,
+        why: "the suffix of the `<unit>.interfaces` file name",
+    },
+    Allowed {
         path: "crates/ridl-core/src/package.rs",
         lines: 1,
         why: "`package_names` collects every declaration name of the \
@@ -334,8 +339,8 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-descriptor/tests/lower.rs",
-        lines: 24,
-        why: "the `vehicle()` helper, and three tests, each reading the catalog \
+        lines: 25,
+        why: "the `vehicle()` helper, and four tests, each reading the catalog \
               descriptor's own `Catalog.interfaces` field back out of a \
               buffer, a test that zeroes the number of the one interface its \
               package declares, a test that sets a limit on the one command \
@@ -390,6 +395,12 @@ const ALLOWED: &[Allowed] = &[
               `Catalog.interfaces` field, not a read of `Package::interfaces`",
     },
     Allowed {
+        path: "crates/ridl/src/baseline.rs",
+        lines: 2,
+        why: "a publication test writes a file with the name of a \
+              `<unit>.interfaces` file",
+    },
+    Allowed {
         path: "crates/ridl/src/main.rs",
         lines: 1,
         why: "a unit test sets the `provisional` flag of one interface in a \
@@ -410,10 +421,11 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-ir/src/catalog_hash.rs",
-        lines: 72,
+        lines: 73,
         why: "the reduced unit's own `interfaces` field, which the hash \
               fills from a `shapes()` walk over every package of the unit, or \
-              from one shape and the shapes it nests, sorts and blanks; the rest are test fixtures that build or \
+              from one shape and the shapes it nests, sorts and blanks; `CompatibleHashes`'s own \
+              map of hashes by interface number; the rest are test fixtures that build or \
               edit a package's named interfaces, or read the reduced unit's \
               field back",
     },
@@ -659,6 +671,12 @@ const ALLOWED: &[Allowed] = &[
               sweep",
     },
     Allowed {
+        path: "crates/ridl-diff/src/interface_verdict.rs",
+        lines: 5,
+        why: "tests edit the named interfaces of a fixture package they built; \
+              the comparison itself walks `shapes()`",
+    },
+    Allowed {
         path: "crates/ridl-diff/src/tests.rs",
         lines: 24,
         why: "a test mutating one fixture interface, two lines in the \
@@ -730,6 +748,14 @@ const ALLOWED: &[Allowed] = &[
               among the declared interfaces of its package: the checker \
               refuses a member whose type names a service (RIDL-164), so the \
               target is never an inline service body",
+    },
+    Allowed {
+        path: "crates/ridl/tests/interface_history.rs",
+        lines: 18,
+        why: "the name of the `demo.interfaces` file, the catalog \
+              descriptor's own `Catalog.interfaces` and the codegen model's \
+              own `Model.interfaces` read back from built files, and a test \
+              that edits the one interface of a published snapshot",
     },
     Allowed {
         path: "crates/ridl/tests/nested_refusal.rs",

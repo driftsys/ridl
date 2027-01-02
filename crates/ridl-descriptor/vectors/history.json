@@ -1,0 +1,366 @@
+{
+  "format": 2,
+  "cases": [
+    {
+      "name": "a compatible addition",
+      "versions": [
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ninterface A { command ping() }\n"
+          }
+        },
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ninterface A { command ping() command more() }\n"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "app": 0,
+          "name": "A",
+          "role": "required",
+          "expected": "accepted"
+        },
+        {
+          "app": 0,
+          "name": "A",
+          "role": "provided",
+          "expected": "refused"
+        },
+        {
+          "app": 0,
+          "name": "A",
+          "role": "both",
+          "expected": "refused"
+        },
+        {
+          "app": 0,
+          "name": "A",
+          "role": "unknown",
+          "expected": "refused"
+        },
+        {
+          "app": 1,
+          "name": "A",
+          "role": "provided",
+          "expected": "accepted"
+        }
+      ]
+    },
+    {
+      "name": "a compatible addition in an inline service shape",
+      "versions": [
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\nservice Api { command ping() }\n"
+          }
+        },
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\nservice Api { command ping() command more() }\n"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "app": 0,
+          "name": "demo.Api",
+          "role": "required",
+          "expected": "accepted"
+        },
+        {
+          "app": 0,
+          "name": "demo.Api",
+          "role": "provided",
+          "expected": "refused"
+        }
+      ]
+    },
+    {
+      "name": "a break in another interface beside a compatible addition",
+      "versions": [
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface A { command ping() }\ninterface B { command ping() }\n"
+          }
+        },
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface A { command ping() command more() }\ninterface B { command ping(v: Level) }\n"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "app": 0,
+          "name": "A",
+          "role": "required",
+          "expected": "accepted"
+        },
+        {
+          "app": 0,
+          "name": "B",
+          "role": "required",
+          "expected": "refused"
+        }
+      ]
+    },
+    {
+      "name": "the same with the two interfaces exchanged",
+      "versions": [
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface A { command ping() }\ninterface B { command ping() }\n"
+          }
+        },
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface A { command ping(v: Level) }\ninterface B { command ping() command more() }\n"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "app": 0,
+          "name": "A",
+          "role": "required",
+          "expected": "refused"
+        },
+        {
+          "app": 0,
+          "name": "B",
+          "role": "required",
+          "expected": "accepted"
+        }
+      ]
+    },
+    {
+      "name": "a break in a type that two interfaces share",
+      "versions": [
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface A { command ping(v: Level) }\ninterface B { command ping(v: Level) command more() }\n"
+          }
+        },
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..10]\ninterface A { command ping(v: Level) }\ninterface B { command ping(v: Level) command more() }\n"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "app": 0,
+          "name": "A",
+          "role": "required",
+          "expected": "refused"
+        },
+        {
+          "app": 0,
+          "name": "B",
+          "role": "required",
+          "expected": "refused"
+        }
+      ]
+    },
+    {
+      "name": "a break in a nested interface",
+      "versions": [
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface B { command ping() }\ninterface A { child: B }\n"
+          }
+        },
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface B { command ping(v: Level) }\ninterface A { child: B command more() }\n"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "app": 0,
+          "name": "A",
+          "role": "required",
+          "expected": "refused"
+        }
+      ]
+    },
+    {
+      "name": "a strict enum that is opened and then extended",
+      "versions": [
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\nenum Mode { X = 1 }\ninterface A { query read(): Mode }\n"
+          }
+        },
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\nopen enum Mode { X = 1 }\ninterface A { query read(): Mode }\n"
+          }
+        },
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\nopen enum Mode { X = 1 Y = 2 }\ninterface A { query read(): Mode }\n"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "app": 0,
+          "name": "A",
+          "role": "required",
+          "expected": "refused"
+        },
+        {
+          "app": 1,
+          "name": "A",
+          "role": "required",
+          "expected": "accepted"
+        }
+      ]
+    },
+    {
+      "name": "a podbuf break in a unit that does not list podbuf",
+      "versions": [
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\ntype Wide: integer [0..9223372036854775807]\nstruct Reading { value: Level }\nstruct Bounds { range: Reading limit: Level }\ninterface A { signal bounds: Bounds @10ms }\n"
+          }
+        },
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\ntype Wide: integer [0..9223372036854775807]\nstruct Reading { value: Level quality: Wide? }\nstruct Bounds { range: Reading limit: Level }\ninterface A { signal bounds: Bounds @10ms }\n"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "app": 0,
+          "name": "A",
+          "role": "required",
+          "expected": "refused"
+        }
+      ]
+    },
+    {
+      "name": "a history file that an older release left in place",
+      "versions": [
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface A { command ping() }\n"
+          }
+        },
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface A { command ping(v: Level) }\n"
+          },
+          "stale": true
+        },
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface A { command ping(v: Level) command more() }\n"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "app": 0,
+          "name": "A",
+          "role": "required",
+          "expected": "refused"
+        },
+        {
+          "app": 1,
+          "name": "A",
+          "role": "required",
+          "expected": "refused"
+        },
+        {
+          "app": 2,
+          "name": "A",
+          "role": "required",
+          "expected": "accepted"
+        }
+      ]
+    },
+    {
+      "name": "a changed constant that a clause names",
+      "versions": [
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\nconst LIMIT: Level = 10\ninterface A { command set(v: Level) [require v <= LIMIT] @[..50ms] }\n"
+          }
+        },
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ntype Level: integer [0..100]\nconst LIMIT: Level = 5\ninterface A { command set(v: Level) [require v <= LIMIT] @[..50ms] }\n"
+          }
+        }
+      ],
+      "uses": [
+        {
+          "app": 0,
+          "name": "A",
+          "role": "required",
+          "expected": "refused"
+        }
+      ]
+    },
+    {
+      "name": "an interface whose number is retired",
+      "versions": [
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ninterface A { command ping() }\ninterface B { command ping() }\n"
+          }
+        },
+        {
+          "files": {
+            "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+            "api.ridl": "package demo\ninterface B { command ping() command more() }\n"
+          },
+          "retire": "A"
+        }
+      ],
+      "uses": [
+        {
+          "app": 0,
+          "name": "A",
+          "role": "required",
+          "expected": "refused"
+        },
+        {
+          "app": 0,
+          "name": "B",
+          "role": "required",
+          "expected": "accepted"
+        }
+      ]
+    }
+  ]
+}

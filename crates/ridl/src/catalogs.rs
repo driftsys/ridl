@@ -1,13 +1,17 @@
-//! Per-unit catalog histories, judged with each baseline's own remote evidence.
+//! The histories of compatible hashes per unit and per interface, judged with
+//! each baseline's own remote evidence.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use ridl_core::RidlDatabase;
-use ridl_core::catalog_history::{CatalogHistory, FILE_SUFFIX, RULE_MARKER, parse_with_marker};
-use ridl_diff::{Change, Verdict};
-use ridl_ir::catalog_hash::{catalog_hash, reachable_decls};
+use ridl_core::catalog_history::{
+    CatalogHistory, FILE_SUFFIX, HistoryError, INTERFACE_FILE_SUFFIX, InterfaceHistories,
+    RULE_MARKER, parse_interfaces, parse_with_marker, render_interfaces,
+};
+use ridl_diff::{Change, ComparedInterface, Verdict, compare_interfaces};
+use ridl_ir::catalog_hash::{CompatibleHashes, catalog_hash, reachable_decls};
 use ridl_ir::v2::{Package, unit_of};
 use ridlc::baseline_context::RemoteContext;
 
@@ -15,14 +19,14 @@ use crate::{default_baseline_dir, report_diff_side_error};
 
 /// Computes compatible hashes from the build's own compile. Historical scopes
 /// never borrow current remote packages, including during canonical hashing.
-pub(crate) fn compatible_catalogs(
+pub(crate) fn compatible_hashes(
     db: &mut RidlDatabase,
     entry: &Path,
     checked: &[&Package],
     std: &Package,
     names_imports: bool,
     current: &[&Package],
-) -> Result<BTreeMap<String, Vec<[u8; 32]>>, ExitCode> {
+) -> Result<BTreeMap<String, CompatibleHashes>, ExitCode> {
     let published = default_baseline_dir(entry);
     let mut compatible = BTreeMap::new();
     if !holds_history_and_snapshot(&published)? {
@@ -48,11 +52,12 @@ pub(crate) fn compatible_catalogs(
         if !old.packages.iter().any(|package| unit_of(package) == unit) {
             continue;
         }
-        let Some(history) = read_history_if_present(&published, unit)? else {
+        let history = read_history_if_present(&published, unit)?;
+        let interface_histories = read_interface_histories(&published, unit)?;
+        if history.is_none() && interface_histories.is_none() {
             continue;
-        };
-        let unknown_side = judgment.unknown_side(unit, &published_scope, &scope);
-        if let Some(side) = unknown_side {
+        }
+        if let Some(side) = judgment.unknown_side(unit, &published_scope, &scope) {
             if side == ridl_diff::ContextSide::New {
                 errprintln!(
                     "warning: cannot establish compatibility for unit `{unit}`: the current workspace's remote evidence is missing or unusable; omitting its compatible catalogs. Restore usable current remote evidence before building."
@@ -62,27 +67,45 @@ pub(crate) fn compatible_catalogs(
                     "warning: cannot establish compatibility for unit `{unit}`: historical remote context is missing or unusable; omitting its compatible catalogs. Repair the baseline from the exact historical source and verified pins with `ridl baseline HISTORICAL_SOURCE --repair-context`, or preserve it and start a new history with `ridl baseline CURRENT_SOURCE --reset-history`."
                 );
             }
+            compatible.insert(unit.to_string(), CompatibleHashes::default());
+            continue;
         }
         let current_hash = catalog_hash(unit, &scope);
-        let carried = unknown_side.is_none()
-            && judgment.carries(
+        let outcome = history.as_ref().map(|history| {
+            judgment.carries(
                 &verdicts,
                 unit,
-                &history,
+                history,
                 &current_hash,
                 &published_scope,
                 &scope,
-            );
+            )
+        });
+        let compared = match &interface_histories {
+            Some(_) => compare_interfaces(unit, &published_scope, &scope),
+            None => Vec::new(),
+        };
+        let interfaces =
+            judgment.carried_interfaces(&compared, &interface_histories.unwrap_or_default());
+        report_restarts(unit, outcome, &interfaces.restarted);
+        let earlier = |history: CatalogHistory, current: &[u8; 32]| -> Vec<[u8; 32]> {
+            let hashes = history.hashes.into_iter();
+            hashes.filter(|hash| hash != current).collect()
+        };
         compatible.insert(
             unit.to_string(),
-            if carried {
-                history
-                    .hashes
+            CompatibleHashes {
+                catalogs: match (history, outcome) {
+                    (Some(history), Some(Outcome::Carried)) => earlier(history, &current_hash),
+                    _ => Vec::new(),
+                },
+                interfaces: interfaces
+                    .carried
                     .into_iter()
-                    .filter(|hash| *hash != current_hash)
-                    .collect()
-            } else {
-                Vec::new()
+                    .map(|(interface, history)| {
+                        (interface.number, earlier(history, &interface.hash))
+                    })
+                    .collect(),
             },
         );
     }
@@ -149,22 +172,41 @@ pub(crate) fn write_catalog_histories(
             CatalogHistory::default()
         };
         let new_hash = catalog_hash(unit, &scope);
-        let carried = published_before
-            && judgment.carries(
+        let outcome = published_before.then(|| {
+            judgment.carries(
                 &verdicts,
                 unit,
                 &earlier,
                 &new_hash,
                 &published_scope,
                 &scope,
-            );
-        let mut history = if carried {
-            earlier
-        } else {
-            CatalogHistory::default()
+            )
+        });
+        let mut history = match outcome {
+            Some(Outcome::Carried) => earlier,
+            _ => CatalogHistory::default(),
         };
         history.push_front(new_hash);
         write_history(staging, unit, &history)?;
+
+        let compared = compare_interfaces(unit, &published_scope, &scope);
+        let earlier = match read_interface_histories(published, unit)? {
+            Some(histories) => histories,
+            // An earlier release published the baseline. The published
+            // snapshot gives the newest entry of each list.
+            None => compared
+                .iter()
+                .filter_map(|interface| {
+                    let hashes = vec![interface.old_hash?];
+                    Some((interface.number, CatalogHistory { hashes }))
+                })
+                .collect(),
+        };
+        let interfaces = judgment.carried_interfaces(&compared, &earlier);
+        report_restarts(unit, outcome, &interfaces.restarted);
+        let carried = interfaces.carried.into_iter();
+        let carried = carried.map(|(interface, history)| (interface.number, history));
+        write_interface_histories(staging, unit, &compared, carried.collect())?;
     }
     Ok(preserve)
 }
@@ -183,6 +225,8 @@ pub(crate) fn write_fresh_histories(
         let mut history = CatalogHistory::default();
         history.push_front(catalog_hash(unit, &scope));
         write_history(staging, unit, &history)?;
+        let interfaces = compare_interfaces(unit, &[], &scope);
+        write_interface_histories(staging, unit, &interfaces, InterfaceHistories::new())?;
     }
     Ok(())
 }
@@ -194,6 +238,54 @@ fn complete_scope<'a>(
 ) -> Vec<&'a Package> {
     let packages: Vec<_> = local.iter().copied().chain(remotes.iter()).collect();
     ridlc::catalog_scope(&packages, Some(std))
+}
+
+/// What becomes of the published history of one unit.
+#[derive(Clone, Copy)]
+enum Outcome {
+    /// Its hashes stay compatible with the current catalog.
+    Carried,
+    /// A breaking change or an unusable entry ends it.
+    Restarted,
+    /// It restarts although no change is breaking, for this reason. The user
+    /// is told, because no breaking verdict announces the restart.
+    RestartedWithoutBreak(&'static str),
+}
+
+/// What becomes of the published interface histories of one unit.
+struct InterfaceOutcomes<'c, 'a> {
+    /// Each interface whose published hashes stay compatible with it, with
+    /// those hashes.
+    carried: Vec<(&'c ComparedInterface<'a>, CatalogHistory)>,
+    /// The catalog names of the interfaces whose history restarts although no
+    /// breaking change concerns them.
+    restarted: Vec<String>,
+}
+
+/// Prints at most one note for a unit: a history that restarts without a
+/// breaking change, the unit's own or that of an interface.
+fn report_restarts(unit: &str, outcome: Option<Outcome>, interfaces: &[String]) {
+    let names = interfaces
+        .iter()
+        .map(|name| format!("`{name}`"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    match outcome {
+        Some(Outcome::RestartedWithoutBreak(reason)) if names.is_empty() => {
+            errprintln!("note: unit `{unit}`: the history of compatible catalogs restarts{reason}");
+        }
+        Some(Outcome::RestartedWithoutBreak(reason)) => {
+            errprintln!(
+                "note: unit `{unit}`: the history of compatible catalogs restarts{reason} The histories of these interfaces restart too: {names}."
+            );
+        }
+        _ if names.is_empty() => {}
+        _ => {
+            errprintln!(
+                "note: unit `{unit}`: the histories of these interfaces restart, although no breaking change concerns them: {names}. A consumer built against an earlier version of one of them is not listed as compatible."
+            );
+        }
+    }
 }
 
 struct Judgment {
@@ -261,8 +353,7 @@ impl Judgment {
 
     /// Whether the hashes of `history`, the published history of `unit`, stay
     /// compatible with the catalog whose hash is `current`. The caller first
-    /// rules out an unknown side. Reports a restart that only a compatible
-    /// change causes, because no breaking verdict announces it.
+    /// rules out an unknown side.
     fn carries(
         &self,
         verdicts: &ridl_diff::UnitVerdicts<'_>,
@@ -271,30 +362,83 @@ impl Judgment {
         current: &[u8; 32],
         old: &[&Package],
         new: &[&Package],
-    ) -> bool {
+    ) -> Outcome {
         let head = history.hashes.first();
         if self.podbuf_break(unit, old, new)
             || self.kind_change(unit, old, new)
             || head != Some(&catalog_hash(unit, old))
         {
-            return false;
+            return Outcome::Restarted;
         }
         if head == Some(current) || verdicts.history_verdict(unit) != Verdict::Breaking {
-            return true;
+            return Outcome::Carried;
         }
         if verdicts.verdict(unit) == Verdict::Breaking {
+            return Outcome::Restarted;
+        }
+        Outcome::RestartedWithoutBreak(if verdicts.uncertain_contracts(unit) {
+            " because a snapshot lacks the resolved names needed to verify a contract clause."
+        } else {
+            ", although the change is compatible: a later compatible change may not be compatible with the earlier catalogs. A consumer built against an earlier catalog is not listed as compatible."
+        })
+    }
+
+    /// Judges the published history of each interface on its own: a breaking
+    /// change that concerns another interface of the unit only does not end it.
+    fn carried_interfaces<'c, 'a>(
+        &self,
+        interfaces: &'c [ComparedInterface<'a>],
+        published: &InterfaceHistories,
+    ) -> InterfaceOutcomes<'c, 'a> {
+        let mut outcomes = InterfaceOutcomes {
+            carried: Vec::new(),
+            restarted: Vec::new(),
+        };
+        for interface in interfaces {
+            let history = published.get(&interface.number);
+            if let Some(history) = history
+                && self.carries_interface(interface, history)
+            {
+                outcomes.carried.push((interface, history.clone()));
+                continue;
+            }
+            let existed = history.is_some() || interface.old_hash.is_some();
+            let broken = interface.verdict(&self.report.changes) == Verdict::Breaking
+                || interface.verdict(&self.kind_changes) == Verdict::Breaking;
+            if existed && !broken {
+                outcomes.restarted.push(interface.name.clone());
+            }
+        }
+        outcomes
+    }
+
+    /// Whether the hashes of `history` stay compatible with `interface`. Any
+    /// doubt ends the history: a listed hash admits a deployed consumer.
+    fn carries_interface(
+        &self,
+        interface: &ComparedInterface<'_>,
+        history: &CatalogHistory,
+    ) -> bool {
+        // The newest entry has to be the published interface itself. An
+        // interface that was not published, or was retired, has no old hash.
+        if interface.old_hash.is_none() || history.hashes.first() != interface.old_hash.as_ref() {
             return false;
         }
-        if verdicts.uncertain_contracts(unit) {
-            errprintln!(
-                "note: unit `{unit}`: the history of compatible catalogs restarts because a snapshot lacks the resolved names needed to verify a contract clause."
-            );
-        } else {
-            errprintln!(
-                "note: unit `{unit}`: the history of compatible catalogs restarts, although the change is compatible: a later compatible change may not be compatible with the earlier catalogs. A consumer built against an earlier catalog is not listed as compatible."
-            );
+        // These end the history even when the hash did not move.
+        let evidence_missing = self
+            .issues
+            .iter()
+            .any(|(issue, _)| interface.concerned_by(issue));
+        if evidence_missing
+            || interface.verdict(&self.podbuf_report.changes) == Verdict::Breaking
+            || interface.verdict(&self.kind_changes) == Verdict::Breaking
+        {
+            return false;
         }
-        false
+        let changes = &self.report.changes;
+        interface.old_hash == Some(interface.hash)
+            || (interface.history_verdict(changes) != Verdict::Breaking
+                && !interface.moved_without_cause(changes))
     }
 
     fn kind_change(&self, unit: &str, old: &[&Package], new: &[&Package]) -> bool {
@@ -341,11 +485,10 @@ impl Judgment {
     }
 }
 
-/// Whether `dir` holds at least one entry named `<unit>.catalogs` and at
-/// least one `.ir.json` snapshot, from one listing of `dir`. An entry named
-/// like a history file counts whatever it is, so that
-/// [`read_history_if_present`] reports it; a directory entry that cannot be
-/// read is an error (exit 2).
+/// Whether `dir` holds at least one history file and at least one `.ir.json`
+/// snapshot, from one listing of `dir`. An entry named like a history file
+/// counts whatever it is, so that [`read_history_file`] reports it; a
+/// directory entry that cannot be read is an error (exit 2).
 fn holds_history_and_snapshot(dir: &Path) -> Result<bool, ExitCode> {
     let is_dir = ridl_core::fs_probe::is_dir(dir).map_err(|err| {
         errprintln!("error: cannot read {}: {err}", dir.display());
@@ -364,11 +507,11 @@ fn holds_history_and_snapshot(dir: &Path) -> Result<bool, ExitCode> {
             .any(|path| ridlc::diff_side::is_ir_json(path)))
 }
 
-/// Whether `path` is named like a `<unit>.catalogs` file.
+/// Whether `path` is named like a `<unit>.catalogs` or `<unit>.interfaces` file.
 fn has_history_name(path: &Path) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(|name| name.ends_with(FILE_SUFFIX))
+        .is_some_and(|name| name.ends_with(FILE_SUFFIX) || name.ends_with(INTERFACE_FILE_SUFFIX))
 }
 
 /// The history `published/<unit>.catalogs` holds, or an empty one when the
@@ -385,7 +528,48 @@ fn read_history_if_present(
     unit: &str,
 ) -> Result<Option<CatalogHistory>, ExitCode> {
     let path = published.join(format!("{unit}{FILE_SUFFIX}"));
-    let text = match std::fs::read_to_string(&path) {
+    let Some((mut history, marked)) = read_history_file(&path, parse_with_marker)? else {
+        return Ok(None);
+    };
+    if !marked && history.hashes.len() > 1 {
+        let dropped = history.hashes.len() - 1;
+        let plural = if dropped == 1 { "hash" } else { "hashes" };
+        errprintln!(
+            "note: unit `{unit}`: dropped {dropped} earlier catalog {plural} of {}: the file has no `{RULE_MARKER}` line, so an earlier release wrote it and may have kept an incompatible catalog",
+            path.display()
+        );
+        history.hashes.truncate(1);
+    }
+    Ok(Some(history))
+}
+
+/// The histories `published/<unit>.interfaces` holds, or `None` when the file
+/// does not exist, as in a baseline that an earlier release published. Errors
+/// are those of [`read_history_if_present`].
+fn read_interface_histories(
+    published: &Path,
+    unit: &str,
+) -> Result<Option<InterfaceHistories>, ExitCode> {
+    let path = published.join(format!("{unit}{INTERFACE_FILE_SUFFIX}"));
+    let Some((histories, dropped)) = read_history_file(&path, parse_interfaces)? else {
+        return Ok(None);
+    };
+    if dropped > 0 {
+        let plural = if dropped == 1 { "hash" } else { "hashes" };
+        errprintln!(
+            "note: unit `{unit}`: dropped {dropped} earlier interface {plural} of {}: the file has no `{RULE_MARKER}` line",
+            path.display()
+        );
+    }
+    Ok(Some(histories))
+}
+
+/// Reads and parses the history file at `path`; `None` when it does not exist.
+fn read_history_file<T>(
+    path: &Path,
+    parse: impl FnOnce(&str) -> Result<T, HistoryError>,
+) -> Result<Option<T>, ExitCode> {
+    let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(err) => {
@@ -393,26 +577,13 @@ fn read_history_if_present(
             return Err(ExitCode::from(2));
         }
     };
-    parse_with_marker(&text)
-        .map(|(mut history, marked)| {
-            if !marked && history.hashes.len() > 1 {
-                let dropped = history.hashes.len() - 1;
-                let plural = if dropped == 1 { "hash" } else { "hashes" };
-                errprintln!(
-                    "note: unit `{unit}`: dropped {dropped} earlier catalog {plural} of {}: the file has no `{RULE_MARKER}` line, so an earlier release wrote it and may have kept an incompatible catalog",
-                    path.display()
-                );
-                history.hashes.truncate(1);
-            }
-            Some(history)
-        })
-        .map_err(|err| {
-            errprintln!(
-                "error: {}: {err}; repair the file, or remove it to start the unit's chain again",
-                path.display()
-            );
-            ExitCode::from(2)
-        })
+    parse(&text).map(Some).map_err(|err| {
+        errprintln!(
+            "error: {}: {err}; repair the file, or remove it to start the unit's chain again",
+            path.display()
+        );
+        ExitCode::from(2)
+    })
 }
 
 /// The units of `packages` that hold at least one interface shape, in name
@@ -428,7 +599,27 @@ fn shaped_units<'a>(
 
 fn write_history(staging: &Path, unit: &str, history: &CatalogHistory) -> Result<(), ExitCode> {
     let path = staging.join(format!("{unit}{FILE_SUFFIX}"));
-    std::fs::write(&path, history.render()).map_err(|err| {
+    write_history_file(path, &history.render())
+}
+
+/// Stages `<unit>.interfaces`: for each of `interfaces` its current hash, then
+/// the hashes that `carried` holds for its number.
+fn write_interface_histories(
+    staging: &Path,
+    unit: &str,
+    interfaces: &[ComparedInterface<'_>],
+    mut carried: InterfaceHistories,
+) -> Result<(), ExitCode> {
+    for interface in interfaces {
+        let history = carried.entry(interface.number).or_default();
+        history.push_front(interface.hash);
+    }
+    let path = staging.join(format!("{unit}{INTERFACE_FILE_SUFFIX}"));
+    write_history_file(path, &render_interfaces(&carried))
+}
+
+fn write_history_file(path: PathBuf, text: &str) -> Result<(), ExitCode> {
+    std::fs::write(&path, text).map_err(|err| {
         errprintln!("error: cannot write {}: {err}", path.display());
         ExitCode::from(2)
     })
@@ -496,5 +687,68 @@ mod tests {
         );
         assert_eq!(std::fs::read_dir(root.join("staging")).unwrap().count(), 0);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Evidence that is missing, a proved podbuf break and a changed remote
+    /// kind end the list of the interface they concern even when its hash did
+    /// not move, and of no other.
+    #[test]
+    fn evidence_ends_only_the_interface_history_that_it_concerns() {
+        let interface = |name: &str, number| ridl_ir::v2::Interface {
+            name: name.to_string(),
+            number,
+            ..Default::default()
+        };
+        let package = Package {
+            name: "u".to_string(),
+            interfaces: vec![interface("A", 1), interface("B", 2)],
+            ..Default::default()
+        };
+        let scope = [&package];
+        let interfaces = compare_interfaces("u", &scope, &scope);
+        let published: InterfaceHistories = interfaces
+            .iter()
+            .map(|interface| {
+                let hashes = vec![interface.hash, [7; 32]];
+                (interface.number, CatalogHistory { hashes })
+            })
+            .collect();
+        let carried = |judgment: &Judgment| -> Vec<u32> {
+            let outcomes = judgment.carried_interfaces(&interfaces, &published);
+            let carried = outcomes.carried.iter();
+            carried.map(|(interface, _)| interface.number).collect()
+        };
+        let clean = || Judgment::new(&scope, &scope, &[], &[]);
+        let change = || Change {
+            path: "u/A/member".to_string(),
+            category: ridl_diff::Category::PodbufRemoteInlineGrowth,
+            verdict: Verdict::Breaking,
+            before: None,
+            after: None,
+            old_ordinal: None,
+            old_was_tombstone: false,
+            pattern_sides: (false, false),
+        };
+        assert_eq!(carried(&clean()), [1, 2]);
+
+        // A break that leaves the hash as it was ends no list.
+        let mut unmoved = clean();
+        unmoved.report.changes.push(Change {
+            category: ridl_diff::Category::InitChanged,
+            ..change()
+        });
+        assert_eq!(carried(&unmoved), [1, 2], "an unchanged hash");
+
+        let mut missing = clean();
+        missing.issues.push((change(), ridl_diff::ContextSide::Old));
+        assert_eq!(carried(&missing), [2], "missing evidence");
+
+        let mut podbuf = clean();
+        podbuf.podbuf_report.changes.push(change());
+        assert_eq!(carried(&podbuf), [2], "a podbuf break");
+
+        let mut kind = clean();
+        kind.kind_changes.push(change());
+        assert_eq!(carried(&kind), [2], "a remote kind change");
     }
 }

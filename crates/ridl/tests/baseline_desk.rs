@@ -282,11 +282,13 @@ interface VehicleStatus {
         vec![
             "context.json".to_string(),
             "veh.cluster.catalogs".to_string(),
+            "veh.cluster.interfaces".to_string(),
             "veh.cluster.ir.json".to_string(),
             "veh.common.ir.json".to_string(),
         ],
         "two packages produce two snapshot files, and the one unit with an interface \
-         shape produces one catalog history, beside the versioned context",
+         shape produces one catalog history and one file of interface histories, \
+         beside the versioned context",
     );
 }
 
