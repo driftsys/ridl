@@ -415,8 +415,9 @@ number of its interface:
 
 The numbers ascend, and the first hash of each number is that of the published
 interface. Without the rule marker, only the first hash of each number is used.
-Comments, encoding, line endings, a malformed or repeated line, and recovery are
-handled as for the chain file.
+Comments, encoding, line endings, and a malformed or repeated line are handled
+as for the chain file. When you remove the file, the next `ridl baseline` starts
+each list again from the published snapshots.
 
 **The identity of an interface** is its number in the unit, so a rename of a
 declared interface, recorded by `ridl lock --rename`, keeps the list. An inline
@@ -424,8 +425,8 @@ service body counts as an interface, but the rename of its service restarts the
 list: `ridl diff` reports the service as removed, which is breaking. An instance
 of a nested member has no list of its own: its changes count for the interfaces
 that nest it. The entries of a removed interface are dropped, and the list of a
-number that the published baseline does not hold, or holds as retired, is not
-used.
+number that the published snapshots of the unit do not hold, or hold as retired,
+is not used.
 
 **The changes that concern an interface** are those in its own declaration, in
 an interface that it nests at any depth, and in a declaration that one of these
@@ -443,10 +444,10 @@ comparison that decides the chain of the unit, for every encoding.
 - the hash changed, and no reported change concerns the interface. Changed
   documentation, and a provisional number that becomes recorded, do not count as
   a reported change. An optional field added to a struct of a remote package is
-  such a case when no struct of the workspace holds it inline: the comparison
-  reports nothing for it. Any other reported change that concerns the interface
-  is enough to keep the list, also when it is not the only cause of the new
-  hash;
+  such a case when no other struct holds it inline: the comparison reports
+  nothing for it. Any other reported change that concerns the interface explains
+  the new hash, also when it is not the only cause. The list then continues
+  unless another case applies;
 - the first hash in the file is not the hash recomputed from the published
   snapshots and their context;
 - a proved podbuf break, or a remote struct held inline that became another kind

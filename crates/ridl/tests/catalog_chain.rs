@@ -982,8 +982,10 @@ fn a_malformed_history_file_fails_the_build() {
     let (code, stderr) = build(&root, out.path(), "catalog");
     assert_eq!(code, 2, "stderr:\n{stderr}");
     assert!(
-        stderr.contains(&history.display().to_string()) && stderr.contains("line 1"),
-        "stderr names the file and the line:\n{stderr}"
+        stderr.contains(&history.display().to_string())
+            && stderr.contains("line 1")
+            && stderr.contains("start the unit's chain again"),
+        "stderr names the file, the line and the repair:\n{stderr}"
     );
 }
 

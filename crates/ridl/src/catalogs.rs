@@ -767,7 +767,7 @@ mod tests {
         assert_eq!(carried(&kind), [2], "a remote kind change");
 
         // A kind change is a break, so no note says that none concerns `A`. A
-        // first entry that is not the published hash ends the list without one.
+        // first entry that is not the published hash ends the list without a break.
         let restarted = |judgment: &Judgment, published: &InterfaceHistories| {
             judgment
                 .carried_interfaces(&interfaces, published)

@@ -429,6 +429,32 @@ fn the_build_lists_the_earlier_hashes_newest_first_without_the_current_one() {
     assert_eq!(in_model, published);
 }
 
+/// The model lists the earlier hashes by interface number, which is not the
+/// position of the interface. A first publication prints no note.
+#[test]
+fn the_model_lists_the_earlier_hashes_by_interface_number() {
+    let workspace = Workspace::new("interface B { command ping() }");
+    let first = workspace.publish();
+    assert!(!first.contains("restart"), "{first}");
+    let first = "interface A { command other() }\n";
+    workspace.edit(&format!("{first}interface B {{ command ping() }}"));
+    let added = workspace.publish();
+    assert!(!added.contains("restart"), "{added}");
+    workspace.edit(&format!(
+        "{first}interface B {{ command ping() command more() }}"
+    ));
+    workspace.build();
+    let text = std::fs::read(workspace.dir.path().join("out/demo.codegen.json")).unwrap();
+    let model: serde_json::Value = serde_json::from_slice(&text).unwrap();
+    let model = ridl_ir::codegen::v1::Model::deserialize(model).unwrap();
+    let lists: Vec<_> = model
+        .interfaces
+        .iter()
+        .map(|interface| (interface.number, interface.compatible.len()))
+        .collect();
+    assert_eq!(lists, [(2, 0), (1, 1)]);
+}
+
 #[test]
 fn an_unmarked_file_contributes_the_newest_hash_of_each_interface() {
     let workspace = Workspace::new(ONE);
@@ -824,8 +850,8 @@ fn a_dependency_that_becomes_a_member_starts_without_earlier_hashes() {
 
 /// A declaration that an interface reaches is compared with its own earlier
 /// definition when its package becomes a member. When a member becomes a remote
-/// dependency, its declarations count as removed, which always ends the list.
-/// The added command alone would keep it.
+/// dependency, its declarations count as removed, which ends the list when the
+/// hash moved. The added command moves it, and alone would keep the list.
 #[test]
 fn a_reached_package_that_changes_its_origin_is_still_compared() {
     let demo = |more: &str| {

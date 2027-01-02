@@ -687,14 +687,15 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     carry, in `Interface.compatible`, the earlier hashes of each interface that
     the toolchain judged compatible with the current one. `ridl baseline`
     records them per interface number and `ridl build` emits them. The report
-    and the evidence are those that decide the chain of the unit, so a break in
-    one interface leaves the list of another. A list also restarts when the hash
+    and the evidence are those that decide the chain of the unit, restricted to
+    the changes that concern the interface, so a break leaves the list of every
+    interface that it does not concern. A list also restarts when the hash
     changed and the report holds no change that concerns the interface, other
     than one of documentation or of the `provisional` flag. The toolchain does
-    not check that a reported change is the only cause of the new hash. The rule
-    is conservative: refusing a consumer that would work costs a rebuild, and
-    accepting one that would not work is the failure that the hash exists to
-    prevent.
+    not check that a reported change is the only cause of the new hash. Where
+    the toolchain sees a doubt, the list restarts: refusing a consumer that
+    would work costs a rebuild, and accepting one that would not work is the
+    failure that the hash exists to prevent.
     [The interface histories](../book/evolving-an-interface.md#the-interface-histories)
     owns the rules and the format. One earlier hash may be recomputed from a
     snapshot, which the unit's chain never does: that of the published interface
