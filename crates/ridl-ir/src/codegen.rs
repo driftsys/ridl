@@ -8,7 +8,7 @@
 //! lowering was handed, the transitive typl rules (the init of typl §5.8 and
 //! the closure `derives.rs` walks), the tombstones in their slots, the
 //! FlatBuffers projection whole, the interaction facts the descriptors and
-//! the frame need, and the narrow contract-clause translation. The design
+//! the frame need, and resolved contract trees and their legacy translations. The design
 //! note is `docs/archive/2026-09-22-codegen-model-design.md`.
 //!
 //! **The home is this crate** (that note's D-11): the model is the projection

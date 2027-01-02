@@ -1139,8 +1139,8 @@ it leaves out without a note.** A type whose size the compiler cannot bound —
 one that reaches itself, or a stream — carries no codec, and gets a
 `__RIDL_FB_NO_CODEC_<NAME>` constant whose documentation names the member and
 the reason. An interface the face cannot carry — a parameter with no declared
-type, a query whose reply is a fallible `T | E`, or a contract clause outside
-the
+type, a query whose reply is a fallible `T | E`, or a contract clause that a
+generated method evaluates and that is outside the
 [forms and float bounds the translator accepts](generated-code.md#contract-clause-translation)
 — is skipped along with its descriptors, and gets a `__RIDL_NO_FACE_<NAME>`
 constant naming the interface (the service, for an inline service body) and the

@@ -29,6 +29,7 @@ serde.workspace = true
 syn.workspace = true
 
 [dev-dependencies]
+ridl-sem.workspace = true
 insta.workspace = true
 tempfile = "3.15.0"
 # The source-to-IR compile path for the descriptor tests

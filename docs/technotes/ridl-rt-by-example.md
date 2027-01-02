@@ -944,13 +944,12 @@ variant compiles without a `_` arm. That split is pinned by doctests in
 
 ## What is provisional
 
-Everything in this note is real code that compiles and runs. Several pieces of
-what it stands on are placeholders with a named replacement.
+Everything in this note is real code that compiles and runs. The transport
+remains provisional.
 
 | Placeholder                                                         | Replaced by       |
 | ------------------------------------------------------------------- | ----------------- |
 | The transport under the in-process runtime the examples run against | driftsys/ridl#265 |
-| The contract-clause translator                                      | driftsys/ridl#704 |
 
 `ridl build --emit rust` has emitted the face since 2026-09-21: the pipeline
 gained `generate_pipeline`, which emits the face and the descriptors beside the
@@ -970,15 +969,10 @@ reply. A call with one stream parameter or a stream reply gets face methods (see
 stream parameters, or an upload with a byte or text reply stream, gets its
 descriptor but no method on the face.
 
-The clause translator is worth one extra sentence, because it fails loudly. The
-translator reads the canonical ridl text of a clause, not the expression tree of
-the IR, so it accepts exactly one form —
-`<subject> <comparison> <numeric literal>`, where the subject is the
-interaction's single non-stream parameter or `result` on an `ensure` — and
-**refuses every other form with a `GenerateError` rather than dropping it**. A
-dropped clause would generate a provider that accepts arguments its own contract
-forbids, which is worse than refusing to generate. driftsys/ridl#704 replaces it
-with one driven by the structured expression tree.
+The translator reads the checked expression tree. It refuses an interface if a
+clause that a generated method evaluates falls outside the
+[supported expressions](../book/generated-code.md#contract-clause-translation).
+Dropping a clause could allow a provider to accept forbidden arguments.
 
 ## Where to look next
 
