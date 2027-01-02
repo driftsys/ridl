@@ -315,7 +315,15 @@ fn the_history_vectors_hold_with_the_real_commands() {
     for case in vectors.cases {
         let workspace = Workspace::new("");
         let mut catalogs = Vec::new();
+        let mut before = &BTreeMap::new();
         for version in &case.versions {
+            for path in before
+                .keys()
+                .filter(|path| !version.files.contains_key(*path))
+            {
+                std::fs::remove_file(workspace.dir.path().join(path)).unwrap();
+            }
+            before = &version.files;
             for (path, text) in &version.files {
                 workspace.dir.write(path, text);
             }

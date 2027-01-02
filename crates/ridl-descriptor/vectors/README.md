@@ -27,7 +27,8 @@ an interface. Each entry of `versions` is one version of the workspace; its
 `files` replace those of the version before. In one directory, for each version
 in order:
 
-1. write `files`;
+1. delete each file of the version before that `files` does not name, then write
+   `files`;
 2. run `ridl lock`, with `--retire NAME` when the version has `retire`;
 3. run `ridl baseline`;
 4. when the version has `"stale": true`, put back the `demo.interfaces` file
