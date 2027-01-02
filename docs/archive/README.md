@@ -1388,3 +1388,15 @@ provenance. Nothing here is normative — the current references live in
   [ADR-0029](../decisions/ADR-0029-stability-policy.md) and
   [ADR-0037](../decisions/ADR-0037-nested-interface-members.md), and
   [Evolving an interface](../book/evolving-an-interface.md).
+
+- **2026-12-31-interface-compatibility-design.md** — the design of compatibility
+  per interface: the interface hash, the acceptance rule, the history of each
+  interface, and the resolved names of a contract clause. It was kept outside
+  the repository while the work ran. Its first section lists where the
+  implementation differs. The gardened records are
+  [ADR-0014 decision 15](../decisions/ADR-0014-ir-encodings.md), the 2027
+  amendments of [ADR-0008](../decisions/ADR-0008-e2-execution.md) decision 14,
+  [the catalog descriptor record](../design/catalog-descriptor.md),
+  [the `ridl-rt` record](../design/ridl-rt.md),
+  [the `ridl-loopback` record](../design/ridl-loopback.md) and
+  [the chapter on evolving an interface](../book/evolving-an-interface.md).

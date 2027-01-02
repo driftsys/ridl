@@ -280,6 +280,21 @@ rebuild it when you update the provider. The rules are in
 [ADR-0014 decision 15](../decisions/ADR-0014-ir-encodings.md) and
 [ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md).
 
+## Compatibility per interface
+
+A runtime that applies the
+[interface acceptance rule](https://github.com/driftsys/ridl/blob/main/crates/ridl-descriptor/src/acceptance.rs)
+accepts an app interface by interface. A breaking change to one interface then
+no longer refuses an app that uses only others. In this workspace, the typed
+ports of `ridl-loopback` apply it. The `attach` of the WebSocket binding still
+compares whole catalogs.
+
+- **The first release with this rule changes no existing acceptance.** It needs
+  an interface hash on both sides, so regenerate both the app and the provider.
+- **Commit the new file.** `ridl baseline` writes `<unit>.interfaces` beside
+  `<unit>.catalogs`. An existing baseline needs no migration. The rules are in
+  [The interface histories](evolving-an-interface.md#the-interface-histories).
+
 ## FlatBuffers enum width adoption
 
 The owner decision of 2026-11-11 on driftsys/ridl#1020 changes every emitted

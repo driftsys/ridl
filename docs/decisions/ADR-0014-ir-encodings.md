@@ -702,6 +702,15 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
     when the unit has a published snapshot and no interface file. It is judged
     against the new version directly, so no older verdict is trusted.
 
+    **Why the provider decides, per interface.** A provider answers for each
+    interface that an app names, from the app's hash, its role and the
+    provider's own list. A correction of the rule or of a list then reaches
+    released apps with the next provider. Three alternatives were rejected. If
+    the app decided from the provider's lists, an error in the rule would stay
+    in every released app. An interface hash without a list would refuse an app
+    whose interface had a compatible change. One unit per interface would need
+    the split to be right in advance, and would move shared types to more units.
+
     **What is not covered, and why.** `Package.retired`: the hash identifies
     what a peer can call, and the retired list is carried beside it, in the
     catalog descriptor and in the codegen model's `Catalog.retired`. Doc
