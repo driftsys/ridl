@@ -1,0 +1,621 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "name": "required",
+      "platform": {
+        "hash": 1,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 10,
+            "compatible": []
+          },
+          {
+            "number": 2,
+            "hash": 20,
+            "compatible": [
+              19,
+              18
+            ]
+          },
+          {
+            "number": 3,
+            "hash": 30,
+            "compatible": []
+          },
+          {
+            "number": 4,
+            "hash": null,
+            "compatible": []
+          }
+        ],
+        "retired": [
+          6
+        ]
+      },
+      "app": {
+        "hash": 2,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 10,
+            "role": "required",
+            "expected": "accepted"
+          },
+          {
+            "number": 2,
+            "hash": 18,
+            "role": "required",
+            "expected": "accepted"
+          },
+          {
+            "number": 3,
+            "hash": 31,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 4,
+            "hash": 40,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 6,
+            "hash": 60,
+            "role": "required",
+            "expected": "refused"
+          }
+        ]
+      }
+    },
+    {
+      "name": "provided",
+      "platform": {
+        "hash": 1,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 10,
+            "compatible": []
+          },
+          {
+            "number": 2,
+            "hash": 20,
+            "compatible": [
+              19,
+              18
+            ]
+          },
+          {
+            "number": 3,
+            "hash": 30,
+            "compatible": []
+          },
+          {
+            "number": 4,
+            "hash": null,
+            "compatible": []
+          }
+        ],
+        "retired": [
+          6
+        ]
+      },
+      "app": {
+        "hash": 2,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 10,
+            "role": "provided",
+            "expected": "accepted"
+          },
+          {
+            "number": 2,
+            "hash": 18,
+            "role": "provided",
+            "expected": "refused"
+          },
+          {
+            "number": 3,
+            "hash": 31,
+            "role": "provided",
+            "expected": "refused"
+          },
+          {
+            "number": 4,
+            "hash": 40,
+            "role": "provided",
+            "expected": "refused"
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "role": "provided",
+            "expected": "refused"
+          },
+          {
+            "number": 6,
+            "hash": 60,
+            "role": "provided",
+            "expected": "refused"
+          }
+        ]
+      }
+    },
+    {
+      "name": "both",
+      "platform": {
+        "hash": 1,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 10,
+            "compatible": []
+          },
+          {
+            "number": 2,
+            "hash": 20,
+            "compatible": [
+              19,
+              18
+            ]
+          },
+          {
+            "number": 3,
+            "hash": 30,
+            "compatible": []
+          },
+          {
+            "number": 4,
+            "hash": null,
+            "compatible": []
+          }
+        ],
+        "retired": [
+          6
+        ]
+      },
+      "app": {
+        "hash": 2,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 10,
+            "role": "both",
+            "expected": "accepted"
+          },
+          {
+            "number": 2,
+            "hash": 18,
+            "role": "both",
+            "expected": "refused"
+          },
+          {
+            "number": 3,
+            "hash": 31,
+            "role": "both",
+            "expected": "refused"
+          },
+          {
+            "number": 4,
+            "hash": 40,
+            "role": "both",
+            "expected": "refused"
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "role": "both",
+            "expected": "refused"
+          },
+          {
+            "number": 6,
+            "hash": 60,
+            "role": "both",
+            "expected": "refused"
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown",
+      "platform": {
+        "hash": 1,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 10,
+            "compatible": []
+          },
+          {
+            "number": 2,
+            "hash": 20,
+            "compatible": [
+              19,
+              18
+            ]
+          },
+          {
+            "number": 3,
+            "hash": 30,
+            "compatible": []
+          },
+          {
+            "number": 4,
+            "hash": null,
+            "compatible": []
+          }
+        ],
+        "retired": [
+          6
+        ]
+      },
+      "app": {
+        "hash": 2,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 10,
+            "role": "unknown",
+            "expected": "accepted"
+          },
+          {
+            "number": 2,
+            "hash": 18,
+            "role": "unknown",
+            "expected": "refused"
+          },
+          {
+            "number": 3,
+            "hash": 31,
+            "role": "unknown",
+            "expected": "refused"
+          },
+          {
+            "number": 4,
+            "hash": 40,
+            "role": "unknown",
+            "expected": "refused"
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "role": "unknown",
+            "expected": "refused"
+          },
+          {
+            "number": 6,
+            "hash": 60,
+            "role": "unknown",
+            "expected": "refused"
+          }
+        ]
+      }
+    },
+    {
+      "name": "equal catalogs",
+      "platform": {
+        "hash": 1,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 11,
+            "compatible": []
+          },
+          {
+            "number": 2,
+            "hash": null,
+            "compatible": []
+          },
+          {
+            "number": 3,
+            "hash": 33,
+            "compatible": []
+          },
+          {
+            "number": 4,
+            "hash": null,
+            "compatible": []
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "compatible": [],
+            "outer": 1
+          }
+        ],
+        "retired": [
+          6
+        ]
+      },
+      "app": {
+        "hash": 1,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 12,
+            "role": "required",
+            "expected": "accepted"
+          },
+          {
+            "number": 2,
+            "hash": null,
+            "role": "provided",
+            "expected": "accepted"
+          },
+          {
+            "number": 3,
+            "hash": null,
+            "role": "both",
+            "expected": "accepted"
+          },
+          {
+            "number": 4,
+            "hash": 42,
+            "role": "unknown",
+            "expected": "accepted"
+          },
+          {
+            "number": 9,
+            "hash": 90,
+            "role": "required",
+            "expected": "accepted"
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "role": "required",
+            "expected": "accepted"
+          },
+          {
+            "number": 6,
+            "hash": 60,
+            "role": "required",
+            "expected": "accepted"
+          }
+        ]
+      }
+    },
+    {
+      "name": "platform hashes only",
+      "platform": {
+        "hash": 1,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 10,
+            "compatible": []
+          },
+          {
+            "number": 2,
+            "hash": 20,
+            "compatible": [],
+            "outer": 1
+          }
+        ],
+        "retired": [
+          3
+        ]
+      },
+      "app": {
+        "hash": 2,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": null,
+            "role": "required",
+            "expected": "whole"
+          },
+          {
+            "number": 2,
+            "hash": null,
+            "role": "required",
+            "expected": "whole"
+          },
+          {
+            "number": 3,
+            "hash": null,
+            "role": "required",
+            "expected": "whole"
+          }
+        ]
+      }
+    },
+    {
+      "name": "app hashes only",
+      "platform": {
+        "hash": 1,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": null,
+            "compatible": []
+          },
+          {
+            "number": 2,
+            "hash": null,
+            "compatible": [],
+            "outer": 1
+          }
+        ],
+        "retired": [
+          3
+        ]
+      },
+      "app": {
+        "hash": 2,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 10,
+            "role": "required",
+            "expected": "whole"
+          },
+          {
+            "number": 2,
+            "hash": 20,
+            "role": "required",
+            "expected": "whole"
+          },
+          {
+            "number": 3,
+            "hash": 30,
+            "role": "required",
+            "expected": "whole"
+          }
+        ]
+      }
+    },
+    {
+      "name": "neither",
+      "platform": {
+        "hash": 1,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": null,
+            "compatible": []
+          }
+        ],
+        "retired": []
+      },
+      "app": {
+        "hash": 2,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": null,
+            "role": "required",
+            "expected": "whole"
+          }
+        ]
+      }
+    },
+    {
+      "name": "partial tables, nested instance and contradictory rows",
+      "platform": {
+        "hash": 1,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 10,
+            "compatible": []
+          },
+          {
+            "number": 2,
+            "hash": null,
+            "compatible": [
+              21
+            ]
+          },
+          {
+            "number": 3,
+            "hash": 30,
+            "compatible": []
+          },
+          {
+            "number": 4,
+            "hash": null,
+            "compatible": [],
+            "outer": 1
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "compatible": [],
+            "outer": 1
+          },
+          {
+            "number": 6,
+            "hash": 60,
+            "compatible": [
+              61
+            ]
+          },
+          {
+            "number": 7,
+            "hash": 70,
+            "compatible": []
+          }
+        ],
+        "retired": [
+          7
+        ]
+      },
+      "app": {
+        "hash": 2,
+        "interfaces": [
+          {
+            "number": 1,
+            "hash": 10,
+            "role": "required",
+            "expected": "accepted"
+          },
+          {
+            "number": 2,
+            "hash": null,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 3,
+            "hash": null,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 4,
+            "hash": 10,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 3,
+            "hash": 61,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 2,
+            "hash": 21,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 7,
+            "hash": 70,
+            "role": "required",
+            "expected": "refused"
+          },
+          {
+            "number": 5,
+            "hash": 50,
+            "role": "provided",
+            "expected": "refused"
+          },
+          {
+            "number": 7,
+            "hash": 70,
+            "role": "provided",
+            "expected": "refused"
+          }
+        ]
+      }
+    }
+  ]
+}

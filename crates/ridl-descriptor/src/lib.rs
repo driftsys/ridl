@@ -16,7 +16,7 @@
 //! with their `ridl-ir` and `serde_json` dependencies. With the feature off
 //! the crate is `no_std` with `alloc` and keeps what an engine that reads a
 //! descriptor needs: the generated accessors, [`verify`], [`finish`],
-//! [`VerifyError`] and the constants.
+//! [`VerifyError`], [`acceptance`] and the constants.
 //!
 //! The `dedup` feature, on by default, makes [`finish`] write each repeated
 //! vtable, string and byte vector once, with the planus builder caches. A
@@ -27,6 +27,7 @@
 
 extern crate alloc;
 
+pub mod acceptance;
 pub mod deployment;
 #[cfg(feature = "std")]
 pub mod describe;

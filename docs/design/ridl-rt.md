@@ -205,9 +205,10 @@ in ADR-0021 decision 3.
 `PortSource::consumer_for::<I>()`. Its default calls `consumer(I::CATALOG)`. An
 override can inspect `I::HASH`, which `InterfaceUse::of` also copies. The outer
 hash covers nested instances, so `InterfaceUse::instance` sets `hash` to `None`.
-Older generated interfaces inherit `None`. A comparison must never treat two
-missing hashes as equal. No runtime in this workspace compares interface hashes
-yet ([driftsys/ridl#1537](https://github.com/driftsys/ridl/issues/1537)).
+Older generated interfaces inherit `None`. The loopback node uses the
+[interface acceptance rule](../../crates/ridl-descriptor/src/acceptance.rs) for
+typed producer and consumer requests. The WebSocket transport still checks the
+whole catalog.
 
 After accepting an interface, a runtime can give
 `port::ScopedPort::new::<I>(handle, side)` a dedicated handle. The wrapper

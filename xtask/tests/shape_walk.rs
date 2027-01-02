@@ -310,6 +310,16 @@ const ALLOWED: &[Allowed] = &[
               because `lower` walks `Package::shapes()`",
     },
     Allowed {
+        path: "crates/ridl-descriptor/src/acceptance.rs",
+        lines: 1,
+        why: "the acceptance rule reads the verified catalog descriptor rows",
+    },
+    Allowed {
+        path: "crates/ridl-descriptor/tests/acceptance.rs",
+        lines: 3,
+        why: "the test reads the platform and app tables in the JSON vectors",
+    },
+    Allowed {
         path: "crates/ridl-descriptor/src/lib.rs",
         lines: 1,
         why: "`verify` walking the catalog descriptor's own `Catalog.interfaces` \
@@ -478,12 +488,9 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl-loopback/src/node.rs",
-        lines: 2,
-        why: "a Node reads the timings of an embedded catalog descriptor's own \
-              `Catalog.interfaces` field, which already lists every inline \
-              shape, and a test marks a row of an owned descriptor \
-              `Catalog.interfaces` field as a nested instance; neither is a \
-              read of `Package::interfaces`",
+        lines: 4,
+        why: "the node reads catalog descriptor timings and tests set hashes \
+              and nested instance metadata on owned catalog descriptor rows",
     },
     Allowed {
         path: "crates/ridl-mcp/src/metrics.rs",
@@ -633,6 +640,11 @@ const ALLOWED: &[Allowed] = &[
               boundary below the threshold, and mutate the standard package's \
               declared interface to test its exclusion; the inline service \
               exclusion fixture is checked separately through the pass",
+    },
+    Allowed {
+        path: "crates/ridlc/tests/interface_acceptance.rs",
+        lines: 1,
+        why: "the test finds an app interface in a compiled catalog descriptor",
     },
     Allowed {
         path: "crates/ridlc/tests/layout.rs",
