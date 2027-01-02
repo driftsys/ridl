@@ -275,10 +275,32 @@ with the current one. These rules do not change the results of `ridl diff`.
 
 Both commands print a note that names the unit when they drop the older hashes
 of a file, and when a compatible change restarts the history. A consumer built
-against a catalog that is no longer listed is not accepted as compatible, so
-rebuild it when you update the provider. The rules are in
+against a catalog that is no longer listed is not accepted by a comparison of
+whole catalogs, so rebuild it when you update the provider. A runtime that
+compares interfaces can still accept it: see
+[Compatibility per interface](#compatibility-per-interface). The rules are in
 [ADR-0014 decision 15](../decisions/ADR-0014-ir-encodings.md) and
 [ADR-0031 decision 13](../decisions/ADR-0031-podbuf-projection-rules.md).
+
+## Compatibility per interface
+
+A runtime that applies the
+[interface acceptance rule](https://github.com/driftsys/ridl/blob/main/crates/ridl-descriptor/src/acceptance.rs)
+accepts an app interface by interface. A breaking change to one interface then
+no longer refuses an app that uses only others. In this workspace, the typed
+ports of `ridl-loopback` apply it. The `attach` of the WebSocket binding still
+compares whole catalogs.
+
+- **The rule needs an interface hash on both sides.** Regenerate both the app
+  and the provider. Without the hashes the comparison of whole catalogs applies,
+  with the changed hashes and the shorter histories of the two sections above.
+- **A typed port of `ridl-loopback` reaches one interface, with its nested
+  instances, and one side.** A port from `producer::<I>()` or
+  `consumer_for::<I>()` refuses each interface outside these, also when the
+  catalogs are equal. Open one port for each interface and side.
+- **Commit the new file.** `ridl baseline` writes `<unit>.interfaces` beside
+  `<unit>.catalogs`. An existing baseline needs no migration. The rules are in
+  [The interface histories](evolving-an-interface.md#the-interface-histories).
 
 ## FlatBuffers enum width adoption
 

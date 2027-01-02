@@ -659,6 +659,12 @@ disagreeing sources is the correct one.
     absent, its absence alone produces no change. ADR-0014 decision 15 governs
     compatible history for these snapshots.
 
+    **Amended (2027-01-02).** Beside the snapshots, the baseline directory holds
+    two history files for each unit with an interface: `<unit>.catalogs` and
+    `<unit>.interfaces`. `ridl baseline` writes both, and `ridl build` reads
+    them. `ridl diff` and the desk check do not. ADR-0014 decision 15 owns their
+    rules.
+
     **Amended (2026-11-09), from the decision on driftsys/ridl#926:** a widened
     scalar constraint is breaking when any new-side interaction reaches the type
     as a received value: a signal, event or fixed payload, or a query reply,
