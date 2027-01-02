@@ -713,10 +713,11 @@ set already exists: `protox::compile` returns a `FileDescriptorSet` in
 
     **What the interface rule accepts.** An equal interface hash is accepted in
     both directions, so a newer app works on an older provider when the
-    interfaces that it uses did not change. An app whose interface hash differs
-    and is not in the list of the provider is refused. This includes an app that
-    uses an interface which the provider has only in an older version: it could
-    call members that the provider does not have. Equal catalog hashes are
+    interfaces that it uses did not change. An earlier hash in the list of the
+    provider is accepted only for an app that requires the interface and does
+    not provide it. Every other unequal hash is refused. This includes an app
+    that uses an interface which the provider has only in an older version: it
+    could call members that the provider does not have. Equal catalog hashes are
     accepted first. Otherwise the interface hashes decide when both sides carry
     them, and the runtime's rule for whole catalogs decides when a side carries
     none. The `attach` of the WebSocket binding keeps the rule for whole
