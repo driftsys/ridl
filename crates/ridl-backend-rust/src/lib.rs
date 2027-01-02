@@ -132,9 +132,9 @@ pub fn generate(package: &v2::Package) -> Result<Generated, GenerateError> {
 /// refuses a package.
 ///
 /// Total for the same reason [`generate`] is: it returns [`GenerateError`]
-/// rather than panicking, and additionally refuses a contract clause outside
-/// the accepted form and a call the one-parameter restriction cannot represent,
-/// in a declared interface or in a service's inline shape alike.
+/// rather than panicking, and additionally refuses an unsupported contract
+/// clause that a generated method evaluates and a call shape the face cannot
+/// carry, in a declared interface or in a service's inline shape alike.
 pub fn generate_face_with(
     package: &v2::Package,
     encodings: &[WireEncoding],
@@ -208,7 +208,7 @@ pub fn generate_with(
 /// than [`generate`]; the decision itself is not amended.
 ///
 /// **Why an interface is skipped and not refused** (design rule 2): the clause
-/// translator accepts one narrow form, and some call shapes still have no face.
+/// translator accepts a subset of expr-core, and some call shapes still have no face.
 /// The face carries named-element, byte and text reply streams, commands with
 /// one parameter stream, and queries with one parameter stream and a plain or
 /// named-element streamed reply. Two or more parameter streams remain outside
@@ -675,11 +675,8 @@ fn skipped_interface_note(
              each query a reply that is a named type or a tuple, to get a face."
         }
         FaceGap::Clause => {
-            " A contract clause outside what the narrow translator accepts — \
-             `<subject> <comparison> <numeric literal>`, conjoined with `&&`. \
-             Write each `require` and `ensure` clause in that form to get a face. \
-             For float subjects, `==` and `!=` require an exactly representable binary64 literal, \
-             and a literal outside the finite binary64 range is refused."
+            " The contract clause has a form or an operand that the backend does not render. For a float subject, a literal or a constant compared with `==` or `!=` must be exactly representable as binary64, \
+             and one outside the finite binary64 range is refused."
         }
         FaceGap::Other => " The reason above is the whole of it.",
     };

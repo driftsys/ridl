@@ -349,8 +349,20 @@ type Level : integer [0..100]
 
 interface Guarded {
   command set(arg: Level) [
-    require arg > 10 || arg < 5
+    require arg > 10 || arg + 1 < 5
   ] @[..50ms]
+}
+"#,
+        ),
+        (
+            "several parameters",
+            r#"
+package docs.several
+
+type Level : integer [0..100]
+
+interface Guarded {
+  command set(low: Level, high: Level) [ require low > 10 ] @[..50ms]
 }
 "#,
         ),

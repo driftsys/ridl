@@ -1254,3 +1254,95 @@ fn package_names_pass_naming_lints() {
         );
     }
 }
+
+#[test]
+fn compound_contracts_pass_clippy() {
+    let source = r#"package q.a
+type Count : integer
+type Rate : float
+type Flag : boolean
+enum State { OFF = 0, ON = 1 }
+open enum Mode { LOW = 0, HIGH = 1 }
+const HIGH : Mode = 1
+const ALIAS = HIGH
+const LIMIT = 0.1
+const YES = true
+interface Checks {
+ command rangeCheck(x: Count) [
+ require x >= 0 && x <= 2
+ ] @[..1s]
+ command extreme(x: Count) [
+ require x <= 9223372036854775807
+ ] @[..1s]
+ command extremeEqual(x: Count) [
+ require x >= 9223372036854775807 || x <= -9223372036854775808
+ ] @[..1s]
+ command extremeBeside(x: Count) [
+ require x > 0 && x <= 9223372036854775807
+ ] @[..1s]
+ command extremeTwice(x: Count) [
+ require x <= 9223372036854775807 && x >= -9223372036854775808
+ ] @[..1s]
+ query extremePair(x: Count): Count [
+ ensure result <= 9223372036854775807
+ ensure x >= -9223372036854775808
+ ] @[..1s]
+ query extremeOther(x: Count): Count [
+ ensure result > 0 && x >= -9223372036854775808
+ ] @[..1s]
+ query twiceAsked(x: Count): Count [
+ require x > 1 || x > 1
+ ensure result > 1 || result > 1
+ ] @[..1s]
+ query twiceStreamed(x: Count): <Count> [
+ require x > 1 || x > 1
+ ] @[..1s]
+ command twoAsOne(x: Count) [
+ require x == 1 || x > 1
+ ] @[..1s]
+ command twice(x: Count) [
+ require x > 1 || x > 1
+ ] @[..1s]
+ command neverTrue(x: Count) [
+ require x > 1
+ require x <= 1
+ ] @[..1s]
+ command redundant(x: Count) [
+ require x > 1 && x > 5
+ ] @[..1s]
+ // The pinned clippy does not refuse this one by default. Earlier releases,
+ // 1.96 among them, do: `nonminimal_bool` and `overly_complex_bool_expr`.
+ command absorbed(x: Flag) [
+ require x && (x || x == false)
+ ] @[..1s]
+ query check(x: Count): Count [
+ require x < 0 || x >= 10
+ require x != 20
+ ensure result >= x && result < 30
+ ] @[..1s]
+ query flags(x: Flag): Flag [
+ require !x || x == true
+ ensure result && x != YES
+ ] @[..1s]
+ query rates(x: Rate): Rate [
+ require !(LIMIT <= x)
+ ensure result < x || -0.1 > result
+ ] @[..1s]
+ query modes(x: Mode): Mode [
+ require ALIAS != x
+ ensure result == Mode.HIGH
+ ] @[..1s]
+ query stateCheck(x: State): State [
+ require x == State.ON
+ ensure State.OFF != result
+ ] @[..1s]
+ query pair(x: Count): (min: Count, max: Count) [
+ ensure result.min <= result.max && result.max > x
+ ] @[..1s]
+}
+"#;
+    let dir = tempfile::tempdir().unwrap();
+    let lib = build(dir.path(), "\"flatbuffers\"", &[("a", "q.a", source)]);
+    assert_interface(&lib, "q.a", "checks");
+    lint_generated(dir.path(), &lib, "contract expressions");
+}

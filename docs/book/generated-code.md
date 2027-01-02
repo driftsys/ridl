@@ -637,15 +637,39 @@ The provider does not repeat those checks.
 
 ### Contract clause translation
 
-The Rust backend translates `<subject> <comparison> <numeric literal>` when
-`subject` is the call's single non-stream parameter, or `result` in a query's
-`ensure`, and its named type is an integer- or float-backed scalar declared in
-the same package as the interface or in another package. A scalar of another
-package is translated only when the backend is given that package, as
-`ridl build` does; without it the interface is left out with a note that names
-the cause. The comparisons are `<`, `<=`, `>`, `>=`, `==` and `!=`. Several
-clauses of one kind are joined with `&&`. Other forms are refused; the interface
-and its descriptors are left out with a note explaining the refusal.
+The Rust backend reads the checked expression tree. It translates `&&`, `||`,
+`!` and the six comparisons `<`, `<=`, `>`, `>=`, `==` and `!=` where the
+operand types allow them. Boolean operators preserve grouping, evaluate from
+left to right and short-circuit. Several clauses of one kind form a conjunction
+with each clause grouped separately.
+
+A comparison must read the single non-stream parameter, the query's `result` or
+a field of its result tuple. The other side can be another such read, a signed
+numeric or boolean literal, a local constant or a local enum member. A boolean
+read can stand alone. A parameter or result can use a scalar from another
+package if the backend receives that package, as `ridl build` does.
+
+The runtime operand determines how to read a constant, including an alias
+without a declared type. Integers use `i64` and floats use `f64` regardless of
+wire width. Distinct named numeric types do not unify in the checker. The
+backend refuses mixed integer and float reads. An integer bound on a float
+follows the same exact rounding rule as a decimal. An integer read requires a
+bound that represents an exact `i64`. Enum equality uses the integer within the
+enum type, including unknown values of an open enum.
+
+A signal, a foreign name outside the scalar exception, `Duration`, arithmetic, a
+parameter of a call with several non-stream parameters, an optional value, a
+comparison of a value with itself, a negated or compound operand of a
+comparison, and a constant or literal used as a predicate are unsupported. One
+unsupported expression anywhere in a clause excludes the whole interface and its
+descriptors. The generated note gives the reason. Two kinds of clause are not
+translated, so they are not evaluated and exclude nothing: an `ensure` on a
+streamed reply, and any clause of a call that has no generated `Command` or
+`Query` implementation because of its streams.
+
+For a bound on the left the backend reverses the comparison first, so `0.1 <= x`
+uses the bound for `x >= 0.1`. Negation applies after rounding. The following
+rules apply equally to constants and literals.
 
 Float comparisons follow the exact rational semantics of
 [expr-core section 7](reference/expr-core.md#7-evaluation-domains). For literals
@@ -654,19 +678,19 @@ largest finite binary64 value at or below the exact decimal literal; `>=` and
 `<` use the smallest finite binary64 value at or above it. This preserves the
 comparison for every finite stored `f64`. For example, `x <= 0.1` uses
 `x <= 0.09999999999999999`, so the binary64 value written as `0.1f64`, which is
-above the exact tenth, fails the clause. Exactly representable literals are
-printed in the shortest form that reads back as the same binary64, which is
-always a Rust literal (`0.5` stays `0.5`, `100` becomes `100.0`, and a spelling
-only hand-built IR can carry, such as `+0.5` or `.5`, becomes `0.5`). An exact
-zero is printed as `0.0`, which every comparison treats like `-0.0`. An inexact
-literal on `==` or `!=` is refused because no binary64 value equals it. A source
-literal above that limit is refused at compile time with RIDL-306
+above the exact tenth, fails the clause. NaN fails every comparison except `!=`,
+so it satisfies `!(x > 0.1)` and fails `x <= 0.1`. Exactly representable
+literals are printed in the shortest form that reads back as the same binary64,
+which is always a Rust literal (`0.5` stays `0.5`, `100` becomes `100.0`, and a
+spelling only hand-built IR can carry, such as `+0.5` or `.5`, becomes `0.5`).
+An exact zero is printed as `0.0`, which every comparison treats like `-0.0`. An
+inexact literal on `==` or `!=` is refused because no binary64 value equals it.
+A source literal above that limit is refused at compile time with RIDL-306
 ([expr-core §5.3](reference/expr-core.md#53-operator-rules)). For float
 subjects, an out-of-range literal in hand-built IR is refused by the backend
 during generation. Exponent spellings occur only in hand-built IR; a literal
 whose exponent cannot be read or has magnitude above 10000 is also refused
-during generation. This adds no runtime infinity check. Integer comparisons are
-unchanged.
+during generation. This adds no runtime infinity check.
 
 ## Async calls
 
