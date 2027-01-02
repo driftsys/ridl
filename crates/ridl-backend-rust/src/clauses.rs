@@ -7,7 +7,8 @@
 //! comparison of a subject with a numeric literal or the reason it was
 //! refused, and this file renders that.
 //!
-//! Both read a scalar of this package as `args.0` or `reply.0`. The newtype's
+//! Both read a scalar of this package as `args.0` or `reply.0`, and the tree
+//! reads a field of a tuple reply as `reply.<field>.0`. The newtype's
 //! field is private, and the read is legal because the clause is emitted in a
 //! descriptor `impl` block in the module that declares the type. A scalar of
 //! another package is read through its public `get` accessor; its declaration
@@ -49,6 +50,14 @@ pub(crate) struct ClauseBody {
     pub uses_args: bool,
     /// True when the body reads the `reply` parameter.
     pub uses_reply: bool,
+    /// The attribute of the method, or nothing.
+    ///
+    /// Clippy refuses some predicates that compare one value several times: an
+    /// operand written twice, two comparisons that it would write as one, and
+    /// a predicate that is always true or always false. The body renders the
+    /// contract as written, so a method that reads one value several times
+    /// allows those lints.
+    pub allow: TokenStream,
 }
 
 /// Renders every clause of `kind` on one interaction into a method body.
@@ -72,6 +81,7 @@ pub(crate) fn translate(
     let mut predicates: Vec<TokenStream> = Vec::new();
     let mut uses_args = false;
     let mut uses_reply = false;
+    let mut reads: Vec<String> = Vec::new();
 
     let grouped = clauses
         .iter()
@@ -89,6 +99,7 @@ pub(crate) fn translate(
                 reply,
                 uses_args: false,
                 uses_reply: false,
+                reads: Vec::new(),
             };
             predicates.push(
                 printer
@@ -97,6 +108,7 @@ pub(crate) fn translate(
             );
             uses_args |= printer.uses_args;
             uses_reply |= printer.uses_reply;
+            reads.append(&mut printer.reads);
             continue;
         }
         let rendered = render_one(ctx, clause, params, reply)?;
@@ -118,10 +130,29 @@ pub(crate) fn translate(
         },
     };
 
+    let count = reads.len();
+    reads.sort_unstable();
+    reads.dedup();
+    let allow = if reads.len() < count {
+        quote! {
+            #[allow(
+                clippy::double_comparisons,
+                clippy::eq_op,
+                clippy::impossible_comparisons,
+                clippy::nonminimal_bool,
+                clippy::overly_complex_bool_expr,
+                clippy::redundant_comparisons
+            )]
+        }
+    } else {
+        TokenStream::new()
+    };
+
     Ok(ClauseBody {
         expr,
         uses_args,
         uses_reply,
+        allow,
     })
 }
 
@@ -542,9 +573,9 @@ mod tests {
         );
     }
 
-    /// A tree reads a scalar of another package only through a reference:
-    /// `get` takes `&self`, and a tuple field is a place of its own. An enum of
-    /// another package is refused in both positions.
+    /// A tree reads a scalar of another package only as a parameter or a
+    /// result, not as a tuple field. An enum of another package is refused in
+    /// both positions.
     #[test]
     fn a_tree_reads_only_a_borrowed_scalar_of_another_package() {
         let mut foreign = call_package(Vec::new(), Vec::new(), None);
@@ -569,6 +600,7 @@ mod tests {
             reply,
             uses_args: false,
             uses_reply: false,
+            reads: Vec::new(),
         };
         let level = super::param_named_type(&params[0]).unwrap();
         let read =

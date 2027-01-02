@@ -1864,7 +1864,7 @@ fn a_skipped_interface_leaves_a_note_and_the_package_still_compiles() {
         "a public note's trailer names the face, got:\n{note}"
     );
     assert!(
-        note.contains("outside the supported expression subset")
+        note.contains("a form or an operand that the backend does not render")
             && !note.contains("A call the face cannot carry"),
         "the owner line must name the clause gap, not the call-shape one, \
          got:\n{note}"

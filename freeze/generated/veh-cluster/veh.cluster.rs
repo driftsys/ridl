@@ -12383,7 +12383,7 @@ impl ::ridl_rt::payload::Payload<::ridl_rt::encoding::Podbuf> for FanTag {
 ///
 /// The emitter refused it: cannot translate contract clause `position != GearPosition.PARK || currentSpeed == 0.0`: only a scalar can come from another package
 ///
-/// The contract clause is outside the supported expression subset. For float subjects, `==` and `!=` require an exactly representable binary64 literal, and a literal outside the finite binary64 range is refused.
+/// The contract clause has a form or an operand that the backend does not render. For float subjects, `==` and `!=` require an exactly representable binary64 literal, and a literal outside the finite binary64 range is refused.
 ///
 /// Its descriptors are absent for the reason above: the refusal is
 /// raised by the descriptor emitter, which the face is built on. The
@@ -15961,7 +15961,7 @@ pub mod wheels {
 ///
 /// The emitter refused it: cannot translate contract clause `cabinTemp >= -40.0`: a require clause cannot read a signal
 ///
-/// The contract clause is outside the supported expression subset. For float subjects, `==` and `!=` require an exactly representable binary64 literal, and a literal outside the finite binary64 range is refused.
+/// The contract clause has a form or an operand that the backend does not render. For float subjects, `==` and `!=` require an exactly representable binary64 literal, and a literal outside the finite binary64 range is refused.
 ///
 /// Its descriptors are absent for the reason above: the refusal is
 /// raised by the descriptor emitter, which the face is built on. The

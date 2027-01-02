@@ -956,7 +956,9 @@ message Clause {
   }
 }
 
-// One level per operator. Kind numbers match ridl.ir.v2.ContractExpr.
+// One level per operator. Kind numbers match ridl.ir.v2.ContractExpr. A plugin
+// refuses a clause that holds a KIND_UNSPECIFIED node: the tree is too deep to
+// carry, or the node has a kind that this schema does not know.
 message ClauseExpr {
   enum Kind {
     KIND_UNSPECIFIED = 0;
@@ -974,11 +976,15 @@ message ClauseExpr {
   Kind kind = 1;
   string token = 2;
   repeated ClauseExpr operands = 3;
-  // Position in params, tuple fields or the base enum's values.
+  // Position in all declared params, streams included (KIND_PARAMETER), in the
+  // fields of `tuple` (KIND_FIELD), or in the values of the enum that the
+  // operand names (KIND_ENUM_MEMBER). Absent when the name does not resolve.
   optional uint32 index = 4;
-  // Constants and enum types. A constant's index selects its exact value
+  // KIND_CONSTANT and KIND_ENUM_TYPE. A constant of another package is in
+  // Model.foreign because a clause names it. A constant's index selects its exact value
   // even though it is not a resolved type.
   TypeRef declaration = 5;
+  // KIND_FIELD: the reply tuple.
   TupleRef tuple = 6;
 }
 

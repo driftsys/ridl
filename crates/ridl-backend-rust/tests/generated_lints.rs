@@ -1274,6 +1274,28 @@ interface Checks {
  command extreme(x: Count) [
  require x <= 9223372036854775807
  ] @[..1s]
+ command extremeEqual(x: Count) [
+ require x >= 9223372036854775807 || x <= -9223372036854775808
+ ] @[..1s]
+ command extremeBeside(x: Count) [
+ require x > 0 && x <= 9223372036854775807
+ ] @[..1s]
+ command twoAsOne(x: Count) [
+ require x == 1 || x > 1
+ ] @[..1s]
+ command twice(x: Count) [
+ require x > 1 || x > 1
+ ] @[..1s]
+ command neverTrue(x: Count) [
+ require x > 1
+ require x <= 1
+ ] @[..1s]
+ command redundant(x: Count) [
+ require x > 1 && x > 5
+ ] @[..1s]
+ command absorbed(x: Flag) [
+ require x && (x || x == false)
+ ] @[..1s]
  query check(x: Count): Count [
  require x < 0 || x >= 10
  require x != 20

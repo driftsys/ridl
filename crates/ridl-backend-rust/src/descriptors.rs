@@ -758,7 +758,7 @@ fn interaction_item(
                     None,
                 )?;
                 let args_param = binding("args", require.uses_args);
-                let require_expr = require.expr;
+                let (require_allow, require_expr) = (require.allow, require.expr);
                 // `ensure` is not evaluated on a streamed reply (the checker
                 // refuses `result` on a stream), so the method is `Ok`
                 // whatever the clauses, and no reply is read: see
@@ -767,6 +767,7 @@ fn interaction_item(
                     impl ::ridl_rt::contract::Query for #struct_ident {
                         type Args = #args;
                         type Reply = ();
+                        #require_allow
                         fn require(#args_param: &Self::Args) -> ::core::result::Result<(), ()> {
                             #require_expr
                         }
@@ -792,13 +793,14 @@ fn interaction_item(
                 None,
             )?;
             let args_param = binding("args", require.uses_args);
-            let require_expr = require.expr;
+            let (require_allow, require_expr) = (require.allow, require.expr);
             // `require` evaluates the `require` clauses. It is a method of a
             // hidden descriptor, so it carries no doc: see `clauses.rs` for
             // the clause forms the translation covers.
             quote! {
                 impl ::ridl_rt::contract::Command for #struct_ident {
                     type Args = #args;
+                    #require_allow
                     fn require(#args_param: &Self::Args) -> ::core::result::Result<(), ()> {
                         #require_expr
                     }
@@ -836,17 +838,19 @@ fn interaction_item(
             let require_param = binding("args", require.uses_args);
             let ensure_args = binding("args", ensure.uses_args);
             let ensure_reply = binding("reply", ensure.uses_reply);
-            let require_expr = require.expr;
-            let ensure_expr = ensure.expr;
+            let (require_allow, require_expr) = (require.allow, require.expr);
+            let (ensure_allow, ensure_expr) = (ensure.allow, ensure.expr);
             // `require` and `ensure` evaluate the clauses of their kind, and
             // carry no doc for the reason the command arm gives.
             quote! {
                 impl ::ridl_rt::contract::Query for #struct_ident {
                     type Args = #args;
                     type Reply = #reply;
+                    #require_allow
                     fn require(#require_param: &Self::Args) -> ::core::result::Result<(), ()> {
                         #require_expr
                     }
+                    #ensure_allow
                     fn ensure(
                         #ensure_args: &Self::Args,
                         #ensure_reply: &Self::Reply,

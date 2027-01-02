@@ -224,6 +224,154 @@ fn generated_exact_literal_clauses_match_exact_rational_comparisons() {
     );
 }
 
+const OPERATORS: [(&str, &str); 6] = [
+    ("Lt", "<"),
+    ("Le", "<="),
+    ("Gt", ">"),
+    ("Ge", ">="),
+    ("Eq", "=="),
+    ("Ne", "!="),
+];
+
+fn face(source: &str) -> Result<String, String> {
+    let compiled = ridlc::compile("checks.ridl", source);
+    let errors: Vec<_> = compiled
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == ridl_core::diag::Severity::Error)
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    ridl_backend_rust::generate_face_with(
+        &compiled.package,
+        &[ridl_backend_rust::WireEncoding::FlatBuffers],
+    )
+    .map(|generated| generated.rust_source)
+    .map_err(|error| error.message)
+}
+
+/// Each operand comes from its own side, with the written operator. The
+/// argument and the reply differ, so a check that reads one of them twice
+/// fails.
+#[test]
+fn two_run_time_operands_compare_in_the_written_order() {
+    let mut source = String::from(
+        "package p\ntype Count: integer\ntype Rate: float\nopen enum Mode { LOW = 0, HIGH = 2 }\ninterface Checks {\n",
+    );
+    let mut main = String::from("fn main() {\n");
+    for (name, op) in OPERATORS {
+        for (ty, values) in [
+            ("Count", ["Count::new(1)", "Count::new(2)"]),
+            ("Rate", ["Rate::new(0.5)", "Rate::new(1.5)"]),
+            ("Mode", ["Mode::from(0_i64)", "Mode::from(2_i64)"]),
+        ] {
+            if ty == "Mode" && !matches!(op, "==" | "!=") {
+                continue;
+            }
+            source.push_str(&format!(
+                "query test{ty}{name}(x: {ty}): {ty} [ensure result {op} x] @[..1s]\n"
+            ));
+            for (x, arg) in values.iter().enumerate() {
+                for (r, reply) in values.iter().enumerate() {
+                    let expected = match op {
+                        "<" => r < x,
+                        "<=" => r <= x,
+                        ">" => r > x,
+                        ">=" => r >= x,
+                        "==" => r == x,
+                        _ => r != x,
+                    };
+                    main.push_str(&format!("assert_eq!(<ChecksTest{ty}{name} as ridl_rt::contract::Query>::ensure(&{arg}, &{reply}).is_ok(), {expected}, \"{reply} {op} {arg}\");\n"));
+                }
+            }
+        }
+    }
+    source.push_str("}\n");
+    rustc::run_program(
+        "two_operand_checks",
+        &format!("{}\n{main}}}", face(&source).unwrap()),
+    );
+}
+
+#[test]
+fn an_integer_read_refuses_a_bound_that_is_not_an_exact_int64() {
+    for clause in ["x < 2.5", "x > HALF", "x < BIG"] {
+        let error = face(&format!(
+            "package p\ntype Count: integer\nconst HALF = 2.5\nconst BIG = 9223372036854775808\ninterface Checks {{\ncommand check(x: Count) [require {clause}] @[..1s]\n}}"
+        ))
+        .unwrap_err();
+        assert!(error.contains("exact int64"), "{clause}: {error}");
+    }
+}
+
+/// The names resolve to real declarations of another package, whose positions
+/// in the model also exist among the local declarations.
+#[test]
+fn a_name_or_a_field_type_of_another_package_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let write = |path: &str, text: &str| {
+        let path = root.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write("ridl.toml", "[workspace]\nmembers = [\"a\", \"b\"]\n");
+    for (member, package) in [("a", "p.a"), ("b", "p.b")] {
+        write(
+            &format!("{member}/ridl.toml"),
+            &format!("[package]\nname = \"{package}\"\nversion = \"1.0.0\"\n"),
+        );
+    }
+    write(
+        "b/b.ridl",
+        "package p.b\nconst MAX = 7\nenum Mode { LOW = 0, HIGH = 1 }\ntype Level: integer\n",
+    );
+    for (member, reason) in [
+        (
+            "command check(x: Count) [require x > MAX] @[..1s]",
+            "a contract name comes from another package",
+        ),
+        (
+            "command check(x: Mode) [require x == Mode.HIGH] @[..1s]",
+            "another package",
+        ),
+        (
+            "query check(x: Count): (level: Level, low: Count) [ensure result.level > 0] @[..1s]",
+            "a tuple field type comes from another package",
+        ),
+    ] {
+        write(
+            "a/a.ridl",
+            &format!(
+                "package p.a\nimport p.b.MAX\nimport p.b.Mode\nimport p.b.Level\nconst AAA = 99\nconst BBB = 98\nconst CCC = 97\ntype Count: integer\ninterface Checks {{\n{member}\n}}\n"
+            ),
+        );
+        let output =
+            ridlc::compile_workspace(&mut ridl_core::RidlDatabase::default(), root.path()).unwrap();
+        let errors: Vec<_> = output
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == ridl_core::diag::Severity::Error)
+            .collect();
+        assert!(errors.is_empty(), "{errors:?}");
+        let (local, other): (Vec<_>, Vec<_>) = output
+            .checked
+            .into_iter()
+            .map(|checked| checked.ir)
+            .partition(|package| package.name == "p.a");
+        let generated = ridl_backend_rust::generate_pipeline(
+            &local[0],
+            &[ridl_backend_rust::WireEncoding::FlatBuffers],
+            false,
+            &other.iter().collect::<Vec<_>>(),
+        )
+        .unwrap()
+        .rust_source;
+        assert!(
+            generated.contains("__RIDL_NO_FACE_Checks") && generated.contains(reason),
+            "{member}: {generated}"
+        );
+    }
+}
+
 #[test]
 fn tree_checks_match_the_contract_evaluator() {
     use ridl_sem::{
@@ -240,12 +388,20 @@ fn tree_checks_match_the_contract_evaluator() {
         ("Ordered", "Count", "x < 0 || x >= 2 && x < 4"),
         ("Negated", "Count", "!(x >= 0 && x < 2)"),
         ("Nested", "Count", "!(x < -1 || x > 2 && x != 4)"),
-        ("Separate", "Count", "(x < 0 || x == 2) && x >= -1"),
+        ("GroupedRight", "Count", "x >= 0 && (x < 2 || x == 4)"),
+        (
+            "GroupedBoth",
+            "Count",
+            "(x < 0 || x > 3) && (x == -1 || x == 5)",
+        ),
+        // A line break separates two clauses of one kind.
+        ("SeparateFirst", "Count", "x < 0 || x == 2\nx >= -1"),
+        ("SeparateSecond", "Count", "x >= 0\nx < -1 || x == 2"),
+        ("SeparateBoth", "Count", "x < 0 || x == 2\nx < -1 || x > 1"),
+        ("FoldedBeside", "Count", "x > 0 && x <= 9223372036854775807"),
         ("Integral", "Count", "x > 2.0"),
         ("LeftLess", "Count", "2 < x"),
         ("LeftGreater", "Count", "2 > x"),
-        ("Maximum", "Count", "x <= 9223372036854775807"),
-        ("AboveMaximum", "Count", "x > 9223372036854775807"),
         ("Plain", "Flag", "x"),
         ("IsTrue", "Flag", "x == true"),
         ("IsFalse", "Flag", "false == x"),
@@ -258,17 +414,25 @@ fn tree_checks_match_the_contract_evaluator() {
         ("Inverse", "Rate", "!(x <= LIMIT)"),
         ("Member", "Mode", "x != Mode.HIGH"),
     ];
-    for (name, ty, expr) in cases {
-        let require = if name == "Separate" {
-            "x < 0 || x == 2\nrequire x >= -1"
-        } else {
-            expr
-        };
+    let mut cases: Vec<(String, &str, String)> = cases
+        .map(|(name, ty, expr)| (name.to_string(), ty, expr.to_string()))
+        .into();
+    for (end, bound) in [("Minimum", i64::MIN), ("Maximum", i64::MAX)] {
+        for (name, op) in OPERATORS {
+            cases.push((format!("{end}{name}"), "Count", format!("x {op} {bound}")));
+        }
+    }
+    for (name, ty, expr) in &cases {
+        let (name, ty) = (name.as_str(), *ty);
+        let require = expr.replace('\n', "\nrequire ");
         source.push_str(&format!(
             "query test{name}(x: {ty}): {ty} [require {require}\nensure {}\n] @[..1s]\n",
-            expr.replace('x', "result")
+            expr.replace('x', "result").replace('\n', "\nensure ")
         ));
-        let ast = parse_contract_expr(expr).unwrap();
+        let clauses: Vec<_> = expr
+            .lines()
+            .map(|clause| parse_contract_expr(clause).unwrap())
+            .collect();
         let values = match ty {
             "Rate" => [
                 0.1_f64.next_down(),
@@ -300,7 +464,9 @@ fn tree_checks_match_the_contract_evaluator() {
             "Flag" => [false, true]
                 .map(|x| (format!("Flag::new({x})"), Value::Bool(x)))
                 .into(),
-            _ => (-2..=5)
+            _ => [i64::MIN, i64::MIN + 1, i64::MAX - 1, i64::MAX]
+                .into_iter()
+                .chain(-2..=5)
                 .map(|x| {
                     (
                         format!("Count::new({x})"),
@@ -329,9 +495,12 @@ fn tree_checks_match_the_contract_evaluator() {
                     _ => None,
                 },
             };
-            let Value::Bool(expected) = eval_expr(&ast, &env).unwrap() else {
-                panic!()
-            };
+            let expected = clauses
+                .iter()
+                .all(|ast| match eval_expr(ast, &env).unwrap() {
+                    Value::Bool(holds) => holds,
+                    other => panic!("{other:?}"),
+                });
             main.push_str(&format!("let v = {init}; assert_eq!(<ChecksTest{name} as ridl_rt::contract::Query>::require(&v).is_ok(),{expected}); assert_eq!(<ChecksTest{name} as ridl_rt::contract::Query>::ensure(&v,&v).is_ok(),{expected});\n"));
         }
     }
@@ -370,7 +539,7 @@ fn tree_refusals_name_the_unsupported_operand() {
         ("Duration", "x < D", "Duration"),
         ("Duration", "x < X", "Duration"),
         ("Rate", "x != LIMIT", "no exact binary64"),
-        ("Count, y: Count", "x > 0", "driftsys/ridl#713"),
+        ("Count, y: Count", "x > 0", "several non-stream parameters"),
     ] {
         let source = format!(
             "package p\ntype Count: integer\ntype Rate: float\nenum Mode {{ LOW = 0, HIGH = 1 }}\nconst A = 1\nconst B = 2\nconst D : Duration = 1000\nconst X = D\nconst YES = true\nconst LIMIT = 0.1\ninterface Checks {{\nsignal reading: Count @10ms\ncommand check(x: {ty}) [require {expr}] @[..1s]\n}}\n"
@@ -402,7 +571,7 @@ fn tree_refusals_name_the_unsupported_operand() {
         assert!(
             generated.contains("__RIDL_NO_FACE_Checks")
                 && note.contains(reason)
-                && !note.contains("#704"),
+                && !note.contains("driftsys/ridl#"),
             "{expr}: {note}"
         );
     }
@@ -472,14 +641,14 @@ fn an_unsupported_tree_never_falls_back_to_the_legacy_comparison() {
     }
 }
 
-/// Two shapes have a face whatever their `ensure` reads: a query with several
-/// parameters whose clause reads only `result`, and a streamed reply, whose
-/// `ensure` is not evaluated.
+/// A query with several parameters has a face when its clause reads only
+/// `result`. A query with a streamed reply has one whatever its `ensure` is,
+/// because that clause is not translated.
 #[test]
 fn a_clause_that_reads_no_parameter_struct_keeps_its_face() {
     let compiled = ridlc::compile(
         "checks.ridl",
-        "package p\ntype Count: integer\ninterface Checks {\nquery pair(x: Count, y: Count): Count [ensure result > 0] @[..1s]\nquery items(x: Count): <Count> [ensure x > 0] @[..1s]\n}",
+        "package p\ntype Count: integer\ninterface Checks {\nquery pair(x: Count, y: Count): Count [ensure result > 0] @[..1s]\nquery items(x: Count): <Count> [ensure x + 1 > 0] @[..1s]\n}",
     );
     let source = ridl_backend_rust::generate_face_with(
         &compiled.package,
@@ -495,7 +664,7 @@ fn a_clause_that_reads_no_parameter_struct_keeps_its_face() {
 }
 
 /// The fields of a tuple reply are read by their own name and their own type.
-/// The checker also refuses two fields of different types (RIDL-306).
+/// The checker also refuses an integer compared with a float (RIDL-306).
 #[test]
 fn a_clause_reads_the_fields_of_a_tuple_reply() {
     let face = |ensure: &str| {
@@ -518,6 +687,7 @@ fn a_clause_reads_the_fields_of_a_tuple_reply() {
     for (ensure, reason) in [
         ("result.low < result.rate", "different run-time domains"),
         ("result.maybe > 0", "optional"),
+        ("result.low == result.low", "itself"),
     ] {
         let error = face(ensure).err().map(|e| e.message);
         assert!(
@@ -525,6 +695,29 @@ fn a_clause_reads_the_fields_of_a_tuple_reply() {
             "{ensure}: {error:?}"
         );
     }
+}
+
+/// A field is read by its Rust name, and an enum or boolean field by its own
+/// kind of value.
+#[test]
+fn a_clause_reads_every_kind_of_tuple_field() {
+    let source = face(
+        "package p\ntype Count: integer\ntype Flag: boolean\nopen enum Mode { LOW = 0, HIGH = 2 }\ninterface Checks {\nquery check(x: Count): (lowLimit: Count, isOn: Flag, mode: Mode) [ensure result.lowLimit > 1 && result.isOn && result.mode == Mode.HIGH] @[..1s]\n}",
+    )
+    .unwrap();
+    let name = source
+        .split("type Reply = ")
+        .nth(1)
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    let mut main = String::from("fn main() {\n");
+    for (count, on, mode) in [(2, true, 2), (1, true, 2), (2, false, 2), (2, true, 0)] {
+        let expected = count > 1 && on && mode == 2;
+        main.push_str(&format!("let reply = {name} {{ low_limit: Count::new({count}), is_on: Flag::new({on}), mode: Mode::from({mode}_i64) }}; assert_eq!(<ChecksCheck as ridl_rt::contract::Query>::ensure(&Count::new(0), &reply).is_ok(), {expected});\n"));
+    }
+    rustc::run_program("tuple_field_checks", &format!("{source}\n{main}}}"));
 }
 
 /// A stream parameter is not in the argument struct, so a clause reads the one
@@ -591,14 +784,16 @@ fn the_model_bounds_tree_height_and_preserves_a_missing_tree() {
             node = expr.operands.first();
         }
         assert_eq!(depth, height.min(128));
-        if height == 0 {
-            let source = ridl_backend_rust::generate_face_with(
-                &compiled.package,
-                &[ridl_backend_rust::WireEncoding::FlatBuffers],
-            )
-            .unwrap()
-            .rust_source;
-            assert!(source.contains("if args.0 > 0 {"));
+        let source = ridl_backend_rust::generate_face_with(
+            &compiled.package,
+            &[ridl_backend_rust::WireEncoding::FlatBuffers],
+        )
+        .map(|generated| generated.rust_source)
+        .map_err(|error| error.message);
+        match height {
+            0 => assert!(source.unwrap().contains("if args.0 > 0 {")),
+            129 => assert!(source.unwrap_err().contains("unsupported expression node")),
+            _ => assert!(source.is_ok(), "{source:?}"),
         }
     }
 }

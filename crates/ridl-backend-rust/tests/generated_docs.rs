@@ -355,6 +355,18 @@ interface Guarded {
 "#,
         ),
         (
+            "several parameters",
+            r#"
+package docs.several
+
+type Level : integer [0..100]
+
+interface Guarded {
+  command set(low: Level, high: Level) [ require low > 10 ] @[..50ms]
+}
+"#,
+        ),
+        (
             "call shape",
             r#"
 package docs.shape

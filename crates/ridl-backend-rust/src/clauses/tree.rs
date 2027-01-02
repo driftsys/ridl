@@ -29,6 +29,8 @@ pub(super) struct Printer<'a> {
     pub reply: Option<&'a v1::TypeRef>,
     pub uses_args: bool,
     pub uses_reply: bool,
+    /// The Rust expression of each run-time read, in order.
+    pub reads: Vec<String>,
 }
 
 impl Printer<'_> {
@@ -105,12 +107,20 @@ impl Printer<'_> {
     }
 
     fn read(&mut self, node: &Expr) -> Translation<Option<Read>> {
+        let read = self.read_node(node)?;
+        self.reads
+            .extend(read.iter().map(|read| read.tokens.to_string()));
+        Ok(read)
+    }
+
+    fn read_node(&mut self, node: &Expr) -> Translation<Option<Read>> {
         let (binding, ty) = match node.kind() {
             Kind::Signal => return Err("a require clause cannot read a signal"),
             Kind::Parameter => {
-                // Several parameters arrive in one argument struct.
+                // Several parameters arrive in one argument struct. The
+                // reason reaches a generated doc, which cites no issue.
                 if self.params.iter().filter(|p| !is_stream(p)).count() > 1 {
-                    return Err("several non-stream parameters (driftsys/ridl#713)");
+                    return Err("the call has several non-stream parameters");
                 }
                 self.uses_args = true;
                 let param = node
@@ -272,6 +282,7 @@ impl Printer<'_> {
             _ => return Err("unsupported comparison bound"),
         };
         let x = read.tokens;
+        let mut op = op;
         let bound = match read.domain {
             Domain::Boolean => {
                 let flag = value.parse::<bool>().map_err(|_| "invalid boolean bound")?;
@@ -299,6 +310,11 @@ impl Printer<'_> {
                 if let Some(value) = fixed {
                     (self.uses_args, self.uses_reply) = previous;
                     return Ok(quote!(#value));
+                }
+                // Only the limit itself satisfies these two, and clippy
+                // refuses the ordered form.
+                if matches!((number, op), (i64::MAX, Op::Ge) | (i64::MIN, Op::Le)) {
+                    op = Op::Eq;
                 }
                 int_tokens(number)
             }

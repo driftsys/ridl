@@ -655,12 +655,14 @@ bound that represents an exact `i64`. Enum equality uses the integer within the
 enum type, including unknown values of an open enum.
 
 A signal, a foreign name outside the scalar exception, `Duration`, arithmetic, a
-parameter of a call with several non-stream parameters
-([driftsys/ridl#713](https://github.com/driftsys/ridl/issues/713)), a comparison
-of a value with itself, and a constant or literal used as a predicate are
-unsupported. One unsupported expression anywhere in a clause excludes the whole
-interface and its descriptors. The generated note gives the reason. An `ensure`
-on a streamed reply is not evaluated.
+parameter of a call with several non-stream parameters, an optional value, a
+comparison of a value with itself, a negated or compound operand of a
+comparison, and a constant or literal used as a predicate are unsupported. One
+unsupported expression anywhere in a clause excludes the whole interface and its
+descriptors. The generated note gives the reason. Two kinds of clause are not
+translated, so they are not evaluated and exclude nothing: an `ensure` on a
+streamed reply, and any clause of a call that has no generated `Command` or
+`Query` implementation because of its streams.
 
 For a bound on the left the backend reverses the comparison first, so `0.1 <= x`
 uses the bound for `x >= 0.1`. Negation applies after rounding. The following
@@ -673,13 +675,14 @@ largest finite binary64 value at or below the exact decimal literal; `>=` and
 `<` use the smallest finite binary64 value at or above it. This preserves the
 comparison for every finite stored `f64`. For example, `x <= 0.1` uses
 `x <= 0.09999999999999999`, so the binary64 value written as `0.1f64`, which is
-above the exact tenth, fails the clause. Exactly representable literals are
-printed in the shortest form that reads back as the same binary64, which is
-always a Rust literal (`0.5` stays `0.5`, `100` becomes `100.0`, and a spelling
-only hand-built IR can carry, such as `+0.5` or `.5`, becomes `0.5`). An exact
-zero is printed as `0.0`, which every comparison treats like `-0.0`. An inexact
-literal on `==` or `!=` is refused because no binary64 value equals it. A source
-literal above that limit is refused at compile time with RIDL-306
+above the exact tenth, fails the clause. NaN fails every comparison except `!=`,
+so it satisfies `!(x > 0.1)` and fails `x <= 0.1`. Exactly representable
+literals are printed in the shortest form that reads back as the same binary64,
+which is always a Rust literal (`0.5` stays `0.5`, `100` becomes `100.0`, and a
+spelling only hand-built IR can carry, such as `+0.5` or `.5`, becomes `0.5`).
+An exact zero is printed as `0.0`, which every comparison treats like `-0.0`. An
+inexact literal on `==` or `!=` is refused because no binary64 value equals it.
+A source literal above that limit is refused at compile time with RIDL-306
 ([expr-core §5.3](reference/expr-core.md#53-operator-rules)). For float
 subjects, an out-of-range literal in hand-built IR is refused by the backend
 during generation. Exponent spellings occur only in hand-built IR; a literal

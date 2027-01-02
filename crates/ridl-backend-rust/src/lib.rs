@@ -133,8 +133,7 @@ pub fn generate(package: &v2::Package) -> Result<Generated, GenerateError> {
 ///
 /// Total for the same reason [`generate`] is: it returns [`GenerateError`]
 /// rather than panicking, and additionally refuses a contract clause outside
-/// the accepted form and a call the one-parameter restriction cannot represent,
-/// in a declared interface or in a service's inline shape alike.
+/// the accepted forms and a call shape the face cannot carry, in a declared interface or in a service's inline shape alike.
 pub fn generate_face_with(
     package: &v2::Package,
     encodings: &[WireEncoding],
@@ -664,7 +663,7 @@ fn skipped_interface_note(
              each query a reply that is a named type or a tuple, to get a face."
         }
         FaceGap::Clause => {
-            " The contract clause is outside the supported expression subset. For float subjects, `==` and `!=` require an exactly representable binary64 literal, \
+            " The contract clause has a form or an operand that the backend does not render. For float subjects, `==` and `!=` require an exactly representable binary64 literal, \
              and a literal outside the finite binary64 range is refused."
         }
         FaceGap::Other => " The reason above is the whole of it.",

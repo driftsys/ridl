@@ -253,12 +253,14 @@ turned out not to compile). A fourth gap — what error type a consumer-side
    [Contract clause translation](../book/generated-code.md#contract-clause-translation)
    lists: `&&`, `||`, `!`, and comparisons of a value read at run time with
    another such value, a literal, a constant or an enum member. The rule of this
-   decision stands: one unsupported operand refuses the interface, also where
-   `&&` or `||` would skip it at run time. Arithmetic stays refused, because
-   expr-core evaluates exact rationals and Rust numbers would give other
-   results. A clause that reads a parameter of a call with several ordinary
-   parameters stays refused (driftsys/ridl#713). `Clause.comparison` and
-   `Clause.refused` are still written as before, for plugins that read them.
+   decision stands for every clause that a generated method evaluates: one
+   unsupported operand refuses the interface, also where `&&` or `||` would skip
+   it at run time. The same section lists the clauses that no method evaluates.
+   Arithmetic stays refused, because expr-core evaluates exact rationals and
+   Rust numbers would give other results. A clause that reads a parameter of a
+   call with several ordinary parameters stays refused (driftsys/ridl#713).
+   `Clause.comparison` and `Clause.refused` are still written as before, for
+   plugins that read them.
 
 2. **The face is emitted from a companion entry point, `generate_face`;
    `generate` is left producing exactly what it produced before this story.**
@@ -840,7 +842,7 @@ argument for it in the command case.
 - Positive: a `require`/`ensure` clause that cannot be translated fails loud, at
   generation time, with the clause's own source text in the message — never
   silently as a missing precondition check in the compiled face.
-- Negative: `generate_face` refuses packages with any unsupported clause.
+- Negative: `generate_face_with` refuses packages with any unsupported clause.
 - Negative: `ridl --emit rust` does not emit the face, so nothing outside this
   backend's own test tree can generate one yet. This is deliberate (ADR-0018
   decision 15) and is expected to be revisited once Epic 10 Task 3 lands the
