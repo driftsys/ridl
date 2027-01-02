@@ -553,7 +553,8 @@ message Interface {
   repeated Rule rules = 23;
   // SHA-256 of this interface shape (ADR-0014 decision 15).
   bytes hash = 24;
-  // Earlier compatible interface hashes. Empty today.
+  // Earlier hashes of this interface that are compatible with this one, newest
+  // first, without the current hash (ADR-0014 decision 15).
   repeated bytes compatible = 25;
 }
 

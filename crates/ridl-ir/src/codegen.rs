@@ -86,7 +86,8 @@ pub use contract::{
 };
 pub use deployment::{encoding_of, lower_deployment};
 pub use lower::{
-    lower, lower_with, params_as_tuple, query_reply_type, reply_as_tuple, request_shape,
+    lower, lower_with, lower_with_history, params_as_tuple, query_reply_type, reply_as_tuple,
+    request_shape,
 };
 pub use podbuf::optional_element_error as podbuf_optional_element_error;
 pub use unbounded::attribute as fb_unbounded;

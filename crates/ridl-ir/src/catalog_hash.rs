@@ -116,6 +116,44 @@ pub fn interface_hash(home: &Package, shape: &InterfaceShape<'_>, others: &[&Pac
     InterfaceHasher::new(crate::v2::unit_of(home), &packages).hash(home, shape)
 }
 
+/// What one interface hash covers.
+pub struct InterfaceReach<'a> {
+    /// The interface itself, then every interface it nests at any depth, each
+    /// once, with the package that declares it.
+    pub shapes: Vec<(&'a Package, InterfaceShape<'a>)>,
+    /// Every declaration those shapes reach, in any package, by the name of
+    /// its package and its own name.
+    pub decls: BTreeMap<(&'a str, &'a str), &'a Decl>,
+}
+
+/// The earlier hashes that the current sources of one unit stay compatible
+/// with, newest first, without the current ones. A descriptor and a codegen
+/// model carry the lists beside the hashes; no hash covers them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CompatibleHashes {
+    /// The earlier catalog hashes of the unit.
+    pub catalogs: Vec<[u8; 32]>,
+    /// The earlier interface hashes of each interface, by its number. An
+    /// interface without an entry has none.
+    pub interfaces: BTreeMap<u32, Vec<[u8; 32]>>,
+}
+
+impl CompatibleHashes {
+    /// Lists for a unit with the given earlier catalogs and no earlier
+    /// interface hash.
+    pub fn of_catalogs(catalogs: &[[u8; 32]]) -> Self {
+        Self {
+            catalogs: catalogs.to_vec(),
+            interfaces: BTreeMap::new(),
+        }
+    }
+
+    /// The earlier hashes of the interface `number`, empty when it has none.
+    pub fn interface(&self, number: u32) -> &[[u8; 32]] {
+        self.interfaces.get(&number).map_or(&[], Vec::as_slice)
+    }
+}
+
 /// The interface hashes of one unit, over one index of the build's packages.
 /// Only the catalog hash includes provisional flags.
 pub struct InterfaceHasher<'a> {
@@ -133,12 +171,41 @@ impl<'a> InterfaceHasher<'a> {
         }
     }
 
-    /// The hash of `shape`, a shape of `home`.
+    /// What the hash of `shape`, a shape of `home`, covers.
     ///
     /// # Panics
     ///
     /// When `home` is not one of the unit's packages.
-    pub fn hash(&self, home: &Package, shape: &InterfaceShape<'_>) -> [u8; 32] {
+    pub fn reach(&self, home: &Package, shape: &InterfaceShape<'a>) -> InterfaceReach<'a> {
+        let shapes = self.nested_shapes(home, shape);
+        let decls = self
+            .index
+            .closure(&shapes)
+            .into_values()
+            .map(|(owner, decl)| {
+                let package = self.index.packages[owner].name.as_str();
+                ((package, decl.name.as_str()), decl)
+            })
+            .collect();
+        InterfaceReach {
+            shapes: shapes
+                .into_iter()
+                .map(|(owner, shape)| (self.index.packages[owner], shape))
+                .collect(),
+            decls,
+        }
+    }
+
+    /// `shape`, then every shape it nests at any depth, each once, with the
+    /// position of its package in the index.
+    fn nested_shapes<'s>(
+        &self,
+        home: &Package,
+        shape: &InterfaceShape<'s>,
+    ) -> Vec<(usize, InterfaceShape<'s>)>
+    where
+        'a: 's,
+    {
         let index = &self.index;
         let (owner, _) = index
             .members()
@@ -169,6 +236,17 @@ impl<'a> InterfaceHasher<'a> {
                 }
             }
         }
+        shapes
+    }
+
+    /// The hash of `shape`, a shape of `home`.
+    ///
+    /// # Panics
+    ///
+    /// When `home` is not one of the unit's packages.
+    pub fn hash(&self, home: &Package, shape: &InterfaceShape<'_>) -> [u8; 32] {
+        let index = &self.index;
+        let shapes = self.nested_shapes(home, shape);
         let mut reduced = reduce(self.unit, index, &shapes);
         for interface in &mut reduced.interfaces {
             interface.provisional = false;
