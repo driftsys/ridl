@@ -128,7 +128,9 @@ table Interface {
   nested_in: NestedOf;
   // SHA-256 of this shape. Absent on nested instances and in older files.
   hash: [ubyte];
-  // Earlier interface hashes. Absent today.
+  // Earlier hashes of this interface that are compatible with this one, newest
+  // first, without the current hash (ADR-0014 decision 15). Absent when there is
+  // none, on nested instances and in older files.
   compatible: [EarlierCatalog];
 }
 
@@ -140,8 +142,7 @@ table RetiredInterface {
 }
 
 // The hash of an earlier catalog that this one is compatible with (ADR-0014
-// decision 15, 2026-10-09 amendment), or of an earlier interface, which nothing
-// writes yet; 32 bytes.
+// decision 15, 2026-10-09 amendment), or of an earlier interface; 32 bytes.
 table EarlierCatalog {
   hash: [ubyte] (required);
 }

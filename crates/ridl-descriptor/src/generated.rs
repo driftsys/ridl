@@ -4183,7 +4183,7 @@ mod root {
             /// The table `RetiredInterface` in the namespace `ridl.descriptor`
             ///
             /// Generated from these locations:
-            /// * Table `RetiredInterface` in the file `crates/ridl-descriptor/schema/catalog.fbs:137`
+            /// * Table `RetiredInterface` in the file `crates/ridl-descriptor/schema/catalog.fbs:139`
             #[derive(
                 Clone,
                 Debug,
@@ -4504,7 +4504,7 @@ mod root {
             /// The table `EarlierCatalog` in the namespace `ridl.descriptor`
             ///
             /// Generated from these locations:
-            /// * Table `EarlierCatalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:145`
+            /// * Table `EarlierCatalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:146`
             #[derive(
                 Clone,
                 Debug,
@@ -4774,7 +4774,7 @@ mod root {
             /// The table `Catalog` in the namespace `ridl.descriptor`
             ///
             /// Generated from these locations:
-            /// * Table `Catalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:149`
+            /// * Table `Catalog` in the file `crates/ridl-descriptor/schema/catalog.fbs:150`
             #[derive(
                 Clone,
                 Debug,

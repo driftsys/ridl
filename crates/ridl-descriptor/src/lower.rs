@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use ridl_ir::catalog_hash::CompatibleHashes;
 use ridl_ir::codegen::request_shape;
 use ridl_ir::projection::size::{self, Ctx, PayloadShape, SizeState, size_state};
 use ridl_ir::v2::{
@@ -104,6 +105,17 @@ pub fn lower(
     packages: &[&Package],
     compatible: &[[u8; 32]],
 ) -> Result<Vec<u8>, LowerError> {
+    lower_with_history(unit, packages, &CompatibleHashes::of_catalogs(compatible))
+}
+
+/// [`lower`], and also each interface's own list of earlier hashes, written in
+/// the order given. An interface with no earlier hash, and an instance of a
+/// nested member, has no list. No hash covers these lists.
+pub fn lower_with_history(
+    unit: &str,
+    packages: &[&Package],
+    compatible: &CompatibleHashes,
+) -> Result<Vec<u8>, LowerError> {
     let rows = unit_rows(unit, packages);
     // Validates every number before any member is lowered.
     first_zero(&rows)?;
@@ -152,6 +164,10 @@ pub fn lower(
                     index: slot.index,
                 })
             });
+            let earlier = match nested_in {
+                None => compatible.interface(row.number),
+                Some(_) => &[],
+            };
             Ok(Interface {
                 name: row.name,
                 number: row.number,
@@ -166,7 +182,7 @@ pub fn lower(
                 hash: nested_in
                     .is_none()
                     .then(|| hasher.hash(row.package, &row.shape).to_vec()),
-                compatible: None,
+                compatible: (!earlier.is_empty()).then(|| earlier_hashes(earlier)),
                 nested_in,
             })
         })
@@ -185,16 +201,18 @@ pub fn lower(
                 number: entry.number,
             })
             .collect(),
-        compatible: Some(
-            compatible
-                .iter()
-                .map(|hash| EarlierCatalog {
-                    hash: hash.to_vec(),
-                })
-                .collect(),
-        ),
+        compatible: Some(earlier_hashes(&compatible.catalogs)),
     };
     Ok(crate::finish(&catalog))
+}
+
+fn earlier_hashes(hashes: &[[u8; 32]]) -> Vec<EarlierCatalog> {
+    hashes
+        .iter()
+        .map(|hash| EarlierCatalog {
+            hash: hash.to_vec(),
+        })
+        .collect()
 }
 
 /// The nested interface of `slot` and the package that declares it: a

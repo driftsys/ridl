@@ -52,7 +52,7 @@ pub use generated::ridl::descriptor::{
     StreamPayloadRef, Timing, TimingMode, TimingRef, UnboundedCause,
 };
 #[cfg(feature = "std")]
-pub use lower::lower;
+pub use lower::{lower, lower_with_history};
 
 /// The schema version this toolchain writes and accepts.
 pub const SCHEMA_VERSION: u32 = 1;
