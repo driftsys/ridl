@@ -390,7 +390,9 @@ mod tests {
         );
         assert_eq!(parse_interfaces(&text), Ok((expected.clone(), 0)));
         let windows = format!("\u{feff}{}", text.replace('\n', "\r\n"));
-        assert_eq!(parse_interfaces(&windows), Ok((expected, 0)));
+        assert_eq!(parse_interfaces(&windows), Ok((expected.clone(), 0)));
+        let blank_lines = text.replace('\n', "\n\n");
+        assert_eq!(parse_interfaces(&blank_lines), Ok((expected, 0)));
     }
 
     #[test]
