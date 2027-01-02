@@ -101,6 +101,21 @@ test("the typl grammar highlights `open` only directly before enum or enumset", 
   assert.deepEqual(matches("open enumerate"), []);
 });
 
+test("the typl grammar highlights `matches`, and not `match`, before a regex", () => {
+  const grammar = readJson("syntaxes/typl.tmLanguage.json");
+  const rules: { name: string; match: string }[] = grammar.patterns
+    .flatMap((pattern: { include: string }) => {
+      const rule = grammar.repository[pattern.include.slice(1)];
+      return rule?.patterns ?? [rule];
+    })
+    .filter((rule: { match?: string } | undefined) => rule?.match);
+  const scopes = (word: string) =>
+    rules.filter((rule) => new RegExp(`^(?:${rule.match})$`).test(word)).map((rule) => rule.name);
+  assert.deepEqual(scopes("matches"), ["keyword.other.typl"]);
+  assert.deepEqual(scopes("match"), []);
+  assert.deepEqual(scopes(String.raw`/[^\]\/]+/`), ["string.regexp.typl"]);
+});
+
 test("auto_install_is_application_scoped_and_trust_is_limited", () => {
   const manifest = readJson("package.json");
   assert.deepEqual(manifest.contributes.configuration.properties["ridl.toolchain.autoInstall"], {

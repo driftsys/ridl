@@ -190,6 +190,31 @@ fn fmt_rewrites_in_place() {
     );
 }
 
+/// `ridl check` accepts the old keyword `match` with a warning, and `ridl fmt`
+/// rewrites it, after which the check draws nothing.
+#[test]
+fn the_old_match_keyword_is_a_warning_that_fmt_removes() {
+    let dir = TempDir::new("old-match");
+    let input = "package p\n\n/// A.\ntype A: string [1..8 match /a/] = \"a\"\n";
+    let file = dir.write("a.typl", input);
+
+    let (code, stderr) = ridl(&["check".as_ref(), file.as_os_str()]);
+    assert_eq!(code, 0, "a warning does not fail the check:\n{stderr}");
+    assert!(stderr.contains("warning[TYPL-117]"), "{stderr}");
+    assert!(stderr.contains("`matches`"), "{stderr}");
+
+    let (code, _) = ridl(&["fmt".as_ref(), "--check".as_ref(), file.as_os_str()]);
+    assert_eq!(code, 1, "the old keyword is not canonical");
+    let (code, _) = ridl(&["fmt".as_ref(), file.as_os_str()]);
+    assert_eq!(code, 0);
+    assert_eq!(
+        std::fs::read_to_string(&file).expect("the file is readable"),
+        input.replace("match", "matches")
+    );
+    let (code, stderr) = ridl(&["check".as_ref(), file.as_os_str()]);
+    assert_eq!((code, stderr.as_str()), (0, ""));
+}
+
 fn tuple_width_fixture(width: usize) -> (String, String, String) {
     let names = width - "  pair: (: integer, : boolean)".chars().count();
     let first = "a".repeat(names / 2);

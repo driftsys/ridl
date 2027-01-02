@@ -3102,7 +3102,7 @@ fn ridl_std_package() -> v2::Package {
     v2::Package {
         name: "ridl.std".to_string(),
         decls: vec![
-            // type Uuid : string [36 match UUID_PATTERN]
+            // type Uuid : string [36 matches UUID_PATTERN]
             v2::Decl {
                 name: "Uuid".to_string(),
                 kind: Some(v2::decl::Kind::TypeDef(v2::TypeDef {

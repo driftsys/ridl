@@ -202,8 +202,8 @@ language layer at `int64`/`float64`.
    values (always `int32`) and descriptor options; FlatBuffers offers per-field
    scalar defaults. Neither is a standalone constant. This is a category
    difference rather than a gap — a typl constant is a compile-time value used
-   in range constraints, `match` patterns, and init declarations (typl §6), and
-   no instance of it ever crosses a wire. Constants stay with the language
+   in range constraints, `matches` patterns, and init declarations (typl §6),
+   and no instance of it ever crosses a wire. Constants stay with the language
    backends, which already emit them. A wire backend may emit them as comments
    and must not encode them as enums.
 
@@ -370,7 +370,7 @@ language layer at `int64`/`float64`.
   TypeScript, and every wire target the same interface-wide numbering, derived
   from the contract and already guarded as append-only by `ridl-diff`.
 - **Positive — the generated schema stops claiming to be the contract.** A
-  `.proto` carries no ranges, no units, no steps, no `match` patterns, and no
+  `.proto` carries no ranges, no units, no steps, no `matches` patterns, and no
   constants. Scoping it to shape plus identity makes that honest, and keeps the
   ridl source as the single source of truth.
 - **Negative — a wire target needs a binding to be useful.** Tiers 1 and 2 do

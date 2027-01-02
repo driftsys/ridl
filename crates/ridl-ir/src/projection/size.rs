@@ -299,7 +299,7 @@ pub fn size_state<'a>(
 /// the multiplier and the absence
 /// (`string_max_bytes_agrees_with_the_flatbuffers_projection`). The
 /// compiler writes typl §4.4's `[0..256]` default into `len_max`, so a
-/// compiled package never reaches the `None`. No `match` narrowing yet
+/// compiled package never reaches the `None`. No `matches` narrowing yet
 /// (driftsys/ridl#665).
 pub fn string_max_bytes(constraint: Option<&Constraint>) -> Option<u64> {
     constraint?.len_max?.checked_mul(4)
@@ -600,7 +600,7 @@ mod tests {
             string_max_bytes(Some(&constraint(Some(17), None))),
             Some(68)
         );
-        // No `match` narrowing yet (driftsys/ridl#665).
+        // No `matches` narrowing yet (driftsys/ridl#665).
         assert_eq!(
             string_max_bytes(Some(&constraint(Some(17), Some("^[A-Z0-9]{17}$")))),
             Some(68)

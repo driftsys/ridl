@@ -263,10 +263,10 @@ When accepted, these records gain a dated note or are changed in place:
   `TooLarge { cap }` against the member's limit is the one refusal on send),
   ADR-0024 (a note: RIDL-150 retired, its name reserved, RIDL-157 for every
   kind, and the language server runs the size checks), ADR-0029 (the amendment
-  of 2026-10-21 to decision 2: only TYPL-116 remains a lint that starts at
-  `warn`), the ridl reference's diagnostics table (the RIDL-150 row retired, the
-  RIDL-151 row, which names RIDL-150, and the RIDL-157 row for every kind), the
-  typl reference §4.4, §4.5 and §16.2 (the TYPL-116 threshold),
+  of 2026-10-21 to decision 2: of its two lints, only TYPL-116 remains and
+  starts at `warn`), the ridl reference's diagnostics table (the RIDL-150 row
+  retired, the RIDL-151 row, which names RIDL-150, and the RIDL-157 row for
+  every kind), the typl reference §4.4, §4.5 and §16.2 (the TYPL-116 threshold),
   `docs/book/lints.md` (the TYPL-116 paragraph, the `payload-above-ceiling` row
   and paragraphs, and the sentence that the language server does not run it),
   `docs/book/cli-reference.md` (the `[limits]` section: RIDL-150 retired,

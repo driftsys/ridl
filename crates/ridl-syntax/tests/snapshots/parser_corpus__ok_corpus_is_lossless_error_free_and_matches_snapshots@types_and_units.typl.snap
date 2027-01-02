@@ -3,7 +3,7 @@ source: crates/ridl-syntax/tests/parser_corpus.rs
 expression: dump(&parsed)
 input_file: crates/ridl-syntax/test_data/parser/ok/types_and_units.typl
 ---
-SourceFile@0..922
+SourceFile@0..924
   LineComment@0..72 "// Type definitions:  ..."
   Whitespace@72..73 "\n"
   LineComment@73..124 "// declared init valu ..."
@@ -315,7 +315,7 @@ SourceFile@0..922
       Literal@793..794
         IntNumber@793..794 "0"
   Whitespace@794..796 "\n\n"
-  TypeDef@796..838
+  TypeDef@796..840
     TypeKw@796..800 "type"
     Whitespace@800..801 " "
     Name@801..804
@@ -326,76 +326,76 @@ SourceFile@0..922
     PrimitiveType@809..815
       StringKw@809..815 "string"
     Whitespace@815..816 " "
-    Constraint@816..838
+    Constraint@816..840
       LBracket@816..817 "["
       Bound@817..819
         Literal@817..819
           IntNumber@817..819 "17"
       Whitespace@819..820 " "
-      MatchKw@820..825 "match"
-      Whitespace@825..826 " "
-      Literal@826..837
-        Ident@826..837 "VIN_PATTERN"
-      RBracket@837..838 "]"
-  Whitespace@838..839 "\n"
-  TypeDef@839..867
-    TypeKw@839..843 "type"
-    Whitespace@843..844 " "
-    Name@844..848
-      Ident@844..848 "Name"
-    Whitespace@848..850 "  "
-    Colon@850..851 ":"
-    Whitespace@851..852 " "
-    PrimitiveType@852..858
-      StringKw@852..858 "string"
-    Whitespace@858..859 " "
-    Constraint@859..867
-      LBracket@859..860 "["
-      Bound@860..866
-        Literal@860..861
-          IntNumber@860..861 "1"
-        DotDot@861..863 ".."
-        Literal@863..866
-          IntNumber@863..866 "128"
-      RBracket@866..867 "]"
-  Whitespace@867..868 "\n"
-  TypeDef@868..891
-    TypeKw@868..872 "type"
-    Whitespace@872..873 " "
-    Name@873..878
-      Ident@873..878 "Frame"
-    Whitespace@878..879 " "
-    Colon@879..880 ":"
+      MatchesKw@820..827 "matches"
+      Whitespace@827..828 " "
+      Literal@828..839
+        Ident@828..839 "VIN_PATTERN"
+      RBracket@839..840 "]"
+  Whitespace@840..841 "\n"
+  TypeDef@841..869
+    TypeKw@841..845 "type"
+    Whitespace@845..846 " "
+    Name@846..850
+      Ident@846..850 "Name"
+    Whitespace@850..852 "  "
+    Colon@852..853 ":"
+    Whitespace@853..854 " "
+    PrimitiveType@854..860
+      StringKw@854..860 "string"
+    Whitespace@860..861 " "
+    Constraint@861..869
+      LBracket@861..862 "["
+      Bound@862..868
+        Literal@862..863
+          IntNumber@862..863 "1"
+        DotDot@863..865 ".."
+        Literal@865..868
+          IntNumber@865..868 "128"
+      RBracket@868..869 "]"
+  Whitespace@869..870 "\n"
+  TypeDef@870..893
+    TypeKw@870..874 "type"
+    Whitespace@874..875 " "
+    Name@875..880
+      Ident@875..880 "Frame"
     Whitespace@880..881 " "
-    PrimitiveType@881..886
-      BytesKw@881..886 "bytes"
-    Whitespace@886..888 "  "
-    Constraint@888..891
-      LBracket@888..889 "["
-      Bound@889..890
-        Literal@889..890
-          IntNumber@889..890 "8"
-      RBracket@890..891 "]"
-  Whitespace@891..892 "\n"
-  TypeDef@892..921
-    TypeKw@892..896 "type"
-    Whitespace@896..897 " "
-    Name@897..901
-      Ident@897..901 "Blob"
-    Whitespace@901..903 "  "
-    Colon@903..904 ":"
-    Whitespace@904..905 " "
-    PrimitiveType@905..910
-      BytesKw@905..910 "bytes"
-    Whitespace@910..912 "  "
-    Constraint@912..921
-      LBracket@912..913 "["
-      Bound@913..920
-        Literal@913..914
-          IntNumber@913..914 "1"
-        DotDot@914..916 ".."
-        Literal@916..920
-          IntNumber@916..920 "4096"
-      RBracket@920..921 "]"
-  Whitespace@921..922 "\n"
+    Colon@881..882 ":"
+    Whitespace@882..883 " "
+    PrimitiveType@883..888
+      BytesKw@883..888 "bytes"
+    Whitespace@888..890 "  "
+    Constraint@890..893
+      LBracket@890..891 "["
+      Bound@891..892
+        Literal@891..892
+          IntNumber@891..892 "8"
+      RBracket@892..893 "]"
+  Whitespace@893..894 "\n"
+  TypeDef@894..923
+    TypeKw@894..898 "type"
+    Whitespace@898..899 " "
+    Name@899..903
+      Ident@899..903 "Blob"
+    Whitespace@903..905 "  "
+    Colon@905..906 ":"
+    Whitespace@906..907 " "
+    PrimitiveType@907..912
+      BytesKw@907..912 "bytes"
+    Whitespace@912..914 "  "
+    Constraint@914..923
+      LBracket@914..915 "["
+      Bound@915..922
+        Literal@915..916
+          IntNumber@915..916 "1"
+        DotDot@916..918 ".."
+        Literal@918..922
+          IntNumber@918..922 "4096"
+      RBracket@922..923 "]"
+  Whitespace@923..924 "\n"
 errors: none

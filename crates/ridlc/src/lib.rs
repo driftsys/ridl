@@ -2423,7 +2423,7 @@ fn refuse_overwrite(
 /// pattern check holds its `Regex` in a `std::sync::LazyLock`.
 ///
 /// The `regex = "1.13"` requirement is the major and minor version of the
-/// `regex` crate the checker compiles every `match` pattern with (TYPL-220).
+/// `regex` crate the checker compiles every `matches` pattern with (TYPL-220).
 /// An older `regex` could refuse a pattern the checker accepted, and the
 /// generated `Regex::new(..).expect(..)` would then panic. A guard test in
 /// `crates/ridlc/tests/` keeps its major and minor numbers equal to those of
@@ -2452,6 +2452,9 @@ fn refuse_overwrite(
 /// `crates/ridl-rt/Cargo.toml`, because `ridlc` is an installed binary with no
 /// access to this repository's sources at run time; a guard test
 /// (`crates/ridlc/tests/`) keeps the two from drifting apart silently.
+///
+/// The comment of `validate-pattern` spells the pattern keyword `match`, the
+/// earlier spelling of `matches` (typl §17.7); the manifest text keeps it.
 fn render_cargo_toml(crate_name: &str, preamble: &str, encodings: &[String], wasm: bool) -> String {
     const RIDL_RT_REQUIREMENT: &str = "0.26";
     let ridl_rt = if encodings.is_empty() {

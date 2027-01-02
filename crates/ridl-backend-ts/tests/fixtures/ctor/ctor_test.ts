@@ -438,7 +438,7 @@ Deno.test("a declaration may take a name that the runtime package exports", () =
   refuses("offFloatStep", () => makeoffFloatStep(0.15), "step");
 });
 
-Deno.test("a string constructor checks every match clause", () => {
+Deno.test("a string constructor checks every matches clause", () => {
   assert.equal(makeTwice("1A"), "1A");
   assert.throws(() => makeTwice("1a"), (error: unknown) => {
     assert(error instanceof ConstraintError);

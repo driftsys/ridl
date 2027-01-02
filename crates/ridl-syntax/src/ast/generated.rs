@@ -665,8 +665,8 @@ impl Constraint {
     pub fn step_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::StepKw)
     }
-    pub fn match_token(&self) -> Option<SyntaxToken> {
-        support::token(&self.syntax, SyntaxKind::MatchKw)
+    pub fn matches_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, SyntaxKind::MatchesKw)
     }
     pub fn r_bracket_token(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, SyntaxKind::RBracket)

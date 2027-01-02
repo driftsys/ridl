@@ -64,6 +64,7 @@ reserved last
 reserved let
 reserved machine
 reserved match
+reserved matches
 reserved merge
 reserved model
 reserved offers
@@ -86,7 +87,7 @@ reserved true
 reserved type
 reserved union
 reserved when
-reserved-set as automaton boolean bytes case command component const current deployment distribution during else emit ensure enum enumset error event false fixed float for function if import init integer interface internal last let machine match merge model offers package query require requires reserved service signal state states step string struct system then transition true type union when
+reserved-set as automaton boolean bytes case command component const current deployment distribution during else emit ensure enum enumset error event false fixed float for function if import init integer interface internal last let machine match matches merge model offers package query require requires reserved service signal state states step string struct system then transition true type union when
 ridl as
 ridl boolean
 ridl bytes
@@ -104,7 +105,7 @@ ridl import
 ridl integer
 ridl interface
 ridl internal
-ridl match
+ridl matches
 ridl package
 ridl query
 ridl require
@@ -134,7 +135,7 @@ rsdl import
 rsdl integer
 rsdl internal
 rsdl machine
-rsdl match
+rsdl matches
 rsdl offers
 rsdl package
 rsdl requires
@@ -158,7 +159,7 @@ typl float
 typl import
 typl integer
 typl internal
-typl match
+typl matches
 typl package
 typl reserved
 typl step

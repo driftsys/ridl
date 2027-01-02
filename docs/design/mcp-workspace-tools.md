@@ -74,10 +74,10 @@ The behaviour that is not in the README:
   and a reference across packages as `pkg.Name`, so a bare reference is
   qualified with its own package before the comparison. A standard type cannot
   refer to a workspace type, which is why `ridl.std` is not walked. The IR names
-  a constant only where a `match` uses a regex constant; for a bound, an init or
-  the value of another constant it holds the value. So for a constant the tool
-  also reads the syntax trees of the files of each workspace package: each
-  literal that is a name, and each name in a contract clause. In a clause a
+  a constant only where a `matches` clause uses a regex constant; for a bound,
+  an init or the value of another constant it holds the value. So for a constant
+  the tool also reads the syntax trees of the files of each workspace package:
+  each literal that is a name, and each name in a contract clause. In a clause a
   parameter of the interaction and `result` hide a constant of the same name,
   and in a `require` so does a signal of the interface. Each name resolves in
   the view of its package (`Resolution.symbols`), so an import alias resolves.

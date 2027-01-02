@@ -13,10 +13,10 @@ const DISABLED       : boolean = false
 const GREETING       : Label   = "hello"
 const LIMIT          : veh.regulatory.SpeedLimit = 130.0
 
-/// A regex constant, reusable in `match` constraints.
+/// A regex constant, reusable in `matches` constraints.
 const VIN_PATTERN   = /^[A-HJ-NPR-Z0-9]{17}$/
 const ASCII_PATTERN = /^[\x20-\x7E]+$/
 const URI_PATTERN   = /^[a-zA-Z][a-zA-Z0-9+\-.]*:\/\/.+$/
 
-type Vin   : string [17 match VIN_PATTERN]
-type Email : string [1..254 match /^[^@]+@[^@]+\.[^@]+$/]
+type Vin   : string [17 matches VIN_PATTERN]
+type Email : string [1..254 matches /^[^@]+@[^@]+\.[^@]+$/]

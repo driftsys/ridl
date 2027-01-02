@@ -46,6 +46,7 @@ use crate::docs;
 use crate::expr::{self, ContractScope, ExprType};
 use crate::init;
 use crate::lint;
+use crate::old_match;
 use crate::resolve::{
     Resolution, Symbol, SymbolKind, declared_name, declared_symbols, hidden_package_reason,
     name_range, package_named, qualified_segments, resolve_doc_info, resolve_package,
@@ -285,6 +286,7 @@ pub(crate) fn lower_package(
     lint::lint_package(&mut checker, &files);
     // The doc lints (ADR-0026) over the package's `.typl` and `.ridl` files.
     doc_lint::lint_package(&mut checker, &files);
+    old_match::lint_package(&mut checker, &files);
 
     let float_constants = checker
         .contract_vocabulary
@@ -1129,7 +1131,7 @@ struct LoweredType {
     /// validate a numeric declared init (TYPL-109).
     scalar_bounds: Option<(Option<ExactValue>, Option<ExactValue>)>,
     /// Scalar constraints for init validation: numeric step, or string/bytes
-    /// length bounds and `match` pattern, for both inline and named types.
+    /// length bounds and `matches` pattern, for both inline and named types.
     /// Exact numeric range bounds are retained separately in `scalar_bounds`.
     init_constraint: Option<v2::Constraint>,
 }
@@ -1802,7 +1804,7 @@ impl Checker<'_> {
         };
         // A type without a declared `= value` derives its init from the
         // §5.8 table. A named type whose init is not derivable (a string/bytes
-        // type forbidding length 0, a `match`-typed one, or a float whose grid
+        // type forbidding length 0, a `matches`-typed one, or a float whose grid
         // has no finite derived value) is reported as TYPL-115 (info).
         // A consumer that requires an init escalates it.
         if type_def.init.is_none() {
@@ -2577,12 +2579,12 @@ impl Checker<'_> {
 
         let mut matches = Vec::new();
         if !allow_pattern {
-            // §5.4: bytes take no `match`; the clause would be dropped.
+            // §5.4: bytes take no `matches`; the clause would be dropped.
             for match_literal in constraint.iter().flat_map(ast::Constraint::match_patterns) {
                 self.error(
                     DiagCode::TYPL_226,
                     match_literal.syntax().text_range(),
-                    format!("`{noun}` takes no `match` clause; it is opaque"),
+                    format!("`{noun}` takes no `matches` clause; it is opaque"),
                 );
             }
         }
@@ -2600,7 +2602,7 @@ impl Checker<'_> {
                         // Keep the name of an unresolved or non-regex constant,
                         // and report it: no pattern would be checked. A name
                         // that ends the constraint with no closing `]` (as in
-                        // `match lib.R`, where the parser stops at `.`) already
+                        // `matches lib.R`, where the parser stops at `.`) already
                         // drew a parse error, so it is not reported again.
                         None => {
                             let name = significant_text(match_literal.syntax());
@@ -2610,7 +2612,7 @@ impl Checker<'_> {
                                     DiagCode::TYPL_226,
                                     match_literal.syntax().text_range(),
                                     format!(
-                                        "`match {name}` does not name a regex constant; \
+                                        "`matches {name}` does not name a regex constant; \
                                          no pattern would be checked"
                                     ),
                                 );
@@ -2658,7 +2660,7 @@ impl Checker<'_> {
     /// Lowers a declared `= value` init, validating it against the scalar
     /// bounds (TYPL-109): a numeric init against the numeric range, a
     /// string/bytes init against the length bound and, where the type carries a
-    /// `match` pattern, against that pattern (see [`Checker::check_string_init`]).
+    /// `matches` pattern, against that pattern (see [`Checker::check_string_init`]).
     /// Returns `(declared_init, init)`; both stay absent when no init is
     /// declared — derivation happens in a separate pass.
     /// `violation` is the code an out-of-constraint init draws: TYPL-109 at
@@ -2835,7 +2837,7 @@ impl Checker<'_> {
     }
 
     /// Checks a declared string/bytes init or constant value against the type's length bound and,
-    /// where a `match` pattern is present, against that pattern (TYPL-109,
+    /// where a `matches` pattern is present, against that pattern (TYPL-109,
     /// §5.8). String length counts Unicode scalar values; bytes length counts
     /// UTF-8 bytes. Both are counted on the value of the literal, after its
     /// escapes are replaced (§2.6).
@@ -2843,7 +2845,7 @@ impl Checker<'_> {
     /// and the Rust output's engine text. A pattern the Rust compiler refuses
     /// is skipped here; validation reports it at its own site. Reached
     /// with a populated `constraint` for a named `type` and, for a
-    /// struct field too: the length bound and `match` pattern flow into the
+    /// struct field too: the length bound and `matches` pattern flow into the
     /// field's `ScalarParts` whether the field is an inline string/bytes scalar
     /// or is typed by a named string/bytes `type` (see [`Checker::lower_field`]).
     /// `violation` is the emitted code — see [`Checker::lower_declared_init`].
@@ -2895,7 +2897,7 @@ impl Checker<'_> {
                     violation,
                     range,
                     format!(
-                        "{subject} string `{}` does not match the type's `match` pattern {}",
+                        "{subject} string `{}` does not match the type's `matches` pattern {}",
                         ridl_ir::escape_value(text),
                         ridl_ir::escape_controls(clause_text),
                     ),
@@ -3013,7 +3015,7 @@ impl Checker<'_> {
             .field_type()
             .map(|field_type| self.lower_field_type(&field_type, false));
         // The field's own bounds validate a declared init (TYPL-109): the exact
-        // numeric bounds for a numeric field, and the length bounds plus `match`
+        // numeric bounds for a numeric field, and the length bounds plus `matches`
         // pattern for a string/bytes field — inline or through a named string
         // `type`. Both come from the lowered field type.
         let bounds_parts = ScalarParts {
@@ -3362,7 +3364,7 @@ impl Checker<'_> {
         }
     }
 
-    /// The length bounds and `match` pattern of a named string/bytes `type`, as
+    /// The length bounds and `matches` pattern of a named string/bytes `type`, as
     /// an IR constraint (read-only, no diagnostics), for init validation and
     /// derivation. `None` when the symbol is not a string/bytes type.
     #[allow(deprecated)]
@@ -3436,7 +3438,7 @@ impl Checker<'_> {
         }
     }
 
-    /// Every `match` clause of a string constraint in source order, resolved
+    /// Every `matches` clause of a string constraint in source order, resolved
     /// to regex text and its optional constant name, without diagnostics.
     fn string_pattern(
         &self,
@@ -3585,7 +3587,7 @@ impl Checker<'_> {
                     .then(|| self.named_scalar_bounds(&symbol))
                     .flatten();
                 // A field typed by a named string/bytes `type` carries that
-                // type's length bound and `match` pattern for init validation
+                // type's length bound and `matches` pattern for init validation
                 // (the T14 field-init obligation; TYPL-109).
                 let init_constraint = (symbol.kind == SymbolKind::Type)
                     .then(|| self.named_init_constraint(&symbol))
@@ -3618,7 +3620,7 @@ impl Checker<'_> {
                 let parts = self.lower_scalar(class, Some(constraint), span);
                 let bounds = (parts.min.clone(), parts.max.clone());
                 // An inline string/bytes scalar carries its length bound and
-                // `match` pattern for init validation (TYPL-109); a numeric
+                // `matches` pattern for init validation (TYPL-109); a numeric
                 // inline scalar validates through `scalar_bounds`.
                 let init_constraint = parts.constraint.clone();
                 LoweredType {
@@ -8996,7 +8998,7 @@ mod tests {
     /// A constraint with no length limit keeps the default and its report.
     #[test]
     fn a_match_clause_alone_is_not_a_written_length() {
-        let checked = check_source("app", "package app\ntype A : string [match /a*/]\n");
+        let checked = check_source("app", "package app\ntype A : string [matches /a*/]\n");
         assert_eq!(
             length_codes(&checked),
             vec!["TYPL-103"],
@@ -11649,7 +11651,7 @@ interface I { signal s : Speed = ALIAS @[..50ms] }\n",
 type Flag : boolean\n\
 type Name : string [1..4]\n\
 type Blob : bytes [1..4]\n\
-type Code : string [1..8 match /[0-9]+/]\n\
+type Code : string [1..8 matches /[0-9]+/]\n\
 enum Gear { PARK = 0, DRIVE = 5 }\n\
 enumset Doors { LEFT = 0 }\n\
 struct Pair { flag : Flag }\n\
@@ -11945,7 +11947,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
             ("interface I { signal s : P = -M @10ms }", "RIDL-110", "-M"),
             ("type T : string [-M]", "TYPL-111", "-M"),
             ("type T : integer [-G..10]", "TYPL-105", "-G"),
-            ("type T : string [2 match -R]", "TYPL-226", "-R"),
+            ("type T : string [2 matches -R]", "TYPL-226", "-R"),
         ] {
             let source = format!(
                 "{CONSTANT_TYPES}type P : integer [0..10]\nconst M = 5\n\
@@ -12061,7 +12063,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     }
 
     /// A length is counted over the value: characters for a `string`, UTF-8
-    /// bytes for `bytes`. The `match` clause tests the value as well.
+    /// bytes for `bytes`. The `matches` clause tests the value as well.
     #[test]
     fn the_init_checks_read_the_value_of_the_literal() {
         let cases = [
@@ -12077,12 +12079,12 @@ const P : {declared} = {value}\nconst K : Count = P\n"
                 vec!["init string length 1 is below the declared minimum 2"],
             ),
             (
-                r#"type T : string [0..20 match /[A-Z]+/] = "\u0041""#,
+                r#"type T : string [0..20 matches /[A-Z]+/] = "\u0041""#,
                 Vec::new(),
             ),
             (
-                r#"type T : string [0..20 match /.{2}/] = "\n""#,
-                vec![r"init string `\n` does not match the type's `match` pattern /.{2}/"],
+                r#"type T : string [0..20 matches /.{2}/] = "\n""#,
+                vec![r"init string `\n` does not match the type's `matches` pattern /.{2}/"],
             ),
         ];
         for (source, expected) in cases {
@@ -12099,18 +12101,18 @@ const P : {declared} = {value}\nconst K : Count = P\n"
             "app",
             concat!(
                 "package app\n",
-                r#"type T : string [0..20 match /x/] = "a\u001b[2J\r\n\\b""#,
+                r#"type T : string [0..20 matches /x/] = "a\u001b[2J\r\n\\b""#,
                 "\n",
             ),
         );
         assert_eq!(
             messages(&checked),
-            [r"init string `a\u{1b}[2J\r\n\\b` does not match the type's `match` pattern /x/"]
+            [r"init string `a\u{1b}[2J\r\n\\b` does not match the type's `matches` pattern /x/"]
         );
     }
 
     /// The parser reports an invalid escape (FORM-102), so the checker adds no
-    /// length or `match` diagnostic for that literal.
+    /// length or `matches` diagnostic for that literal.
     #[test]
     fn a_literal_with_an_invalid_escape_has_no_value_to_check() {
         let checked = check_source("app", "package app\ntype T : string [0..1] = \"\\q\\q\"\n");
@@ -12118,12 +12120,12 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     }
 
     /// The parser reports a raw control character (FORM-102), so the checker
-    /// adds no length or `match` diagnostic for that literal.
+    /// adds no length or `matches` diagnostic for that literal.
     #[test]
     fn a_literal_with_a_raw_control_character_has_no_value_to_check() {
         for source in [
             "package app\ntype T : string [0..1] = \"a\tb\"\n",
-            "package app\ntype T : string [0..8, match /x/] = \"a\tb\"\n",
+            "package app\ntype T : string [0..8, matches /x/] = \"a\tb\"\n",
         ] {
             let checked = check_source("app", source);
             assert_eq!(codes(&checked), Vec::<&str>::new(), "{source:?}");
@@ -12349,7 +12351,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         ] {
             for source in [
                 format!("package app\nconst P = {raw}\n"),
-                format!("package app\ntype T : string [match {raw}]\n"),
+                format!("package app\ntype T : string [matches {raw}]\n"),
             ] {
                 let checked = check_source("app", &source);
                 let errors: Vec<_> = checked
@@ -12391,7 +12393,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     fn init_pattern_refuses_a_prefix_within_the_length_bound() {
         let checked = check_source(
             "app",
-            "package app\ntype D : string [0..32 match /[0-9]{4}-[0-9]{2}-[0-9]{2}/] = \"x2026-11-18\"\n",
+            "package app\ntype D : string [0..32 matches /[0-9]{4}-[0-9]{2}-[0-9]{2}/] = \"x2026-11-18\"\n",
         );
         assert_eq!(codes(&checked), vec!["TYPL-109"]);
     }
@@ -12400,12 +12402,12 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     fn init_checks_the_second_match_clause_and_names_it() {
         let checked = check_source(
             "app",
-            "package app\ntype T : string [0..32 match /[A-Z]+/ match /A+/] = \"AB\"\n",
+            "package app\ntype T : string [0..32 matches /[A-Z]+/ matches /A+/] = \"AB\"\n",
         );
         assert_eq!(codes(&checked), vec!["TYPL-109"]);
         assert_eq!(
             checked.diagnostics[0].message,
-            "init string `AB` does not match the type's `match` pattern /A+/"
+            "init string `AB` does not match the type's `matches` pattern /A+/"
         );
     }
 
@@ -12481,8 +12483,11 @@ const P : {declared} = {value}\nconst K : Count = P\n"
 
     #[test]
     fn typl_106_invalid_inline_match_regex() {
-        let checked = check_source("app", "package app\ntype Bad : string [1..10 match /[/]\n");
-        // The invalid inline regex is TYPL-106; the `match`-typed `Bad` also has
+        let checked = check_source(
+            "app",
+            "package app\ntype Bad : string [1..10 matches /[/]\n",
+        );
+        // The invalid inline regex is TYPL-106; the `matches`-typed `Bad` also has
         // no derivable init and no declared `= value`, so it is TYPL-115 (info).
         assert_eq!(codes(&checked), vec!["TYPL-106", "TYPL-115"]);
         assert_eq!(
@@ -12491,15 +12496,15 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         );
     }
 
-    /// A valid regex constant reused in a `match` bound raises no TYPL-106 — the
+    /// A valid regex constant reused in a `matches` bound raises no TYPL-106 — the
     /// constant is validated at its declaration, not re-validated at the use
-    /// site. A `match`-typed type is not init-derivable, so `Vin` is TYPL-115
+    /// site. A `matches`-typed type is not init-derivable, so `Vin` is TYPL-115
     /// (info) rather than clean.
     #[test]
     fn valid_regex_constant_and_match_are_info_only() {
         let checked = check_source(
             "app",
-            "package app\nconst VIN = /[A-HJ-NPR-Z0-9]{17}/\ntype Vin : string [17 match VIN]\n",
+            "package app\nconst VIN = /[A-HJ-NPR-Z0-9]{17}/\ntype Vin : string [17 matches VIN]\n",
         );
         assert_eq!(codes(&checked), vec!["TYPL-115"]);
         assert_eq!(checked.diagnostics[0].severity, Severity::Info);
@@ -12548,7 +12553,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         for raw in REFUSED_BY_THE_RECOGNISER {
             for source in [
                 format!("package app\nconst P = {raw}\n"),
-                format!("package app\ntype T : string [1..10 match {raw}]\n"),
+                format!("package app\ntype T : string [1..10 matches {raw}]\n"),
             ] {
                 let checked = check_source("app", &source);
                 let errors: Vec<_> = checked
@@ -12574,7 +12579,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         for (prefix, clause) in [("", r"/a\/b/"), ("const P = /a\\/b/\n", "P")] {
             let checked = check_source(
                 "app",
-                &format!("package app\n{prefix}type T : string [0..8 match {clause}]\n"),
+                &format!("package app\n{prefix}type T : string [0..8 matches {clause}]\n"),
             );
             assert_eq!(
                 codes(&checked),
@@ -12595,27 +12600,27 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         }
     }
 
-    /// Patterns both engines accept: an ordinary one, and every `match` pattern
+    /// Patterns both engines accept: an ordinary one, and every `matches` pattern
     /// in `ridl.std`, which must keep drawing nothing.
     fn accepted_by_both_engines() -> Vec<String> {
         let std_patterns = ridl_core::std_lib::RIDL_STD_SOURCE
             .lines()
             .filter_map(|line| {
-                let start = line.find("match /")? + "match ".len();
+                let start = line.find("matches /")? + "matches ".len();
                 let end = line.rfind("/]")? + 1;
                 Some(line[start..end].to_string())
             })
             .collect::<Vec<_>>();
         assert!(
             std_patterns.len() >= 5,
-            "ridl.std's `match` patterns were not found: {std_patterns:?}"
+            "ridl.std's `matches` patterns were not found: {std_patterns:?}"
         );
         std::iter::once(r"/[A-Z]{2}/".to_string())
             .chain(std_patterns)
             .collect()
     }
 
-    /// Every `match` pattern in the codegen model the backends read, as the
+    /// Every `matches` pattern in the codegen model the backends read, as the
     /// backend receives it (delimiters already stripped by the lowering).
     fn backend_patterns(checked: &CheckedPackage) -> Vec<String> {
         use ridl_ir::codegen::v1;
@@ -12665,19 +12670,19 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         ));
         let checked = check_source(
             "app",
-            &format!("package app\ntype T : string [1..11000 match {literal}]\n"),
+            &format!("package app\ntype T : string [1..11000 matches {literal}]\n"),
         );
         assert_eq!(codes(&checked), vec!["TYPL-220", "TYPL-115"]);
         assert!(checked.diagnostics[0].message.contains("size limit"));
     }
 
-    /// An inline `match` pattern the `regex` crate cannot compile is TYPL-220,
-    /// on the pattern literal. The `match`-typed type is TYPL-115 (info) as
+    /// An inline `matches` pattern the `regex` crate cannot compile is TYPL-220,
+    /// on the pattern literal. The `matches`-typed type is TYPL-115 (info) as
     /// for any pattern.
     #[test]
     fn typl_220_refuses_an_inline_match_pattern_the_regex_crate_cannot_compile() {
         for raw in REFUSED_BY_THE_REGEX_CRATE {
-            let source = format!("package app\ntype T : string [1..10 match {raw}]\n");
+            let source = format!("package app\ntype T : string [1..10 matches {raw}]\n");
             let checked = check_source("app", &source);
             assert_eq!(
                 codes(&checked),
@@ -12699,16 +12704,36 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         }
     }
 
-    /// A `match` clause that cannot apply draws TYPL-226 at the clause: on
+    /// A `matches` clause that cannot apply draws TYPL-226 at the clause: on
     /// `bytes`, naming a constant that is not a regex, and naming no constant.
     #[test]
     fn typl_226_reports_a_match_clause_that_cannot_apply() {
-        for (decl, clause) in [
-            ("type T : bytes [4 match /a/]", "/a/"),
-            ("const N : int = 3\ntype T : string [8 match N]", "N"),
-            ("type T : string [8 match MISSING]", "MISSING"),
-            ("struct S { s : string [8 match MISSING] }", "MISSING"),
-            ("struct S { b : bytes [4 match /a/] }", "/a/"),
+        for (decl, clause, message) in [
+            (
+                "type T : bytes [4 matches /a/]",
+                "/a/",
+                "`bytes` takes no `matches` clause; it is opaque",
+            ),
+            (
+                "const N : int = 3\ntype T : string [8 matches N]",
+                "N",
+                "`matches N` does not name a regex constant; no pattern would be checked",
+            ),
+            (
+                "type T : string [8 matches MISSING]",
+                "MISSING",
+                "`matches MISSING` does not name a regex constant; no pattern would be checked",
+            ),
+            (
+                "struct S { s : string [8 matches MISSING] }",
+                "MISSING",
+                "`matches MISSING` does not name a regex constant; no pattern would be checked",
+            ),
+            (
+                "struct S { b : bytes [4 matches /a/] }",
+                "/a/",
+                "`bytes` takes no `matches` clause; it is opaque",
+            ),
         ] {
             let source = format!("package app\n{decl}\n");
             let checked = check_source("app", &source);
@@ -12718,6 +12743,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
                 .filter(|d| d.code.as_str() == "TYPL-226")
                 .collect();
             assert_eq!(found.len(), 1, "{decl}: got: {:?}", checked.diagnostics);
+            assert_eq!(found[0].message, message, "{decl}");
             let start = source.rfind(clause).expect("the clause is in the source");
             let range = found[0].primary.range;
             assert_eq!(usize::from(range.start()), start, "{decl}");
@@ -12725,14 +12751,14 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         }
     }
 
-    /// An inline regex and a regex constant in `match` still check clean.
+    /// An inline regex and a regex constant in `matches` still check clean.
     #[test]
     fn typl_226_accepts_an_inline_regex_and_a_regex_constant() {
         for decl in [
-            "type T : string [8 match /a/]",
-            "const R = /a/\ntype T : string [8 match R]",
-            "const R = /a/\nconst Q = R\ntype T : string [8 match Q]",
-            "const R = /a/\nstruct S { s : string [8 match R] }",
+            "type T : string [8 matches /a/]",
+            "const R = /a/\ntype T : string [8 matches R]",
+            "const R = /a/\nconst Q = R\ntype T : string [8 matches Q]",
+            "const R = /a/\nstruct S { s : string [8 matches R] }",
         ] {
             let source = format!("package app\n{decl}\n");
             let checked = check_source("app", &source);
@@ -12747,12 +12773,12 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         }
     }
 
-    /// A qualified name in `match` draws its parse error only, not TYPL-226.
+    /// A qualified name in `matches` draws its parse error only, not TYPL-226.
     #[test]
     fn typl_226_is_not_reported_after_a_qualified_match_name() {
         let checked = check_source(
             "app",
-            "package app\nconst R = /a/\ntype T : string [8 match lib.R]\n",
+            "package app\nconst R = /a/\ntype T : string [8 matches lib.R]\n",
         );
         // `check_source` reports checker diagnostics only; FORM-101 comes
         // from the parser.
@@ -12760,7 +12786,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         assert!(!codes.contains(&"TYPL-226"), "got: {codes:?}");
     }
 
-    /// A regex constant imported from another package applies in `match`.
+    /// A regex constant imported from another package applies in `matches`.
     #[test]
     fn typl_226_accepts_an_imported_regex_constant() {
         let mut db = RidlDatabase::default();
@@ -12769,7 +12795,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         let app = package(
             &db,
             "app",
-            "package app\nimport common.R\ntype T : string [8 match R]\n",
+            "package app\nimport common.R\ntype T : string [8 matches R]\n",
         );
         let workspace = Workspace::new(&db, vec![common, app], BTreeMap::new());
         let checked = check_package(&db, workspace, app, std);
@@ -12788,7 +12814,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     fn typl_220_size_limit_message_names_nested_counted_repetitions() {
         let checked = check_source(
             "app",
-            "package app\ntype Word : string [1..256 match /(([a-z]{1,64}){1,64}){1,64}/]\n",
+            "package app\ntype Word : string [1..256 matches /(([a-z]{1,64}){1,64}){1,64}/]\n",
         );
         assert_eq!(codes(&checked), vec!["TYPL-220", "TYPL-115"]);
         assert_eq!(
@@ -12821,7 +12847,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         );
         let checked = check_source(
             "app",
-            "package app\ntype T : string [1..32 match /seeded-for-issue-603/]\n",
+            "package app\ntype T : string [1..32 matches /seeded-for-issue-603/]\n",
         );
         assert_eq!(
             codes(&checked),
@@ -12948,7 +12974,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         for raw in [r"/[à-ÿ]+/", r"/.+/"] {
             let checked = check_source(
                 "app",
-                &format!("package app\ntype T : string [1..32 match {raw}]\n"),
+                &format!("package app\ntype T : string [1..32 matches {raw}]\n"),
             );
             assert_eq!(
                 codes(&checked),
@@ -12960,12 +12986,13 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     }
 
     /// A regex constant the `regex` crate cannot compile is TYPL-220 at the
-    /// constant's declaration, and only there: the `match` that reuses it is
+    /// constant's declaration, and only there: the `matches` that reuses it is
     /// not reported a second time, as for TYPL-106.
     #[test]
     fn typl_220_refuses_a_regex_constant_the_regex_crate_cannot_compile() {
         for raw in REFUSED_BY_THE_REGEX_CRATE {
-            let source = format!("package app\nconst P = {raw}\ntype T : string [1..10 match P]\n");
+            let source =
+                format!("package app\nconst P = {raw}\ntype T : string [1..10 matches P]\n");
             let checked = check_source("app", &source);
             assert_eq!(
                 codes(&checked),
@@ -12988,13 +13015,13 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     }
 
     /// An ordinary pattern and every `ridl.std` pattern draw nothing but the
-    /// TYPL-115 information that any `match`-typed type draws.
+    /// TYPL-115 information that any `matches`-typed type draws.
     #[test]
     fn typl_220_accepts_the_patterns_both_engines_accept() {
         for raw in accepted_by_both_engines() {
             let inline = check_source(
                 "app",
-                &format!("package app\ntype T : string [1..32 match {raw}]\n"),
+                &format!("package app\ntype T : string [1..32 matches {raw}]\n"),
             );
             assert_eq!(
                 codes(&inline),
@@ -13012,7 +13039,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     }
 
     /// The end-to-end claim TYPL-220 exists for (driftsys/ridl#437): every
-    /// `match` pattern that passes the checker reaches the backend as text the
+    /// `matches` pattern that passes the checker reaches the backend as text the
     /// real `regex` crate compiles, so the generated `Regex::new(..).expect(..)`
     /// cannot panic on it. Each candidate is written inline and through a
     /// regex constant, and the pattern is read from the codegen model the
@@ -13027,8 +13054,8 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         let mut compiled = 0;
         for raw in candidates {
             for source in [
-                format!("package app\ntype T : string [1..32 match {raw}]\n"),
-                format!("package app\nconst P = {raw}\ntype T : string [1..32 match P]\n"),
+                format!("package app\ntype T : string [1..32 matches {raw}]\n"),
+                format!("package app\nconst P = {raw}\ntype T : string [1..32 matches P]\n"),
             ] {
                 let checked = check_source("app", &source);
                 if checked
@@ -13827,18 +13854,21 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     fn typl_109_string_init_does_not_match_pattern() {
         let checked = check_source(
             "app",
-            "package app\ntype Code : string [1..8 match /[A-Z]+/] = \"abc\"\n",
+            "package app\ntype Code : string [1..8 matches /[A-Z]+/] = \"abc\"\n",
         );
         assert_eq!(codes(&checked), vec!["TYPL-109"]);
         assert_eq!(
             messages(&checked),
-            ["init string `abc` does not match the type's `match` pattern /[A-Z]+/"]
+            ["init string `abc` does not match the type's `matches` pattern /[A-Z]+/"]
         );
     }
 
     #[test]
     fn several_match_clauses_name_each_failed_init_clause() {
-        for clauses in ["match /[0-9]/ match /[A-Z]/", "match /[0-9]/ match CAPITAL"] {
+        for clauses in [
+            "matches /[0-9]/ matches /[A-Z]/",
+            "matches /[0-9]/ matches CAPITAL",
+        ] {
             let text = format!(
                 "package app\nconst CAPITAL = /[A-Z]/\ntype T : string [0..8 {clauses}] = \"abc\"\n",
             );
@@ -13848,13 +13878,13 @@ const P : {declared} = {value}\nconst K : Count = P\n"
                 messages(&checked),
                 if clauses.ends_with("CAPITAL") {
                     [
-                        "init string `abc` does not match the type's `match` pattern /[0-9]/",
-                        "init string `abc` does not match the type's `match` pattern CAPITAL",
+                        "init string `abc` does not match the type's `matches` pattern /[0-9]/",
+                        "init string `abc` does not match the type's `matches` pattern CAPITAL",
                     ]
                 } else {
                     [
-                        "init string `abc` does not match the type's `match` pattern /[0-9]/",
-                        "init string `abc` does not match the type's `match` pattern /[A-Z]/",
+                        "init string `abc` does not match the type's `matches` pattern /[0-9]/",
+                        "init string `abc` does not match the type's `matches` pattern /[A-Z]/",
                     ]
                 }
             );
@@ -13872,14 +13902,14 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     fn several_match_clauses_name_only_the_second_failed_init_clause() {
         for (second, expected) in [("/[A-Z]/", "/[A-Z]/"), ("CAPITAL", "CAPITAL")] {
             let text = format!(
-                "package app\n/// A capital character.\nconst CAPITAL = /[A-Z]/\n/// A constrained string.\ntype T : string [0..8 match /.*[0-9].*/ match {second}] = \"1a\"\n",
+                "package app\n/// A capital character.\nconst CAPITAL = /[A-Z]/\n/// A constrained string.\ntype T : string [0..8 matches /.*[0-9].*/ matches {second}] = \"1a\"\n",
             );
             let checked = check_source("app", &text);
             assert_eq!(codes(&checked), ["TYPL-109"]);
             assert_eq!(
                 messages(&checked),
                 [format!(
-                    "init string `1a` does not match the type's `match` pattern {expected}"
+                    "init string `1a` does not match the type's `matches` pattern {expected}"
                 )]
             );
             assert_eq!(checked.diagnostics.len(), 1);
@@ -13897,7 +13927,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
             let checked = check_source(
                 "app",
                 &format!(
-                    "package app\ntype T : string [1..8 match /.*[0-9].*/ match /.*[A-Z].*/] = \"{value}\"\n",
+                    "package app\ntype T : string [1..8 matches /.*[0-9].*/ matches /.*[A-Z].*/] = \"{value}\"\n",
                 ),
             );
             assert_eq!(
@@ -13914,7 +13944,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     fn several_match_clauses_lower_in_order_and_keep_first_legacy_pattern() {
         let checked = check_source(
             "app",
-            "package app\ntype T : string [1..8 match /.*[0-9].*/ match /.*[A-Z].*/] = \"1A\"\n",
+            "package app\ntype T : string [1..8 matches /.*[0-9].*/ matches /.*[A-Z].*/] = \"1A\"\n",
         );
         assert!(codes(&checked).is_empty(), "{:?}", checked.diagnostics);
         let constraint = type_def(&checked, "T").constraint.as_ref().unwrap();
@@ -13935,7 +13965,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
 
     #[test]
     fn several_match_clauses_have_no_derivable_init() {
-        for clauses in ["match /[0-9]/", "match /[0-9]/ match /[A-Z]/"] {
+        for clauses in ["matches /[0-9]/", "matches /[0-9]/ matches /[A-Z]/"] {
             let checked = check_source(
                 "app",
                 &format!("package app\ntype T : string [0..8 {clauses}]\n"),
@@ -13949,7 +13979,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     fn several_match_clauses_validate_the_second_inline_regex() {
         let checked = check_source(
             "app",
-            "package app\ntype T : string [1..8 match /a/ match /[/] = \"a\"\n",
+            "package app\ntype T : string [1..8 matches /a/ matches /[/] = \"a\"\n",
         );
         assert_eq!(codes(&checked), ["TYPL-106"]);
         let diagnostic = checked
@@ -13959,7 +13989,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
             .unwrap();
         assert_eq!(
             primary_text(
-                "package app\ntype T : string [1..8 match /a/ match /[/] = \"a\"\n",
+                "package app\ntype T : string [1..8 matches /a/ matches /[/] = \"a\"\n",
                 diagnostic
             ),
             "/[/"
@@ -13975,7 +14005,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
             let checked = check_source(
                 "app",
                 &format!(
-                    "package app\nconst CAPITAL = /.*[A-Z].*/\ntype T : string [1..8 match /.*[0-9].*/ match CAPITAL]\nstruct S {{ text : T = \"{value}\" }}\n",
+                    "package app\nconst CAPITAL = /.*[A-Z].*/\ntype T : string [1..8 matches /.*[0-9].*/ matches CAPITAL]\nstruct S {{ text : T = \"{value}\" }}\n",
                 ),
             );
             assert_eq!(
@@ -13999,7 +14029,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         assert!(codes(&ok_len).is_empty(), "got: {:?}", ok_len.diagnostics);
         let ok_pattern = check_source(
             "app",
-            "package app\ntype Code : string [1..8 match /[A-Z]+/] = \"ABC\"\n",
+            "package app\ntype Code : string [1..8 matches /[A-Z]+/] = \"ABC\"\n",
         );
         assert!(
             codes(&ok_pattern).is_empty(),
@@ -14080,7 +14110,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     fn match_typed_type_is_non_derivable_typl_115() {
         let checked = check_source(
             "app",
-            "package app\ntype Code : string [1..8 match /[A-Z]+/]\n",
+            "package app\ntype Code : string [1..8 matches /[A-Z]+/]\n",
         );
         assert_eq!(codes(&checked), vec!["TYPL-115"]);
         assert_eq!(checked.diagnostics[0].severity, Severity::Info);
@@ -14155,12 +14185,12 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         );
         assert_eq!(field_init(&derivable, "S", "u"), Some(iv(true, None)));
 
-        // First arm non-derivable (a `match`-typed string): the union field is
+        // First arm non-derivable (a `matches`-typed string): the union field is
         // not derivable.
         let non_derivable = check_source(
             "app",
             "package app\n\
-             type Code   : string [1..8 match /[A-Z]+/]\n\
+             type Code   : string [1..8 matches /[A-Z]+/]\n\
              type Counter: integer [0..255]\n\
              union V { code : Code, count : Counter }\n\
              struct S { v : V }\n",
@@ -14325,7 +14355,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
             "value : [Label : Good; 1..2]",
             "value : [integer : Label; 1..2]",
             "value : string [1]",
-            "value : string [0..8 match /a+/]",
+            "value : string [0..8 matches /a+/]",
             "value : bytes [1]",
         ] {
             let checked = check_ridl(
@@ -14481,7 +14511,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         );
         assert_eq!(field_init(&empty_map, "S", "m"), Some(iv(true, None)));
 
-        // A `min > 0` array of a non-derivable element (a `match`-typed
+        // A `min > 0` array of a non-derivable element (a `matches`-typed
         // `ridl.std.Name`) is not derivable.
         let bounded = check_source("app", "package app\nstruct S { names : [Name; 1..4] }\n");
         assert_eq!(field_init(&bounded, "S", "names"), Some(iv(false, None)));
@@ -14526,13 +14556,13 @@ const P : {declared} = {value}\nconst K : Count = P\n"
         assert!(checked.diagnostics[0].message.contains("length"));
     }
 
-    /// A field init that violates the named type's `match` pattern fires
-    /// TYPL-109 (the `match`-typed `Code` itself is TYPL-115).
+    /// A field init that violates the named type's `matches` pattern fires
+    /// TYPL-109 (the `matches`-typed `Code` itself is TYPL-115).
     #[test]
     fn typl_109_string_field_init_violates_named_pattern() {
         let checked = check_source(
             "app",
-            "package app\ntype Code : string [1..8 match /[A-Z]+/]\nstruct S { code : Code = \"abc\" }\n",
+            "package app\ntype Code : string [1..8 matches /[A-Z]+/]\nstruct S { code : Code = \"abc\" }\n",
         );
         assert!(
             codes(&checked).contains(&"TYPL-109"),
@@ -15061,7 +15091,7 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     fn imported_string_init_constraints_use_the_defining_package() {
         for (constraint, init, local) in [
             ("[N]", "abc", "const N = 3"),
-            ("[0..8 match PATTERN]", "bbb", "const PATTERN = /b+/"),
+            ("[0..8 matches PATTERN]", "bbb", "const PATTERN = /b+/"),
         ] {
             let mut db = RidlDatabase::default();
             let std = std_package(&mut db);
@@ -15611,14 +15641,14 @@ const P : {declared} = {value}\nconst K : Count = P\n"
     fn ridl_110_signal_init_names_each_failed_match_clause() {
         for (clauses, expected) in [
             (
-                "match CAPITAL",
-                vec!["init string `abc` does not match the type's `match` pattern CAPITAL"],
+                "matches CAPITAL",
+                vec!["init string `abc` does not match the type's `matches` pattern CAPITAL"],
             ),
             (
-                "match /.*[0-9].*/ match CAPITAL",
+                "matches /.*[0-9].*/ matches CAPITAL",
                 vec![
-                    "init string `abc` does not match the type's `match` pattern /.*[0-9].*/",
-                    "init string `abc` does not match the type's `match` pattern CAPITAL",
+                    "init string `abc` does not match the type's `matches` pattern /.*[0-9].*/",
+                    "init string `abc` does not match the type's `matches` pattern CAPITAL",
                 ],
             ),
         ] {
@@ -21513,7 +21543,7 @@ service Cabin { signal s : State @[100ms..1s] }
         ] {
             let checked = check_source(
                 "test",
-                &format!("package test\n{prefix}type Vin : string [17 match {clause}]\n"),
+                &format!("package test\n{prefix}type Vin : string [17 matches {clause}]\n"),
             );
             let def = checked
                 .ir

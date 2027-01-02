@@ -121,9 +121,9 @@ runtime/semantics vocabulary (§6), never syntax, by the same doctrine that keep
 async/await out of the language.
 
 (`init` is shared with ridl's channel-init attribute — one concept,
-initialization, two positions, like `match`. `pre` and the followed-by `->` were
-considered and dropped for `last`/`init` — §5.3 decision note; `->` survives
-only as the case/when arm arrow.)
+initialization, two positions, like `matches`. `pre` and the followed-by `->`
+were considered and dropped for `last`/`init` — §5.3 decision note; `->`
+survives only as the case/when arm arrow.)
 
 `signal` and `event` here are the **interact core's concept words** surfacing in
 model signatures (§5.1) — the same two concepts ridl's families profile, marking
@@ -248,7 +248,7 @@ case result {                     // union dispatch binds the arm's payload
 family's dispatch triad is: **`case`** chooses by _shape/value_ — as an
 expression here, and as a reactive **mode-dispatch equation** in models (§5.2:
 exactly one branch per step, total definition); **`when`** chooses by
-_occurrence/time_ (§5.6 — ordered, first-match, hold semantics); **`match`**
+_occurrence/time_ (§5.6 — ordered, first-match, hold semantics); **`matches`**
 names _pattern conformance_ (typl constraint position today, expr infix
 predicate later — typl §17.7c). Migration traps are known and diagnosed:
 Rust/OCaml/GRust hands typing `match x {` and Kotlin hands typing `when (x)` for
@@ -256,6 +256,12 @@ value dispatch both get a fix-it suggesting `case`. `case` is also Ada's word �
 the safety audience's own lineage. A `~` sigil for pattern matching was
 considered and rejected: the family is deliberately sigil-poor for its
 non-programmer audiences.)
+
+**Note (2027-01-01, driftsys/ridl#1676).** The family now gives the word `match`
+to value dispatch in rmdl (typl §17.7). This draft still writes `case` for it
+everywhere, and the preference for `case` stated above is older than that
+decision. The grammar of this draft is not revised yet, and neither is the
+fix-it above that suggests `case` for `match x {`.
 
 ### 4.4 Optionals
 
@@ -361,9 +367,9 @@ Semantics — deliberately the _opposite discipline_ from `when` (§5.6):
 | `emit`            | not permitted — a mode is not an occurrence (RMDL-212)          | the only place events are raised              |
 
 One keyword, one concept, two positions — `case` chooses by shape/value whether
-as an expression (§4.3) or as an equation block; the same pattern as `match` and
-`init`. The single-definition rule (above) holds at block granularity: the case
-block is _the_ equation of every flow it defines.
+as an expression (§4.3) or as an equation block; the same pattern as `matches`
+and `init`. The single-definition rule (above) holds at block granularity: the
+case block is _the_ equation of every flow it defines.
 
 ### 5.3 Memory — `last` and `init`
 

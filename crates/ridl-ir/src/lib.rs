@@ -1221,7 +1221,7 @@ pub mod v2 {
         }
     }
 
-    /// A `TypeDef`'s only reference is the constant a `match` bound names.
+    /// A `TypeDef`'s only reference is the constant a `matches` bound names.
     #[allow(deprecated)]
     fn walk_type_def(type_def: &TypeDef, found: &mut std::collections::BTreeSet<String>) {
         if let Some(constraint) = &type_def.constraint {
@@ -1255,7 +1255,7 @@ pub mod v2 {
     /// True when no bound, step or pattern is present. A step is an enforced
     /// quantization constraint, including when its origin defaults to zero.
     ///
-    /// Every match clause counts, including an unresolved pattern constant.
+    /// Every `matches` clause counts, including an unresolved pattern constant.
     /// An empty clause list falls back to the deprecated search fields.
     /// `ridl-sem` uses the same clause reader for its derived-init rule.
     ///

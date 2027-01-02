@@ -1,4 +1,4 @@
-//! Match-clause compatibility readers and text transformations for regex engines.
+//! Compatibility readers of `matches` clauses, and text transformations for regex engines.
 //!
 //! A delimiter pair is removed only when the input starts and ends with `/`.
 //! A delimiter escape is a backslash followed by `/` within an escape pair;
@@ -100,7 +100,7 @@ pub fn deprecated_ir_literal(literal: &str) -> String {
     format!("/^(?:{})$/", normalise_dots(body))
 }
 
-/// One borrowed match clause, retaining its pattern text and constant reference.
+/// One borrowed `matches` clause, retaining its pattern text and constant reference.
 #[derive(Debug, PartialEq, Eq)]
 pub struct MatchClause<'a> {
     /// The pattern text in the representation of the input constraint.
@@ -109,7 +109,7 @@ pub struct MatchClause<'a> {
     pub pattern_const: Option<&'a str>,
 }
 
-/// Ordered match clauses and whether their input used the legacy search fields.
+/// Ordered `matches` clauses and whether their input used the legacy search fields.
 #[derive(Debug, PartialEq, Eq)]
 pub struct MatchClauses<'a> {
     /// Every clause in order, or the single legacy clause when the list is empty.

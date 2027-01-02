@@ -1714,6 +1714,10 @@ layout.
 or without a blank line between it and `package`. The formatter does not insert
 or remove that blank line.
 
+**The old keyword `match` is rewritten.** A constraint that spells the pattern
+keyword `match` gets `matches`, for as long as the compiler accepts the old
+spelling (see [`old-match-keyword`](lints.md#the-lints)).
+
 **EditorConfig example.** Editors that support these properties can use this
 section in `.editorconfig` for the family's source files:
 

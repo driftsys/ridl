@@ -244,7 +244,7 @@ error[TYPL-109]: init value 300 is outside the declared range [0..250]
 note[TYPL-115]: type `Handle` has no derivable init value and no declared `= value`
    ┌─ tests/corpus/diag-showcase/scalars.typl:39:6
    │
-39 │ type Handle : string [3..8 match HANDLE_PATTERN]
+39 │ type Handle : string [3..8 matches HANDLE_PATTERN]
    │      ^^^^^^
    │
    = lint: `no-init-value` (set its level in `[lints]` in ridl.toml)

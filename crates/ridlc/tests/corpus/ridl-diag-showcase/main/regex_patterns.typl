@@ -6,7 +6,7 @@
 package diag.ridl
 
 /// Nested counted repetitions over the compiled-size limit.
-type NestedCode : string [1..8 match /(([a-z]{1,64}){1,64}){1,64}/]
+type NestedCode : string [1..8 matches /(([a-z]{1,64}){1,64}){1,64}/]
 
 /// A leading anchor is refused before the later backreference.
 const REPEATED_PATTERN = /^(a)\1$/

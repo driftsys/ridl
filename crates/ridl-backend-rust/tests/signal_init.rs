@@ -29,7 +29,7 @@ type Name : string [0..8]
 type NameI : string [0..8] = \"xy\"
 type Short : string [2..4]
 type ShortI : string [2..4] = \"xy\"
-type Code : string [2..4 match /[a-z]+/]
+type Code : string [2..4 matches /[a-z]+/]
 type Blob : bytes [0..8]
 type BlobI : bytes [0..8] = \"xy\"
 type ShortBlob : bytes [2..4]

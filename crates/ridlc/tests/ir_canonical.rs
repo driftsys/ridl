@@ -169,7 +169,7 @@ fn shaped_source(shape: &str, depth: usize) -> String {
             let mut payload = "integer".to_string();
             for level in 0..depth {
                 let key = if level == 0 {
-                    "string [0..8 match /a/]"
+                    "string [0..8 matches /a/]"
                 } else {
                     "string"
                 };

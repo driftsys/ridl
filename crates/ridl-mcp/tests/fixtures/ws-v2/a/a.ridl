@@ -29,4 +29,4 @@ enumset HealthSet: Health
 
 const HEALTH_PATTERN = /[A-Z]+/
 
-type HealthCode: string [1..8 match HEALTH_PATTERN] = "OK"
+type HealthCode: string [1..8 matches HEALTH_PATTERN] = "OK"

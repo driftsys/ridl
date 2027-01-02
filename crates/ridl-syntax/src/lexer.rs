@@ -10,7 +10,7 @@
 //! because they depend on more than a single token's bytes:
 //!
 //! - **Regex literals** (§2.7, §5.3). A `/` whose previous significant token is
-//!   `=` (an init or const value) or the `match` keyword (a string constraint)
+//!   `=` (an init or const value) or the `matches` keyword (a string constraint)
 //!   begins a regex literal. It is scanned from the source directly and the raw
 //!   stream inside it is discarded by re-lexing from the literal's end, so the
 //!   way `logos` happened to tokenise the pattern bytes does not matter.
@@ -234,7 +234,7 @@ const BYTE_ORDER_MARK: char = '\u{feff}';
 fn raw_tokens(input: &str) -> Vec<Raw> {
     let mut out: Vec<Raw> = Vec::new();
     // The previous significant (non-trivia) token: its kind and its source
-    // text. The text is needed to spot the `match` keyword, which is still a
+    // text. The text is needed to spot the `matches` keyword, which is still a
     // raw `Ident` at this stage — keyword mapping happens after the regex lift.
     let mut prev_kind: Option<SyntaxKind> = None;
     let mut prev_text: &str = "";
@@ -284,13 +284,14 @@ fn raw_tokens(input: &str) -> Vec<Raw> {
 
 /// Whether a `/` following this previous significant token begins a regex
 /// literal (typl reference §2.7, §5.3): after `=` — an init or const value — or
-/// the `match` keyword — a string constraint. `match` is still a raw `Ident` at
-/// lexing time, so it is matched by its source text; it is a reserved word, so
-/// the text is unambiguous, and typl has no division operator, so neither `= /`
-/// nor `match /` can be anything but a regex.
+/// the `matches` keyword — a string constraint. `matches` is still a raw `Ident`
+/// at lexing time, so it is compared by its source text; it is a reserved word,
+/// so the text is unambiguous, and typl has no division operator, so neither
+/// `= /` nor `matches /` can be anything but a regex. `match`, the old spelling
+/// that [`crate::parse`] still accepts in a constraint, is reserved too.
 fn starts_regex(prev_kind: Option<SyntaxKind>, prev_text: &str) -> bool {
     prev_kind == Some(SyntaxKind::Eq)
-        || (prev_kind == Some(SyntaxKind::Ident) && prev_text == "match")
+        || (prev_kind == Some(SyntaxKind::Ident) && matches!(prev_text, "matches" | "match"))
 }
 
 /// Scans a regex literal that begins at the `/` at byte `start`. Returns
@@ -791,8 +792,8 @@ mod tests {
     #[test]
     fn inline_match_regex_is_one_token() {
         // The exact `ridl.std` Date declaration (typl reference Appendix A,
-        // §5.3): the regex literal follows the `match` keyword, not `=`.
-        let line = r"type Date : string [10 match /^\d{4}-\d{2}-\d{2}$/]";
+        // §5.3): the regex literal follows the `matches` keyword, not `=`.
+        let line = r"type Date : string [10 matches /^\d{4}-\d{2}-\d{2}$/]";
         let tokens = lex(line, Profile::Typl);
         assert!(
             tokens.iter().all(|t| t.kind != SyntaxKind::Error),
@@ -807,7 +808,7 @@ mod tests {
                 SyntaxKind::StringKw,
                 SyntaxKind::LBracket,
                 SyntaxKind::IntNumber,
-                SyntaxKind::MatchKw,
+                SyntaxKind::MatchesKw,
                 SyntaxKind::Regex,
                 SyntaxKind::RBracket,
             ],
@@ -818,6 +819,29 @@ mod tests {
             .collect();
         assert_eq!(regex.len(), 1, "one regex token expected: {tokens:?}");
         assert_eq!(regex[0].text, r"/^\d{4}-\d{2}-\d{2}$/");
+    }
+
+    // `match` is the spelling that `matches` replaces (typl reference §17.7).
+    #[test]
+    fn a_regex_lexes_as_one_token_after_both_constraint_words() {
+        for (word, kind) in [
+            ("matches", SyntaxKind::MatchesKw),
+            ("match", SyntaxKind::ReservedWord),
+        ] {
+            for regex in [r"/a\/b/", "/[]x]/", r"/[^\]\/]+\/\]/", "/a//", "/ms 10/"] {
+                // `/a//` is the regex `/a/` and a `/` that starts nothing.
+                let expected = if regex == "/a//" { "/a/" } else { regex };
+                let source = format!("[1..8 {word} {regex}]");
+                let tokens = lex(&source, Profile::Typl);
+                let at = tokens
+                    .iter()
+                    .position(|token| token.text == word)
+                    .expect("the word is one token");
+                assert_eq!(tokens[at].kind, kind, "{source}");
+                assert_eq!(tokens[at + 2].kind, SyntaxKind::Regex, "{source}");
+                assert_eq!(tokens[at + 2].text, expected, "{source}");
+            }
+        }
     }
 
     // Step (e): durations lex as one Duration; a bare atom is an Ident.
