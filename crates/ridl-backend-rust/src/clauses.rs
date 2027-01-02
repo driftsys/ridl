@@ -8,7 +8,7 @@
 //! refused, and this file renders that.
 //!
 //! Both read a scalar of this package as `args.0` or `reply.0`, and the tree
-//! reads a field of a tuple reply as `reply.<field>.0`. The newtype's
+//! reads a scalar field of a tuple reply as `reply.<field>.0`. The newtype's
 //! field is private, and the read is legal because the clause is emitted in a
 //! descriptor `impl` block in the module that declares the type. A scalar of
 //! another package is read through its public `get` accessor; its declaration
@@ -54,9 +54,10 @@ pub(crate) struct ClauseBody {
     ///
     /// Clippy refuses some predicates that compare one value several times: an
     /// operand written twice, two comparisons that it would write as one, and
-    /// a predicate that is always true or always false. The body renders the
-    /// contract as written, so a method that reads one value several times
-    /// allows those lints.
+    /// a predicate that is always true or always false. The body keeps every
+    /// comparison of the contract, so a method rendered from trees allows those
+    /// lints when it reads one value several times or holds a comparison that
+    /// the Rust type decides.
     pub allow: TokenStream,
 }
 
@@ -82,6 +83,7 @@ pub(crate) fn translate(
     let mut uses_args = false;
     let mut uses_reply = false;
     let mut reads: Vec<String> = Vec::new();
+    let mut folded = false;
 
     let grouped = clauses
         .iter()
@@ -100,6 +102,7 @@ pub(crate) fn translate(
                 uses_args: false,
                 uses_reply: false,
                 reads: Vec::new(),
+                folded: false,
             };
             predicates.push(
                 printer
@@ -109,6 +112,7 @@ pub(crate) fn translate(
             uses_args |= printer.uses_args;
             uses_reply |= printer.uses_reply;
             reads.append(&mut printer.reads);
+            folded |= printer.folded;
             continue;
         }
         let rendered = render_one(ctx, clause, params, reply)?;
@@ -133,7 +137,7 @@ pub(crate) fn translate(
     let count = reads.len();
     reads.sort_unstable();
     reads.dedup();
-    let allow = if reads.len() < count {
+    let allow = if folded || reads.len() < count {
         quote! {
             #[allow(
                 clippy::double_comparisons,
@@ -601,6 +605,7 @@ mod tests {
             uses_args: false,
             uses_reply: false,
             reads: Vec::new(),
+            folded: false,
         };
         let level = super::param_named_type(&params[0]).unwrap();
         let read =

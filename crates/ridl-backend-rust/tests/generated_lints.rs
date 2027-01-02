@@ -1280,6 +1280,23 @@ interface Checks {
  command extremeBeside(x: Count) [
  require x > 0 && x <= 9223372036854775807
  ] @[..1s]
+ command extremeTwice(x: Count) [
+ require x <= 9223372036854775807 && x >= -9223372036854775808
+ ] @[..1s]
+ query extremePair(x: Count): Count [
+ ensure result <= 9223372036854775807
+ ensure x >= -9223372036854775808
+ ] @[..1s]
+ query extremeOther(x: Count): Count [
+ ensure result > 0 && x >= -9223372036854775808
+ ] @[..1s]
+ query twiceAsked(x: Count): Count [
+ require x > 1 || x > 1
+ ensure result > 1 || result > 1
+ ] @[..1s]
+ query twiceStreamed(x: Count): <Count> [
+ require x > 1 || x > 1
+ ] @[..1s]
  command twoAsOne(x: Count) [
  require x == 1 || x > 1
  ] @[..1s]
@@ -1293,6 +1310,8 @@ interface Checks {
  command redundant(x: Count) [
  require x > 1 && x > 5
  ] @[..1s]
+ // The pinned clippy does not refuse this one by default. Earlier releases,
+ // 1.96 among them, do: `nonminimal_bool` and `overly_complex_bool_expr`.
  command absorbed(x: Flag) [
  require x && (x || x == false)
  ] @[..1s]

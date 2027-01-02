@@ -957,8 +957,9 @@ message Clause {
 }
 
 // One level per operator. Kind numbers match ridl.ir.v2.ContractExpr. A plugin
-// refuses a clause that holds a KIND_UNSPECIFIED node: the tree is too deep to
-// carry, or the node has a kind that this schema does not know.
+// refuses a clause that holds a node of a kind it does not know.
+// KIND_UNSPECIFIED is one: the tree is too deep to carry. The number of a kind
+// that this schema does not know is carried unchanged.
 message ClauseExpr {
   enum Kind {
     KIND_UNSPECIFIED = 0;

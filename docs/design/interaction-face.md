@@ -162,9 +162,10 @@ translation of the canonical text.
   [contract clause translation](../book/generated-code.md#contract-clause-translation)
   lists the supported expressions and the exact rounding rules. The printer
   checks both subtrees before emitting short-circuit Rust operators.
-- **Every other clause form is refused with a `GenerateError`**, never dropped
-  and never silently emitted as `Ok(())`. A dropped clause would generate a
-  provider that accepts arguments its own contract forbids.
+- **Every other form of a clause that a generated method evaluates is refused
+  with a `GenerateError`**, never dropped and never silently emitted as
+  `Ok(())`. A dropped clause would generate a provider that accepts arguments
+  its own contract forbids.
 - A command or query declaring no clause of a kind emits `Ok(())`.
 - The translator excludes stream parameters when selecting the single parameter
   subject and preserves its index in the declared parameter list. An upload

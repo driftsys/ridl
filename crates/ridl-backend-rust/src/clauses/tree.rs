@@ -31,6 +31,8 @@ pub(super) struct Printer<'a> {
     pub uses_reply: bool,
     /// The Rust expression of each run-time read, in order.
     pub reads: Vec<String>,
+    /// True when a comparison was printed as `true` or `false`.
+    pub folded: bool,
 }
 
 impl Printer<'_> {
@@ -309,11 +311,12 @@ impl Printer<'_> {
                 };
                 if let Some(value) = fixed {
                     (self.uses_args, self.uses_reply) = previous;
+                    self.folded = true;
                     return Ok(quote!(#value));
                 }
-                // Only the limit itself satisfies these two, and clippy
+                // Only the limit itself satisfies this one, and clippy
                 // refuses the ordered form.
-                if matches!((number, op), (i64::MAX, Op::Ge) | (i64::MIN, Op::Le)) {
+                if matches!((number, op), (i64::MAX, Op::Ge)) {
                     op = Op::Eq;
                 }
                 int_tokens(number)

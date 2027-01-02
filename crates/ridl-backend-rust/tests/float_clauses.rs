@@ -45,8 +45,8 @@ interface Bounds {
         "carries no generated interaction face",
         "cannot translate contract clause `rate == 0.1`",
         "the literal has no exact binary64 value, so `==` and `!=` cannot be checked exactly",
-        "`==` and `!=` require an exactly representable binary64 literal",
-        "a literal outside the finite binary64 range is refused",
+        "compared with `==` or `!=` must be exactly representable as binary64",
+        "one outside the finite binary64 range is refused",
     ] {
         assert!(note.contains(part), "missing `{part}` in note:\n{note}");
     }
@@ -519,6 +519,12 @@ fn tree_checks_match_the_contract_evaluator() {
         &[ridl_backend_rust::WireEncoding::FlatBuffers],
     );
     assert!(generated.is_ok(), "{:?}", generated.err());
+    // The evaluator has no NaN, which fails every comparison except `!=`.
+    for (name, expected) in [("Left", false), ("Upper", false), ("Inverse", true)] {
+        main.push_str(&format!(
+            "let v = Rate::new(f64::NAN); assert_eq!(<ChecksTest{name} as ridl_rt::contract::Query>::require(&v).is_ok(),{expected});\n"
+        ));
+    }
     rustc::run_program(
         "tree_checks",
         &format!("{}\n{main}}}", generated.unwrap().rust_source),
@@ -642,13 +648,14 @@ fn an_unsupported_tree_never_falls_back_to_the_legacy_comparison() {
 }
 
 /// A query with several parameters has a face when its clause reads only
-/// `result`. A query with a streamed reply has one whatever its `ensure` is,
-/// because that clause is not translated.
+/// `result`. A query with a streamed reply has one whatever its `ensure` is, and
+/// a call with two streams whatever its clauses are, because no generated method
+/// evaluates them.
 #[test]
 fn a_clause_that_reads_no_parameter_struct_keeps_its_face() {
     let compiled = ridlc::compile(
         "checks.ridl",
-        "package p\ntype Count: integer\ninterface Checks {\nquery pair(x: Count, y: Count): Count [ensure result > 0] @[..1s]\nquery items(x: Count): <Count> [ensure x + 1 > 0] @[..1s]\n}",
+        "package p\ntype Count: integer\ninterface Checks {\nquery pair(x: Count, y: Count): Count [ensure result > 0] @[..1s]\nquery items(x: Count): <Count> [ensure x + 1 > 0] @[..1s]\ncommand load(a: <Count>, b: <Count>, x: Count) [require x + 1 > 0] @[..1s]\nquery merge(a: <Count>, b: <Count>, x: Count): Count [require x + 1 > 0\nensure result + 1 > 0] @[..1s]\n}",
     );
     let source = ridl_backend_rust::generate_face_with(
         &compiled.package,

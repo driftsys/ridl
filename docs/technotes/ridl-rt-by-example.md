@@ -969,8 +969,8 @@ reply. A call with one stream parameter or a stream reply gets face methods (see
 stream parameters, or an upload with a byte or text reply stream, gets its
 descriptor but no method on the face.
 
-The translator reads the checked expression tree. It refuses an interface if any
-clause falls outside the
+The translator reads the checked expression tree. It refuses an interface if a
+clause that a generated method evaluates falls outside the
 [supported expressions](../book/generated-code.md#contract-clause-translation).
 Dropping a clause could allow a provider to accept forbidden arguments.
 
