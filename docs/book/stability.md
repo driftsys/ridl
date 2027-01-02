@@ -294,9 +294,10 @@ compares whole catalogs.
 - **The rule needs an interface hash on both sides.** Regenerate both the app
   and the provider. Without the hashes the comparison of whole catalogs applies,
   with the changed hashes and the shorter histories of the two sections above.
-- **A typed port of `ridl-loopback` reaches one interface and one side.** A port
-  from `producer::<I>()` or `consumer_for::<I>()` refuses every other interface,
-  also when the catalogs are equal. Open one port for each interface and side.
+- **A typed port of `ridl-loopback` reaches one interface, with its nested
+  instances, and one side.** A port from `producer::<I>()` or
+  `consumer_for::<I>()` refuses each interface outside these, also when the
+  catalogs are equal. Open one port for each interface and side.
 - **Commit the new file.** `ridl baseline` writes `<unit>.interfaces` beside
   `<unit>.catalogs`. An existing baseline needs no migration. The rules are in
   [The interface histories](evolving-an-interface.md#the-interface-histories).

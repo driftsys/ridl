@@ -16,8 +16,9 @@ The implementation differs from this text in these points:
 - A rename of a service with an inline body restarts the list of its interface,
   because `ridl diff` reports the service as removed.
 - A breaking change, or one that does not compose, restarts a list only when the
-  hash of the interface moved. A proved podbuf break, a changed kind of a remote
-  declaration and missing remote evidence end it in every case.
+  hash of the interface moved. A proved podbuf break, a remote struct held
+  inline that became another kind of declaration, and missing remote evidence
+  end it in every case.
 - The port restricted to one interface checks only the interface for the wake of
   an event or a claim. It forwards the other interests of `Wakeable::wake_on`
   and `Clock::now` for both sides, because these name no interface.
