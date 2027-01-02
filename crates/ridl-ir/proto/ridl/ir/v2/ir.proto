@@ -244,7 +244,7 @@ message Constraint {
   repeated Match matches = 8;
 }
 
-// One `match` clause (typl §5.3).
+// One `matches` clause (typl §5.3).
 message Match {
   // The source literal with its delimiters.
   optional string pattern = 1;

@@ -357,6 +357,22 @@ protocol dump adds the tree and its node fields. No protocol row is removed.
 Ship this change in a declared pre-1.0 minor release and state it in the release
 notes.
 
+**Amended 2027-01-01 — the keyword `matches`, from driftsys/ridl#1676.** The
+owner decided to rename the typl pattern constraint keyword from `match` to
+`matches`. This breaks the `keywords` surface: `matches` becomes a reserved word
+in every profile, so a source that uses it as a name stops compiling, and
+`match` stays reserved but is no keyword of typl, ridl or rsdl. For one release
+the compiler still accepts `match` in a constraint, with the lint TYPL-117
+`old-match-keyword`, and `ridl fmt` rewrites it. The release after that removes
+the old spelling, which is a second break of the accepted sources, and retires
+the lint and its name. TYPL-117 is the second lint that starts at `warn`
+(decision 2): at a lower level a user could miss the removal. Each of the two
+changes ships in a declared pre-1.0 minor release, never a patch, and its
+release notes must state it. The IR, the wire formats, the codegen protocol and
+the output of the backends do not change.
+[typl §17.7](../specification/typl-language-reference.md#177-value-rule-expressions--deferred-to-the-family-expr-core)
+owns the roles of the two words.
+
 ## Context
 
 Until 0.9.x, a breaking change could land in any release. 0.10.0 is the first
@@ -447,7 +463,8 @@ design in each:
      fails the check, as does one that becomes required. A new subcommand or
      tool may have required ones.
    - A new lint, which starts at the `allow` or `info` level (the amendment of
-     2026-10-21 names the two exceptions that start at `warn`).
+     2026-10-21 names the two exceptions that start at `warn`, and the amendment
+     of 2027-01-01 on the keyword `matches` names another).
    - The crates that are not published: `xtask`, `ridlc-gen-model` and
      `ridlc-gen-rust`.
 

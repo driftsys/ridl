@@ -281,9 +281,9 @@ fn vin_decl() -> v2::Decl {
 /// A `bytes`-backed type carrying a positive length bound and a literal
 /// pattern.
 ///
-/// **No typl source produces this.** The reference gives bytes no `match`
+/// **No typl source produces this.** The reference gives bytes no `matches`
 /// (§4.5, §5.4), and `lower_scalar` passes `allow_pattern: false` for that
-/// backing, so a `match` written on a bytes type is dropped and the IR
+/// backing, so a `matches` written on a bytes type is dropped and the IR
 /// carries `{len_min, len_max}` and nothing else. The fixture is built by
 /// hand to exercise the backend's totality over an IR it did not lower
 /// itself, which is the same thing `a_range_on_a_non_numeric_backing_emits_no_range_check`
@@ -1832,7 +1832,7 @@ fn bytes_backed_pattern_emits_no_pattern_check() {
 /// states no enforcement (D-3), and nothing names the feature.
 ///
 /// This is about an IR the backend did not lower, not about a typl source.
-/// A bytes type written with a `match` reaches the backend with no pattern
+/// A bytes type written with a `matches` reaches the backend with no pattern
 /// at all; see [`bytes_pattern_decl`].
 #[test]
 fn bytes_backed_pattern_is_neither_checked_nor_described() {
@@ -4465,7 +4465,7 @@ fn recursive_struct_default_terminates() {
     );
 }
 
-/// I1: `type Plate : string [8..9 match P] = "AA-000-AA"` — the declared init
+/// I1: `type Plate : string [8..9 matches P] = "AA-000-AA"` — the declared init
 /// makes the type derivable and IS its default, so the backend emits the
 /// declared value, never an empty string.
 #[test]

@@ -1429,7 +1429,7 @@ fn completion_at_definition_start_offers_keywords() {
     server.join().expect("thread joins").expect("clean exit");
 }
 
-/// (c') Completion inside a `match` constraint offers the regex constants in
+/// (c') Completion inside a `matches` constraint offers the regex constants in
 /// scope (a local one and a `ridl.std` pattern).
 #[test]
 fn completion_inside_match_offers_regex_consts() {
@@ -1458,6 +1458,68 @@ fn completion_inside_match_offers_regex_consts() {
         !offered.contains(&"MAX_SPEED"),
         "only regex consts are offered: {offered:?}",
     );
+
+    shut_down(&client, 11);
+    server.join().expect("thread joins").expect("clean exit");
+}
+
+/// Where a pattern clause can start in a `string` constraint, completion offers
+/// `matches` and never the old word `match`.
+#[test]
+fn completion_offers_matches_where_a_pattern_clause_can_start() {
+    let uri = path_to_uri("/ridl-lsp-complete/clause.ridl").expect("an absolute synthetic path");
+    let (server_side, client) = Connection::memory();
+    let server = std::thread::spawn(move || ridl_lsp::server::run(server_side));
+    initialize(&client, None);
+    did_open(&client, &uri, "package demo\n");
+
+    for (index, (line, offered)) in [
+        ("type A: string [|]", true),
+        ("type A: string [1..8 |]", true),
+        ("type A: string [1..8 ma|]", true),
+        ("type A: string [1..8 match|]", true),
+        ("type A: string [1..8 matches|]", true),
+        ("type A: string [1..8 matches /a/ |]", true),
+        ("type A: string [1..8 matches P |]", true),
+        ("type A: string [1..8 |", true),
+        ("struct S { a: string [8 |] }", true),
+        ("type A: string [1..|]", false),
+        ("type A: string [1..8 matches |]", false),
+        ("type A: bytes [8 |]", false),
+        ("type A: integer [0..8 |]", false),
+        ("interface I { signal a: A [ | ] }", false),
+        ("|", false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let column = line.find('|').expect("a cursor") as u32;
+        let text = format!("package demo\n{}\n", line.replace('|', ""));
+        client
+            .sender
+            .send(
+                lsp_server::Notification::new(
+                    "textDocument/didChange".to_string(),
+                    serde_json::json!({
+                        "textDocument": { "uri": uri.as_str(), "version": index + 2 },
+                        "contentChanges": [{ "text": text }],
+                    }),
+                )
+                .into(),
+            )
+            .expect("the server takes the change");
+        let items = complete_at(&client, 100 + index as i32, uri.clone(), pos(1, column));
+        let labels = labels(&items);
+        assert_eq!(labels.contains(&"matches"), offered, "{line}: {labels:?}");
+        assert!(!labels.contains(&"match"), "{line}: {labels:?}");
+        if offered {
+            assert_eq!(
+                kind_of(&items, "matches"),
+                Some(lt::CompletionItemKind::KEYWORD),
+                "{line}"
+            );
+        }
+    }
 
     shut_down(&client, 11);
     server.join().expect("thread joins").expect("clean exit");
@@ -7656,6 +7718,34 @@ fn hover_on_a_service_name_renders_its_global_name() {
         "{}",
         markup.value
     );
+    shut_down(&client, 11);
+    server.join().unwrap().unwrap();
+}
+
+#[test]
+fn the_old_match_keyword_offers_matches_as_a_quick_fix() {
+    let dir = TempDir::new("old-match-quick-fix");
+    dir.write(
+        "ridl.toml",
+        "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+    );
+    let text = "package demo\n\n/// A.\ntype A: string [1..8 match /a/] = \"a\"\n";
+    let file = uri_of(&dir.write("demo.typl", text));
+    let (client, server) = start(uri_of(dir.path()));
+    let published = next_publish(&client, &file);
+    let [diagnostic] = published.diagnostics.as_slice() else {
+        panic!("one diagnostic: {:?}", published.diagnostics);
+    };
+    assert_eq!(
+        diagnostic.code,
+        Some(lt::NumberOrString::String("TYPL-117".into()))
+    );
+    assert_eq!(diagnostic.severity, Some(lt::DiagnosticSeverity::WARNING));
+    assert_eq!(diagnostic.range, range_of(text, "match", 0));
+    let actions = code_actions_at(&client, 10, &file, diagnostic.range);
+    let edit = single_edit(&actions[0], &file);
+    assert_eq!(edit.range, diagnostic.range);
+    assert_eq!(edit.new_text, "matches");
     shut_down(&client, 11);
     server.join().unwrap().unwrap();
 }

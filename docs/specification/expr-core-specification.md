@@ -70,10 +70,10 @@ the profile references and are not restated here.
 
 The grammar has two layers, released in sequence:
 
-| Layer                 | Release | Status    | Content                                                                                                                                                          |
-| --------------------- | ------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Guaranteed subset** | V1      | Built     | comparison, boolean connectives, arithmetic, enum access, tuple-field access, duration comparison — the forms ridl §13 names as guaranteed-supported             |
-| **Function layer**    | V2      | Not built | `let` bindings, `if`/`case`/`match` expressions, total function definitions and calls, bounded combinators (`all`, `any`, `count`) over typl bounded collections |
+| Layer                 | Release | Status    | Content                                                                                                                                                            |
+| --------------------- | ------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Guaranteed subset** | V1      | Built     | comparison, boolean connectives, arithmetic, enum access, tuple-field access, duration comparison — the forms ridl §13 names as guaranteed-supported               |
+| **Function layer**    | V2      | Not built | `let` bindings, `if`/`case`/`matches` expressions, total function definitions and calls, bounded combinators (`all`, `any`, `count`) over typl bounded collections |
 
 **Layer rule (normative).** The guaranteed subset is a **strict subset** of the
 function layer: every expression legal in V1 is legal in V2, parses to the same
@@ -168,7 +168,7 @@ function layer lands (§8):
 (* V2 *) block_expr  = "{" { let_binding } expr "}" ;
 (* V2 *) let_binding = "let" camelCase_id "=" expr ;
 (* V2 *) cmp_expr    = add_expr [ cmp_op add_expr
-                                       | "match" string_lit ] ;
+                                       | "matches" string_lit ] ;
 (* V2 *) cmp_op      = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
 (* V2 *) primary     = literal | duration_lit | path_head
                             | "(" expr ")"
@@ -190,9 +190,12 @@ Reading notes on the V2 layer (semantics owned by the rmdl reference):
 - `if` is an expression and `else` is mandatory — totality (rmdl §4.2,
   RMDL-107). `case` dispatches on enums, unions, and optionals, and must be
   exhaustive, with `else` as the explicit catch-all (rmdl §4.3, RMDL-108).
-- `match` in expression position is the **pattern-conformance predicate**
-  (`value match "pattern"` — boolean), the expression form of typl's `match`
+- `matches` in expression position is the **pattern-conformance predicate**
+  (`value matches "pattern"` — boolean), the expression form of typl's `matches`
   constraint (typl §17.7c). It is not value dispatch — that is `case`.
+- The negated predicate is written `!(x matches p)`. There is no negated word
+  and no sigil for it. The parentheses are required, because `!` binds more
+  tightly than `matches`.
 - `let` binds immutable locals; no reassignment, no shadowing (rmdl §3.1,
   RMDL-104).
 - A `function_def` declares a named, pure, **total** computation; it surfaces at
@@ -209,7 +212,7 @@ Reading notes on the V2 layer (semantics owned by the rmdl reference):
   together with the optional typing rules.
 - Keyword ownership stays with the profile references: `require`/`ensure` are
   registry words activated by ridl (ridl §2.3); the V2 words (`function`, `let`,
-  `if`, `then`, `else`, `case`, `match`, …) enter through rmdl §2 and the typl
+  `if`, `then`, `else`, `case`, `matches`, …) enter through rmdl §2 and the typl
   §1.4 registry.
 
 ---
@@ -333,7 +336,7 @@ Rules the table implies, stated explicitly:
   be of one type. The function layer lifts exactly the rmdl §3.3 cases.
 - **String and bytes operands have no operator in the subset.** `string_lit`
   parses (it is a typl literal), but any operator over strings or bytes is
-  outside the subset; the V2 `match` predicate is the planned string form.
+  outside the subset; the V2 `matches` predicate is the planned string form.
 
 ---
 

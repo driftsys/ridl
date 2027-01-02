@@ -214,6 +214,7 @@ MANI-010 is itself a lint, so the table can set its level.
 | `unbounded-length`             | TYPL-103 | warn    | `string`/`bytes` without explicit bounds                                                                               |
 | `no-init-value`                | TYPL-115 | info    | type has no derivable init value and no declared `= value`                                                             |
 | `bound-above-transfer`         | TYPL-116 | warn    | `string`/`bytes` bound above what the largest payload of any kind can carry                                            |
+| `old-match-keyword`            | TYPL-117 | warn    | `match` written for the pattern constraint keyword `matches`                                                           |
 | `duplicate-reserved`           | TYPL-211 | warn    | duplicate `reserved` entry                                                                                             |
 | `inconsistent-unit`            | TYPL-222 | info    | one field name used with different units                                                                               |
 | `duplicate-shape`              | TYPL-224 | info    | duplicate declaration shape                                                                                            |
@@ -267,6 +268,14 @@ characters or a `bytes` bound above 65,280 bytes, on the bound. Its message
 names 65,280 bytes as the largest payload of any kind. It defaults to `warn`,
 and a package can set it to `deny`. The limits are stated in
 [ADR-0030](../decisions/ADR-0030-transfer-and-bound-limits.md).
+
+`old-match-keyword` (TYPL-117) reports each `match` in a `string` constraint.
+The keyword is `matches`; `match` was its spelling before, and the compiler
+accepts it for one release. Both spellings have the same meaning and give the
+same output. `ridl fmt` rewrites every one, and an editor offers the same change
+as a quick fix. The next minor release removes the old spelling and this lint.
+See
+[typl §17.7](../specification/typl-language-reference.md#177-value-rule-expressions--deferred-to-the-family-expr-core).
 
 `payload-above-ceiling` (RIDL-150) is retired, and its name is reserved: a
 `[lints]` key that names it draws MANI-010 (`unknown-lint`) and is ignored. The

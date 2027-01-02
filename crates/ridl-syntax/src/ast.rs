@@ -647,7 +647,7 @@ impl ComponentLine {
 // --- position-sensitive accessors ----------------------------------------
 
 /// The role a scalar literal plays inside a [`Constraint`], decided by the
-/// anchor token last seen before it (`..`, `step`, `match`).
+/// anchor token last seen before it (`..`, `step`, `matches`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ScalarRole {
     Min,
@@ -673,7 +673,7 @@ impl Constraint {
         self.scalar(ScalarRole::Step)
     }
 
-    /// The literals after `match` keywords in source order: inline regexes or
+    /// The literals after `matches` keywords in source order: inline regexes or
     /// named constant references (typl reference §5.3), excluding length bounds.
     pub fn match_patterns(&self) -> impl Iterator<Item = Literal> {
         let mut after_match = false;
@@ -681,7 +681,7 @@ impl Constraint {
             .children_with_tokens()
             .filter_map(move |element| match element {
                 rowan::NodeOrToken::Token(token) => {
-                    if token.kind() == SyntaxKind::MatchKw {
+                    if token.kind() == SyntaxKind::MatchesKw {
                         after_match = true;
                     }
                     None
@@ -702,7 +702,7 @@ impl Constraint {
                 rowan::NodeOrToken::Token(token) => match token.kind() {
                     SyntaxKind::DotDot => role = ScalarRole::Max,
                     SyntaxKind::StepKw => role = ScalarRole::Step,
-                    SyntaxKind::MatchKw => role = ScalarRole::Pattern,
+                    SyntaxKind::MatchesKw => role = ScalarRole::Pattern,
                     _ => {}
                 },
                 rowan::NodeOrToken::Node(node) => {
@@ -1285,7 +1285,7 @@ mod tests {
             bound(b, "1", Some("8"));
             for (kind, text) in [(SyntaxKind::Regex, "/a/"), (SyntaxKind::Ident, "P")] {
                 token(b, SyntaxKind::Whitespace, " ");
-                token(b, SyntaxKind::MatchKw, "match");
+                token(b, SyntaxKind::MatchesKw, "match");
                 token(b, SyntaxKind::Whitespace, " ");
                 literal(b, kind, text);
             }
@@ -1302,11 +1302,11 @@ mod tests {
         assert!(several.step().is_none());
     }
 
-    /// `[match PATTERN]` — a bare match pattern is not a scalar endpoint.
+    /// `[matches PATTERN]` — a bare match pattern is not a scalar endpoint.
     #[test]
     fn bare_match_pattern_is_not_a_scalar_endpoint() {
         let bare_match = constraint(|b| {
-            token(b, SyntaxKind::MatchKw, "match");
+            token(b, SyntaxKind::MatchesKw, "match");
             token(b, SyntaxKind::Whitespace, " ");
             literal(b, SyntaxKind::Ident, "PATTERN");
         });
@@ -1331,11 +1331,11 @@ mod tests {
     /// not move the anchor-token role tracker.
     #[test]
     fn length_bound_literals_do_not_leak_into_the_scalar_accessors() {
-        // `[17 match /re/]` — exact length plus pattern.
+        // `[17 matches /re/]` — exact length plus pattern.
         let exact_len = constraint(|b| {
             bound(b, "17", None);
             token(b, SyntaxKind::Whitespace, " ");
-            token(b, SyntaxKind::MatchKw, "match");
+            token(b, SyntaxKind::MatchesKw, "match");
             token(b, SyntaxKind::Whitespace, " ");
             literal(b, SyntaxKind::Regex, "/re/");
         });
@@ -1355,11 +1355,11 @@ mod tests {
             "/re/",
         );
 
-        // `[3..6 match P]` — length range plus named pattern.
+        // `[3..6 matches P]` — length range plus named pattern.
         let len_range = constraint(|b| {
             bound(b, "3", Some("6"));
             token(b, SyntaxKind::Whitespace, " ");
-            token(b, SyntaxKind::MatchKw, "match");
+            token(b, SyntaxKind::MatchesKw, "match");
             token(b, SyntaxKind::Whitespace, " ");
             literal(b, SyntaxKind::Ident, "P");
         });

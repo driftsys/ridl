@@ -2423,7 +2423,7 @@ fn refuse_overwrite(
 /// pattern check holds its `Regex` in a `std::sync::LazyLock`.
 ///
 /// The `regex = "1.13"` requirement is the major and minor version of the
-/// `regex` crate the checker compiles every `match` pattern with (TYPL-220).
+/// `regex` crate the checker compiles every `matches` pattern with (TYPL-220).
 /// An older `regex` could refuse a pattern the checker accepted, and the
 /// generated `Regex::new(..).expect(..)` would then panic. A guard test in
 /// `crates/ridlc/tests/` keeps its major and minor numbers equal to those of

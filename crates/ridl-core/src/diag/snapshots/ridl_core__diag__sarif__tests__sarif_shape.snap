@@ -281,7 +281,7 @@ expression: log
             {
               "id": "TYPL-106",
               "shortDescription": {
-                "text": "invalid regex syntax in `match` or a regex `const`"
+                "text": "invalid regex syntax in `matches` or a regex `const`"
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -338,6 +338,16 @@ expression: log
               "name": "bound-above-transfer",
               "shortDescription": {
                 "text": "`string`/`bytes` bound above what the largest payload of any kind can carry"
+              },
+              "defaultConfiguration": {
+                "level": "warning"
+              }
+            },
+            {
+              "id": "TYPL-117",
+              "name": "old-match-keyword",
+              "shortDescription": {
+                "text": "`match` written for the pattern constraint keyword `matches`"
               },
               "defaultConfiguration": {
                 "level": "warning"
@@ -547,7 +557,7 @@ expression: log
             {
               "id": "TYPL-226",
               "shortDescription": {
-                "text": "`match` clause that cannot apply"
+                "text": "`matches` clause that cannot apply"
               },
               "defaultConfiguration": {
                 "level": "error"
@@ -2004,7 +2014,7 @@ expression: log
       "results": [
         {
           "ruleId": "RIDL-100",
-          "ruleIndex": 75,
+          "ruleIndex": 76,
           "level": "warning",
           "message": {
             "text": "signal without a timing annotation"
@@ -2069,7 +2079,7 @@ expression: log
         },
         {
           "ruleId": "MANI-101",
-          "ruleIndex": 205,
+          "ruleIndex": 206,
           "level": "error",
           "message": {
             "text": "could not fetch `demo`"

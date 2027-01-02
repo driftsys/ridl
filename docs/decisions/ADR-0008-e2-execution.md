@@ -1106,7 +1106,7 @@ disagreeing sources is the correct one.
     declaration: a numeric literal, or a constant reference resolving to a
     numeric value, outside the type's declared range; a string literal shorter
     or longer than the declared length bound; and a string literal that does not
-    match the type's `match` pattern.
+    match the type's `matches` pattern.
 
     Three cases the row's wording covers are accepted in silence. A literal of
     the wrong kind — `= true` on an integer-backed payload — is stringified and

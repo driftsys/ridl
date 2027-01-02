@@ -52,8 +52,8 @@ type LengthRange : string [LENGTH_MIN..LENGTH_MAX]
 type TextInit : string [0..4] = TEXT_INIT
 const COPY : integer = COPIED
 
-type Copied : string [1..8 match PATTERN_COPY]
-type Matched : string [1..8 match PATTERN_BOTH]
+type Copied : string [1..8 matches PATTERN_COPY]
+type Matched : string [1..8 matches PATTERN_BOTH]
 type SharedBound : integer [0..SHARED]
 type Twin : integer [0..TWIN]
 

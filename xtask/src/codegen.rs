@@ -79,7 +79,7 @@ fn token_info(name: &str) -> (&'static str, &'static str) {
         "true" => ("TrueKw", "true"),
         "false" => ("FalseKw", "false"),
         "step" => ("StepKw", "step"),
-        "match" => ("MatchKw", "match"),
+        "matches" => ("MatchesKw", "matches"),
         "reserved" => ("ReservedKw", "reserved"),
         "error" => ("ErrorKw", "error"),
         "open" => ("OpenKw", "open"),

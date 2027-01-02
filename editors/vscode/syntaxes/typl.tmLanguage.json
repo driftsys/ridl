@@ -5,7 +5,7 @@
   "information_for_contributors": [
     "Keyword list source of truth: crates/ridl-syntax/src/keywords.rs (TYPL_KEYWORDS).",
     "The 21 words below (package import as internal type const struct enum enumset union",
-    "boolean integer float string bytes true false step match reserved error) are the typl",
+    "boolean integer float string bytes true false step matches reserved error) are the typl",
     "profile's keywords per typl-language-reference.md §1.4. Update both this grammar and",
     "keywords.rs together when the registry changes — do not let this list drift silently.",
     "typl has no attribute blocks (family general form §4, deferred to E2): the only `@`",
@@ -117,7 +117,7 @@
       "name": "storage.type.typl"
     },
     "keywords-other": {
-      "match": "\\b(step|match|reserved|error)\\b",
+      "match": "\\b(step|matches|reserved|error)\\b",
       "name": "keyword.other.typl"
     },
     "constants-language": {

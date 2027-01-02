@@ -155,7 +155,7 @@ impl<'a> Parser<'a> {
             if text.starts_with(prefix) {
                 return refusal(
                     prefix,
-                    "lookaround is not accepted: write each condition as its own `match` clause",
+                    "lookaround is not accepted: write each condition as its own `matches` clause",
                 );
             }
         }
@@ -788,17 +788,17 @@ mod tests {
             (
                 r"(?=a)",
                 r"(?=",
-                r"lookaround is not accepted: write each condition as its own `match` clause",
+                r"lookaround is not accepted: write each condition as its own `matches` clause",
             ),
             (
                 r"(?!a)",
                 r"(?!",
-                r"lookaround is not accepted: write each condition as its own `match` clause",
+                r"lookaround is not accepted: write each condition as its own `matches` clause",
             ),
             (
                 r"(?<=a)b",
                 r"(?<=",
-                r"lookaround is not accepted: write each condition as its own `match` clause",
+                r"lookaround is not accepted: write each condition as its own `matches` clause",
             ),
             (
                 r"a{,3}",

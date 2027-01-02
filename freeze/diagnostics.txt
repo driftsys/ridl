@@ -174,6 +174,7 @@ TYPL-110 error
 TYPL-111 error
 TYPL-115 info lint=no-init-value default=info
 TYPL-116 warning lint=bound-above-transfer default=warn
+TYPL-117 warning lint=old-match-keyword default=warn
 TYPL-201 error
 TYPL-202 error
 TYPL-203 error

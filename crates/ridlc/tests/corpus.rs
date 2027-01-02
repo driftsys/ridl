@@ -849,7 +849,7 @@ const SHOWCASE_INCIDENTAL_CODES: &[&str] = &[
     // their own message-level assertion — set equality over codes alone would
     // not notice one of them starting to accept.
     "FORM-101",
-    // `Serial` and `NestedCode` carry a `match` pattern, so neither has a
+    // `Serial` and `NestedCode` carry a `matches` pattern, so neither has a
     // derivable init — the typl-level statement of the condition RIDL-109
     // escalates for a signal.
     "TYPL-115",

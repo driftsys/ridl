@@ -9,8 +9,10 @@
 //!   plus the primitives, each annotated with a [`lt::CompletionItemKind`];
 //! - after `import` (anywhere in the import path) → the known package names, and
 //!   once a package path is complete, that package's public symbols;
-//! - inside a constraint after the `match` keyword → the regex constants in
-//!   scope (a `match` pattern is a regex literal or a named regex constant);
+//! - inside a constraint after the `matches` keyword → the regex constants in
+//!   scope (a `matches` pattern is a regex literal or a named regex constant);
+//! - inside a `string` constraint where a pattern clause can start → the keyword
+//!   `matches`;
 //! - at a definition-start position (the top level of a file) → the definition
 //!   keywords and the `internal` / `error` modifiers;
 //! - at an interaction-start position (directly inside an `interface` body or a
@@ -128,6 +130,7 @@ pub fn completion(
         Context::Type => type_completions(db, ws, std, pkg),
         Context::Import => import_completions(db, ws, std, packages, &source, offset),
         Context::Match => match_completions(db, ws, std, pkg),
+        Context::ClauseStart => keyword_completions(&["matches"]),
         Context::DefinitionStart => keyword_completions(DEFINITION_KEYWORDS),
         Context::InteractionStart => keyword_completions(INTERACTION_KEYWORDS),
     }
@@ -644,8 +647,10 @@ enum Context {
     Type,
     /// Inside an `import` statement — a package name or public symbol.
     Import,
-    /// After the `match` keyword in a constraint — a regex constant.
+    /// After the `matches` keyword in a constraint — a regex constant.
     Match,
+    /// Where a pattern clause of a `string` constraint can start.
+    ClauseStart,
     /// At the top level of a file — a definition keyword or modifier.
     DefinitionStart,
     /// Directly inside an interface body or a service's inline shape — an
@@ -663,9 +668,12 @@ fn context(root: &SyntaxNode, offset: TextSize) -> Option<Context> {
     let Cursor { left, word, anchor } = cursor;
 
     if let Some(anchor) = &anchor {
+        if is_clause_start(anchor, offset) {
+            return Some(Context::ClauseStart);
+        }
         match anchor.kind() {
             SyntaxKind::Colon => return Some(Context::Type),
-            SyntaxKind::MatchKw => return Some(Context::Match),
+            SyntaxKind::MatchesKw => return Some(Context::Match),
             // Naming positions: right after a definition or interaction
             // keyword the user is typing the declared name, so offer nothing.
             SyntaxKind::TypeKw
@@ -847,7 +855,55 @@ fn rsdl_import_items(
     items
 }
 
-/// The regex constants in scope, for a `match` pattern position.
+/// Whether a pattern clause of a `string` constraint can start at `offset`:
+/// after the `[`, after the length bound or after another clause, with `anchor`
+/// the token that introduces the position. It reads tokens and not nodes,
+/// because an incomplete constraint leaves the tree of its node.
+fn is_clause_start(anchor: &SyntaxToken, offset: TextSize) -> bool {
+    let before = |token: &SyntaxToken| {
+        token
+            .prev_token()
+            .and_then(|token| significant_at_or_before(&token))
+    };
+    let mut token = anchor.clone();
+    // The keyword itself is being written: read the position before it.
+    if matches!(
+        token.kind(),
+        SyntaxKind::MatchesKw | SyntaxKind::ReservedWord
+    ) && token.text_range().end() == offset
+    {
+        let Some(previous) = before(&token) else {
+            return false;
+        };
+        token = previous;
+    }
+    if !matches!(
+        token.kind(),
+        SyntaxKind::LBracket | SyntaxKind::IntNumber | SyntaxKind::Ident | SyntaxKind::Regex
+    ) {
+        return false;
+    }
+    while token.kind() != SyntaxKind::LBracket {
+        if !matches!(
+            token.kind(),
+            SyntaxKind::IntNumber
+                | SyntaxKind::Ident
+                | SyntaxKind::Regex
+                | SyntaxKind::Minus
+                | SyntaxKind::DotDot
+                | SyntaxKind::MatchesKw
+        ) {
+            return false;
+        }
+        let Some(previous) = before(&token) else {
+            return false;
+        };
+        token = previous;
+    }
+    before(&token).is_some_and(|token| token.kind() == SyntaxKind::StringKw)
+}
+
+/// The regex constants in scope, for a `matches` pattern position.
 fn match_completions(
     db: &dyn salsa::Database,
     ws: Workspace,

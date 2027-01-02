@@ -1,5 +1,5 @@
 package demo
 
-type Bad: string [match]
+type Bad: string [matches]
 
 type Good: string [3..8]

@@ -9,7 +9,7 @@ type Counter: integer [0..65535]
 
 type Name: string [1..128]
 
-type Vin: string [17 match VIN_PATTERN]
+type Vin: string [17 matches VIN_PATTERN]
 
 const MAX_SPEED: Speed = 250.0
 

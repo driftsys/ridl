@@ -13,7 +13,7 @@
 //!   materialized in the IR; a consumer derives them recursively from member
 //!   inits (typl §5.8, the proto comment on `InitValue`).
 //! - `{ derivable: false, value: None }` — **not derivable** (a string/bytes
-//!   type whose bounds forbid length 0, a type carrying a `match` pattern, or
+//!   type whose bounds forbid length 0, a type carrying a `matches` pattern, or
 //!   a float whose derived grid value lies outside the finite backing domain).
 //!   The checker emits TYPL-115 (info) for a named type in this state.
 //!
@@ -55,7 +55,7 @@ fn not_derivable() -> v2::InitValue {
 /// Derives the init of a scalar [`v2::TypeDef`] from its backing and constraint
 /// (typl §5.8). Used for a named `type` declaration and for an inline
 /// constrained scalar in field position. The `TypeDef` carries its resolved
-/// `constraint` (exact decimal bounds, length bounds, `match` pattern) but not
+/// `constraint` (exact decimal bounds, length bounds, `matches` pattern) but not
 /// yet an `init`.
 pub fn derive_type_init(type_def: &v2::TypeDef) -> v2::InitValue {
     let constraint = type_def.constraint.as_ref();
@@ -166,7 +166,7 @@ pub fn float_in_finite_domain(value: &ExactValue) -> bool {
 }
 
 /// The string/bytes derived init (typl §5.8): the empty value when the bounds
-/// admit length 0 and no `match` pattern is present, otherwise not derivable.
+/// admit length 0 and no `matches` pattern is present, otherwise not derivable.
 pub fn string_init(constraint: Option<&v2::Constraint>) -> v2::InitValue {
     let has_pattern = constraint.is_some_and(|constraint| {
         !ridl_ir::pattern::ir_match_clauses(constraint)
@@ -174,7 +174,7 @@ pub fn string_init(constraint: Option<&v2::Constraint>) -> v2::InitValue {
             .is_empty()
     });
     if has_pattern {
-        // A `match`-typed value cannot be synthesised (typl §5.8).
+        // A `matches`-typed value cannot be synthesised (typl §5.8).
         return not_derivable();
     }
     let len_min = constraint
@@ -381,7 +381,7 @@ mod tests {
     fn string_derives_empty_or_not_derivable() {
         assert_eq!(derive_type_init(&string(0, 8, None)), some(""));
         assert_eq!(derive_type_init(&string(2, 8, None)), not_derivable());
-        // A `match` pattern makes even a zero-length-admitting type
+        // A `matches` pattern makes even a zero-length-admitting type
         // non-derivable.
         assert_eq!(
             derive_type_init(&string(0, 8, Some("/^[A-Z]*$/"))),

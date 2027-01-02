@@ -1,6 +1,6 @@
 ---
 source: crates/ridl-syntax/tests/lexer_corpus.rs
-expression: dump(&tokens)
+expression: "lex_corpus_file(path, Profile::Typl)"
 input_file: crates/ridl-syntax/test_data/lexer/all_token_kinds.typl
 ---
 LineComment "// A dense file exercising every family token kind, for the round-trip"
@@ -98,7 +98,7 @@ Whitespace " "
 LBracket "["
 IntNumber "17"
 Whitespace " "
-MatchKw "match"
+MatchesKw "matches"
 Whitespace " "
 Ident "VIN_PATTERN"
 RBracket "]"

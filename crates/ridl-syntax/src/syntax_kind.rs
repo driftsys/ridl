@@ -36,7 +36,7 @@ pub enum SyntaxKind {
     TrueKw,
     FalseKw,
     StepKw,
-    MatchKw,
+    MatchesKw,
     ReservedKw,
     ErrorKw,
     // Contextual: lexes as `Ident`; the parser remaps it when `enum` or

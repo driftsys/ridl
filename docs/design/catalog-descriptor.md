@@ -243,7 +243,9 @@ are not always the source's literals): a tuple or a request of several
 parameters `(a: T, b: U)`, an exact-length array `[T; N]`, a bounded array
 `[T; min..max]`, a map `[K: V; min..max]`, an inline scalar such as
 `km/h [0..250 step 0.5]`, the reply of a stream `<T>`, and a fallible reply
-`T | E`. An optional type carries `?`. No reader parses these strings.
+`T | E`. An optional type carries `?`. A pattern clause is written `match`, the
+earlier spelling of the keyword `matches` (typl §17.7). No reader parses these
+strings.
 
 Not contained: type layouts, field lists, and constraints other than the bounds
 that size a payload. A consumer that needs a payload's shape reads the schema
@@ -501,7 +503,7 @@ and `Text` have none. A payload `T?` is sized as `T`.
 
 **Strings.** A `string [min..max]` bound counts Unicode scalar values, and its
 byte capacity is four bytes per scalar value (`string_max_bytes`), in both
-columns. A `match` pattern does not narrow it. The checker and the generated
+columns. A `matches` pattern does not narrow it. The checker and the generated
 Rust code now agree on I-Regexp whole-value matching (driftsys/ridl#597);
 deriving a smaller byte capacity from an ASCII-only pattern remains open
 (driftsys/ridl#665). A `string` or `bytes` with no `len_max` has no bound in

@@ -1645,7 +1645,7 @@ fn emit_type_def(
     let inner = newtype_inner(sc);
     let doc = docs::doc_block(&docs::DocParts::declaration(decl), &ctx.links());
     // The type's doc states the contract only (the generated-code
-    // documentation design, D-3). Whether `new` checks a `match` pattern is
+    // documentation design, D-3). Whether `new` checks a `matches` pattern is
     // not written here: `constraint_checks` emits the pattern check only on a
     // `String` backing and only under the `validate-pattern` feature, and the
     // book's chapter on generated code records that, per backend.
@@ -1982,12 +1982,12 @@ fn constraint_checks_with_precision(
             .into_iter()
             .filter_map(|clause| clause.pattern)
         {
-            // A `match` pattern is checked against text, and `regex::Regex`
+            // A `matches` pattern is checked against text, and `regex::Regex`
             // matches `&str`. Only a `String` backing has a value that coerces
             // to `&str` (`newtype_inner`); a bytes backing carries `Vec<u8>`,
             // against which `Regex::is_match` does not type-check.
             //
-            // No typl source reaches this: the reference gives bytes no `match`
+            // No typl source reaches this: the reference gives bytes no `matches`
             // (§4.5, §5.4) and `lower_scalar` passes `allow_pattern: false` for
             // that backing, so the pattern never enters the IR. The guard is
             // totality over the IR rather than over the surface, on the same

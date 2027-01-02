@@ -1221,7 +1221,7 @@ pub mod v2 {
         }
     }
 
-    /// A `TypeDef`'s only reference is the constant a `match` bound names.
+    /// A `TypeDef`'s only reference is the constant a `matches` bound names.
     #[allow(deprecated)]
     fn walk_type_def(type_def: &TypeDef, found: &mut std::collections::BTreeSet<String>) {
         if let Some(constraint) = &type_def.constraint {

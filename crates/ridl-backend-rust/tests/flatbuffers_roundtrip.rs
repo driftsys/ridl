@@ -912,7 +912,7 @@ fn main() {
 /// detector for that defence, and this case is the breadth guard beside it.
 ///
 /// `Rule::Pattern` is deliberately not in the accepted set: this fixture
-/// declares no `match` pattern (`Label` is length-only), so `Rule::Pattern`
+/// declares no `matches` pattern (`Label` is length-only), so `Rule::Pattern`
 /// is unreachable here and accepting it would widen the set for no
 /// corruption this fixture can produce.
 #[test]

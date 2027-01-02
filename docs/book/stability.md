@@ -65,9 +65,11 @@ that crate with Rust 1.88.
   add a required one to an existing subcommand or tool, and does not make an
   optional one required. A new subcommand or tool may have required ones.
 - **New lints.** A new lint starts at the `allow` or `info` level, so it does
-  not fail a build that passed before. TYPL-116 (`bound-above-transfer`) is the
-  one exception: it starts at `warn`, which does not fail `ridl check` either,
-  because a bound that no interaction kind can carry is a defect.
+  not fail a build that passed before. Two lints start at `warn`, which does not
+  fail `ridl check` either: TYPL-116 (`bound-above-transfer`), because a bound
+  that no interaction kind can carry is a defect, and TYPL-117
+  (`old-match-keyword`), because the next minor release removes the spelling it
+  reports.
 - **Message text.** The text of a diagnostic message, of a doc comment and of
   generated docs.
 - **Size and budget values.** For example the size of a header or the sum that a
@@ -382,8 +384,8 @@ migration.
 
 The addition of `Constraint.matches` and the rewritten `ridl.std` patterns
 change the catalog hash of each unit whose interfaces reach a type with a
-`match` clause, including a type declared in another unit. The ordered clauses
-enter the protobuf binary of the reduced unit. A unit that reaches no `match`
+`matches` clause, including a type declared in another unit. The ordered clauses
+enter the protobuf binary of the reduced unit. A unit that reaches no `matches`
 clause keeps its hash: an empty `matches` list adds no byte, including on
 numeric constraints and string length bounds. Reordering clauses also changes
 the hash, although `ridl diff` ignores clause order.

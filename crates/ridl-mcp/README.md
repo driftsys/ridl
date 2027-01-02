@@ -162,9 +162,9 @@ pattern constants, enumset backing enums, interface references and inline
 service interactions. Standard declarations are not walked.
 
 For a constant, the tool also reads the source, because the IR names a constant
-only where a `match` uses a regex constant. A use is a name in a type or field
-init, a signal init, a range bound or step, a length bound, an array or map
-count, a `match` pattern, the value of another constant, or a `require` or
+only where a `matches` clause uses a regex constant. A use is a name in a type
+or field init, a signal init, a range bound or step, a length bound, an array or
+map count, a `matches` pattern, the value of another constant, or a `require` or
 `ensure` clause. A name in a clause is not a use when a parameter of the same
 interaction, or in a `require` a signal of the interface, has the same name, or
 when the name is `result`. An import alias counts as a use of the imported
