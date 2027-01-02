@@ -82,7 +82,7 @@ pub(crate) fn compatible_hashes(
             )
         });
         let compared = match &interface_histories {
-            Some(_) => compare_interfaces(unit, &published_scope, &scope),
+            Some(_) => compare_interfaces(unit, &old_refs, &published_scope, &scope),
             None => Vec::new(),
         };
         let interfaces =
@@ -189,7 +189,7 @@ pub(crate) fn write_catalog_histories(
         history.push_front(new_hash);
         write_history(staging, unit, &history)?;
 
-        let compared = compare_interfaces(unit, &published_scope, &scope);
+        let compared = compare_interfaces(unit, &old_refs, &published_scope, &scope);
         let recorded = if published_before {
             read_interface_histories(published, unit)?
         } else {
@@ -197,8 +197,9 @@ pub(crate) fn write_catalog_histories(
         };
         let earlier = match recorded {
             Some(histories) => histories,
-            // An earlier release published the baseline. The published
-            // snapshot gives the newest entry of each list.
+            // The unit was not published, and then no interface has an old
+            // hash, or its file is missing, as an earlier release leaves it.
+            // Then the published snapshot gives the newest entry of each list.
             None => compared
                 .iter()
                 .filter_map(|interface| {
@@ -230,7 +231,7 @@ pub(crate) fn write_fresh_histories(
         let mut history = CatalogHistory::default();
         history.push_front(catalog_hash(unit, &scope));
         write_history(staging, unit, &history)?;
-        let interfaces = compare_interfaces(unit, &[], &scope);
+        let interfaces = compare_interfaces(unit, &[], &[], &scope);
         write_interface_histories(staging, unit, &interfaces, InterfaceHistories::new())?;
     }
     Ok(())
@@ -710,7 +711,7 @@ mod tests {
             ..Default::default()
         };
         let scope = [&package];
-        let interfaces = compare_interfaces("u", &scope, &scope);
+        let interfaces = compare_interfaces("u", &scope, &scope, &scope);
         let published: InterfaceHistories = interfaces
             .iter()
             .map(|interface| {
@@ -755,6 +756,18 @@ mod tests {
         let mut kind = clean();
         kind.kind_changes.push(change());
         assert_eq!(carried(&kind), [2], "a remote kind change");
+
+        // A kind change is a break, so no note says that none concerns `A`. A
+        // first entry that is not the published hash ends the list without one.
+        let restarted = |judgment: &Judgment, published: &InterfaceHistories| {
+            judgment
+                .carried_interfaces(&interfaces, published)
+                .restarted
+        };
+        assert!(restarted(&kind, &published).is_empty());
+        let mut wrong = published.clone();
+        wrong.get_mut(&1).unwrap().hashes.remove(0);
+        assert_eq!(restarted(&clean(), &wrong), ["A"]);
     }
 
     /// An uncertain clause ends a list only when the hash moved. This one names
@@ -794,7 +807,7 @@ mod tests {
             ..Default::default()
         }));
         let (old, new) = ([&old], [&new]);
-        let interfaces = compare_interfaces("u", &old, &new);
+        let interfaces = compare_interfaces("u", &old, &old, &new);
         assert!(interfaces[0].uncertain_contracts());
         assert_eq!(interfaces[0].old_hash, Some(interfaces[0].hash));
         let hashes = vec![interfaces[0].hash, [7; 32]];

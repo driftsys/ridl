@@ -17,6 +17,12 @@ struct Workspace {
     home: TempDir,
 }
 
+/// Where a workspace gets the package `dep` from, with its declarations.
+enum Dep<'a> {
+    Remote(&'a str),
+    Local(&'a str),
+}
+
 /// The hashes of `demo.interfaces`, newest first, by interface number.
 type Histories = BTreeMap<u32, Vec<String>>;
 
@@ -45,6 +51,38 @@ impl Workspace {
         workspace
     }
 
+    /// Makes this a workspace of the member `demo` and the package `dep`, which
+    /// is a remote dependency or a second member. Records the interface numbers.
+    fn arrange(&self, demo: &str, dep: Dep<'_>) {
+        for left in ["demo", "dep", "vendor"] {
+            let _ = std::fs::remove_dir_all(self.dir.path().join(left));
+        }
+        for left in ["api.ridl", "ridl.lock"] {
+            let _ = std::fs::remove_file(self.dir.path().join(left));
+        }
+        self.dir.write("demo/ridl.toml", PACKAGE);
+        self.dir
+            .write("demo/api.ridl", &format!("package demo\n{demo}\n"));
+        match dep {
+            Dep::Remote(declarations) => {
+                self.dir.write(
+                    "ridl.toml",
+                    "[workspace]\nmembers = [\"demo\"]\n[imports]\ndep = \"https://example.invalid/dep.tar\"\n",
+                );
+                self.pin(declarations);
+            }
+            Dep::Local(declarations) => {
+                self.dir
+                    .write("ridl.toml", "[workspace]\nmembers = [\"demo\", \"dep\"]\n");
+                self.dir
+                    .write("dep/ridl.toml", &PACKAGE.replace("demo", "dep"));
+                self.dir
+                    .write("dep/api.ridl", &format!("package dep\n{declarations}\n"));
+            }
+        }
+        self.run(&["lock"]);
+    }
+
     /// Replaces the source and records the interface numbers.
     fn edit(&self, source: &str) {
         self.dir
@@ -61,7 +99,7 @@ impl Workspace {
             "[package]\nname = \"dep\"\nversion = \"1.0.0\"\n",
         );
         self.dir.write(
-            "vendor/dep/types.typl",
+            "vendor/dep/types.ridl",
             &format!("package dep\n{declarations}\n"),
         );
         let tree = ridl_core::tree_hash(&self.dir.path().join("vendor/dep")).unwrap();
@@ -109,7 +147,12 @@ impl Workspace {
     }
 
     fn histories(&self) -> Histories {
-        let text = std::fs::read_to_string(self.published("demo.interfaces")).unwrap();
+        self.histories_of("demo")
+    }
+
+    fn histories_of(&self, unit: &str) -> Histories {
+        let name = format!("{unit}.interfaces");
+        let text = std::fs::read_to_string(self.published(&name)).unwrap();
         let mut histories = Histories::new();
         for line in text.lines().filter(|line| !line.starts_with('#')) {
             let (number, hash) = line.split_once(' ').unwrap();
@@ -136,7 +179,31 @@ impl Workspace {
     }
 
     fn catalog(&self) -> Vec<u8> {
-        std::fs::read(self.dir.path().join("out/demo.catalog.binfb")).unwrap()
+        self.catalog_of("demo")
+    }
+
+    fn catalog_of(&self, unit: &str) -> Vec<u8> {
+        let name = format!("out/{unit}.catalog.binfb");
+        std::fs::read(self.dir.path().join(name)).unwrap()
+    }
+
+    /// The `compatible` list of the built catalog itself.
+    fn listed_catalogs(&self) -> Vec<String> {
+        let bytes = self.catalog();
+        let earlier = ridl_descriptor::verify(&bytes).unwrap().compatible();
+        earlier
+            .unwrap()
+            .unwrap()
+            .iter()
+            .map(|entry| hex(entry.unwrap().hash().unwrap()))
+            .collect()
+    }
+
+    /// The hashes of `demo.catalogs`, newest first.
+    fn published_catalogs(&self) -> Vec<String> {
+        let text = std::fs::read_to_string(self.published("demo.catalogs")).unwrap();
+        let hashes = text.lines().filter(|line| !line.starts_with('#'));
+        hashes.map(str::to_owned).collect()
     }
 
     /// The `compatible` list of each interface in the built catalog, by
@@ -168,6 +235,26 @@ const TWO: &str = "interface A { command ping() command more() }";
 const BROKEN: &str =
     "type Level: integer [0..100]\ninterface A { command ping(v: Level) command more() }";
 const THREE: &str = "interface A { command ping() command more() command again() }";
+
+/// Applies the acceptance rule to the interface `name` of the app.
+fn verdict(platform: &[u8], app: &[u8], name: &str, requires_only: bool) -> Verdict {
+    let platform = ridl_descriptor::verify(platform).unwrap();
+    let app = ridl_descriptor::verify(app).unwrap();
+    let rows = app.interfaces().unwrap();
+    let row = rows
+        .iter()
+        .map(Result::unwrap)
+        .find(|row| row.name().unwrap() == name)
+        .unwrap_or_else(|| panic!("the app has no interface {name}"));
+    decide(
+        platform,
+        app.hash().unwrap().try_into().unwrap(),
+        true,
+        row.number().unwrap(),
+        Some(row.hash().unwrap().unwrap().try_into().unwrap()),
+        requires_only,
+    )
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -245,23 +332,10 @@ fn the_history_vectors_hold_with_the_real_commands() {
             workspace.build();
             catalogs.push(workspace.catalog());
         }
-        let platform = ridl_descriptor::verify(catalogs.last().unwrap()).unwrap();
+        let platform = catalogs.last().unwrap();
         for used in case.uses {
-            let app = ridl_descriptor::verify(&catalogs[used.app]).unwrap();
-            let rows = app.interfaces().unwrap();
-            let row = rows
-                .iter()
-                .map(Result::unwrap)
-                .find(|row| row.name().unwrap() == used.name)
-                .unwrap_or_else(|| panic!("{}: no interface {}", case.name, used.name));
-            let verdict = decide(
-                platform,
-                app.hash().unwrap().try_into().unwrap(),
-                true,
-                row.number().unwrap(),
-                Some(row.hash().unwrap().unwrap().try_into().unwrap()),
-                used.role == Role::Required,
-            );
+            let requires_only = used.role == Role::Required;
+            let verdict = verdict(platform, &catalogs[used.app], &used.name, requires_only);
             let actual = match verdict {
                 Verdict::Accepted => Expected::Accepted,
                 Verdict::Refused => Expected::Refused,
@@ -290,6 +364,11 @@ fn a_baseline_without_the_file_builds_and_is_upgraded() {
     workspace.edit(TWO);
     workspace.build();
     assert_eq!(workspace.listed(), Histories::new());
+    assert_eq!(
+        workspace.listed_catalogs(),
+        workspace.published_catalogs(),
+        "the list of the catalog does not need the file"
+    );
     workspace.publish();
     let upgraded = workspace.histories()[&1].clone();
     assert_eq!(upgraded.len(), 2);
@@ -300,6 +379,17 @@ fn a_baseline_without_the_file_builds_and_is_upgraded() {
     workspace.edit(BROKEN);
     workspace.publish();
     assert_eq!(workspace.lengths(), [(1, 1)], "a breaking change");
+}
+
+#[test]
+fn a_baseline_with_only_the_interface_file_gives_the_interface_lists() {
+    let workspace = Workspace::new(ONE);
+    workspace.publish();
+    std::fs::remove_file(workspace.published("demo.catalogs")).unwrap();
+    workspace.edit(TWO);
+    workspace.build();
+    assert_eq!(workspace.listed(), workspace.histories());
+    assert!(workspace.listed_catalogs().is_empty());
 }
 
 #[test]
@@ -395,10 +485,13 @@ fn a_file_of_a_unit_without_a_published_snapshot_is_not_read() {
 
 #[test]
 fn repair_and_reset_start_every_list_again() {
+    // The interface reaches a remote declaration, which its hash covers.
+    let source =
+        |more: &str| format!("import dep.S\ninterface A {{ command send(v: S) @[..50ms]{more} }}");
     for flag in ["--repair-context", "--reset-history"] {
-        let workspace = Workspace::new(ONE);
+        let workspace = Workspace::importing(&source(""), "struct S { a: integer }");
         workspace.publish();
-        workspace.edit(TWO);
+        workspace.edit(&source(" command more()"));
         workspace.publish();
         let newest = workspace.histories()[&1][0].clone();
         std::fs::write(workspace.published("demo.interfaces"), "unusable").unwrap();
@@ -425,6 +518,34 @@ fn the_file_is_preserved_and_removed_with_the_other_artifacts() {
     workspace.run(&["lock", "--retire", "A"]);
     workspace.publish();
     assert!(!workspace.published("demo.interfaces").exists());
+}
+
+#[test]
+fn the_entries_of_a_removed_interface_are_dropped() {
+    let both = "interface A { command ping() }\ninterface B { command ping() }";
+    let workspace = Workspace::new(both);
+    workspace.publish();
+    workspace
+        .dir
+        .write("api.ridl", "package demo\ninterface B { command ping() }\n");
+    workspace.run(&["lock", "--retire", "A"]);
+    workspace.publish();
+    assert_eq!(workspace.lengths(), [(2, 1)]);
+}
+
+/// The comparison reports a renamed service as removed, which is breaking,
+/// although the lock records the rename.
+#[test]
+fn a_rename_of_an_inline_service_restarts_its_list() {
+    let workspace = Workspace::new("service Api { command ping() }");
+    workspace.publish();
+    workspace.dir.write(
+        "api.ridl",
+        "package demo\nservice Next { command ping() }\n",
+    );
+    workspace.run(&["lock", "--rename", "service:demo.Api=service:demo.Next"]);
+    workspace.publish();
+    assert_eq!(workspace.lengths(), [(1, 1)]);
 }
 
 #[test]
@@ -468,9 +589,8 @@ fn a_break_in_one_interface_keeps_the_list_of_the_other() {
         assert!(!stderr.contains("note: unit"), "{stderr}");
         assert_eq!(workspace.histories()[&kept], histories[&kept]);
         assert_eq!(workspace.histories()[&broken].len(), 1);
-        let catalogs = std::fs::read_to_string(workspace.published("demo.catalogs")).unwrap();
-        let catalogs = catalogs.lines().filter(|line| !line.starts_with('#'));
-        assert_eq!(catalogs.count(), 1, "the unit history restarts");
+        let catalogs = workspace.published_catalogs();
+        assert_eq!(catalogs.len(), 1, "the unit history restarts");
     }
 }
 
@@ -648,16 +768,79 @@ fn a_hash_that_moves_without_a_reported_change_restarts_the_list() {
     workspace.build();
     assert_eq!(workspace.listed(), Histories::new());
     workspace.publish();
-    let catalogs = std::fs::read_to_string(workspace.published("demo.catalogs")).unwrap();
     assert_eq!(
-        catalogs
-            .lines()
-            .filter(|line| !line.starts_with('#'))
-            .count(),
+        workspace.published_catalogs().len(),
         2,
         "the unit history continues"
     );
     assert_eq!(workspace.lengths(), [(1, 1), (2, 1)]);
+}
+
+/// The baseline holds the interfaces of a remote dependency in its context.
+/// They were not published there and no comparison covers them, so a member
+/// that takes the name of the dependency starts with no earlier hash.
+#[test]
+fn a_dependency_that_becomes_a_member_starts_without_earlier_hashes() {
+    let api = |parameter: &str| {
+        format!(
+            "type Level: integer [0..100]\ninterface Api {{ command ping({parameter}) @[..50ms] }}"
+        )
+    };
+    let demo = "import dep.Level\ninterface A { command send(v: Level) @[..50ms] }";
+    let (old, new) = (api(""), api("v: Level"));
+
+    let owner = Workspace::new("");
+    owner.arrange(demo, Dep::Local(&old));
+    owner.build();
+    let app = owner.catalog_of("dep");
+
+    let workspace = Workspace::new("");
+    workspace.arrange(demo, Dep::Remote(&old));
+    workspace.publish();
+    workspace.arrange(demo, Dep::Local(&new));
+    workspace.build();
+    let refused = |platform: &[u8]| {
+        assert_eq!(verdict(platform, &app, "Api", true), Verdict::Refused);
+    };
+    refused(&workspace.catalog_of("dep"));
+    workspace.publish();
+    assert_eq!(workspace.histories_of("dep")[&1].len(), 1);
+    workspace.build();
+    refused(&workspace.catalog_of("dep"));
+}
+
+/// A declaration that an interface reaches is compared with its own earlier
+/// definition when its package becomes a member. When a member becomes a remote
+/// dependency, its declarations count as removed, which always ends the list.
+/// The added command alone would keep it.
+#[test]
+fn a_reached_package_that_changes_its_origin_is_still_compared() {
+    let demo = |more: &str| {
+        format!("import dep.Level\ninterface A {{ command send(v: Level) @[..50ms]{more} }}")
+    };
+    let wide = "type Level: integer [0..100]";
+    for (next, if_it_becomes_local) in [
+        (wide, 2),
+        ("type Level: integer [0..10]", 1),
+        ("type Level: string [..10]", 1),
+    ] {
+        for (becomes_local, length) in [(true, if_it_becomes_local), (false, 1)] {
+            let workspace = Workspace::new("");
+            let (before, after) = if becomes_local {
+                (Dep::Remote(wide), Dep::Local(next))
+            } else {
+                (Dep::Local(wide), Dep::Remote(next))
+            };
+            workspace.arrange(&demo(""), before);
+            workspace.publish();
+            workspace.arrange(&demo(" command more()"), after);
+            let context = format!("{next}, becomes local: {becomes_local}");
+            workspace.build();
+            assert_eq!(workspace.listed().len(), length - 1, "{context}");
+            workspace.publish();
+            assert_eq!(workspace.lengths(), [(1, length)], "{context}");
+        }
+    }
 }
 
 /// Missing evidence keeps its meaning for the whole unit: a build omits the

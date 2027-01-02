@@ -10,8 +10,8 @@ use ridl_ir::v2::{InterfaceShape, Package, members_of_unit, unit_retired};
 use crate::unit_verdict::{OneSided, history_verdict, uncertain_contracts};
 use crate::{Category, Change, Verdict};
 
-/// An interface of the new side, with the interface that held its number in
-/// the same unit on the old side. The number is the identity: a rename, or a
+/// An interface of the new side, with the compared interface that held its
+/// number in the same unit on the old side. The number is the identity: a rename, or a
 /// move to another package of the unit, leaves one interface. An inline
 /// service shape is an interface here; an instance of a nested member is not.
 pub struct ComparedInterface<'a> {
@@ -25,7 +25,8 @@ pub struct ComparedInterface<'a> {
     /// The interface hash on the new side.
     pub hash: [u8; 32],
     /// The interface hash on the old side. `None` when no single interface
-    /// held the number there, or when the number was retired there.
+    /// held the number there, when the number was retired there, or when the
+    /// unit was not compared.
     pub old_hash: Option<[u8; 32]>,
     old: Option<InterfaceReach<'a>>,
     new: InterfaceReach<'a>,
@@ -60,18 +61,22 @@ impl<'a> Known<'a> {
 
 /// Pairs the interfaces of `unit` by number. `old` and `new` are the complete
 /// scopes that the catalog hash of each side reads, remote packages included.
+/// `compared` holds the old packages whose interfaces the changes cover. Only
+/// these give an old interface: nothing was compared with an interface of a
+/// remote package, so its hash must not start a history.
 /// The result is in number order. An interface without a number (0) is left
 /// out, and so are interfaces that share one number on the new side.
 pub fn compare_interfaces<'a>(
     unit: &'a str,
+    compared: &[&'a Package],
     old: &'a [&'a Package],
     new: &'a [&'a Package],
 ) -> Vec<ComparedInterface<'a>> {
     let old_hasher = InterfaceHasher::new(unit, old);
     let new_hasher = InterfaceHasher::new(unit, new);
     let known = Rc::new(Known::new(old.iter().chain(new).copied()));
-    let mut old_shapes = shapes_by_number(unit, old);
-    for entry in unit_retired(unit, old) {
+    let mut old_shapes = shapes_by_number(unit, compared);
+    for entry in unit_retired(unit, compared) {
         old_shapes.remove(&entry.number);
     }
     shapes_by_number(unit, new)
@@ -123,7 +128,8 @@ impl ComparedInterface<'_> {
     ///   one of these reaches, in any package;
     /// - it has no declaration, and its package holds one of those;
     /// - neither side has the declaration, or the package, that its path names.
-    ///   Such a change cannot be attributed, so it concerns every interface.
+    ///   Such a change cannot be attributed, so it concerns every interface:
+    ///   in a verdict, and also as a change that explains a moved hash.
     pub fn concerned_by(&self, change: &Change) -> bool {
         let package = change.package();
         match change.declaration() {
@@ -175,10 +181,14 @@ impl ComparedInterface<'_> {
         )
     }
 
-    /// Whether the hash moved and no change that concerns this interface can be
-    /// the cause. The comparison then missed something, so nothing is proved
-    /// about the earlier hashes. Documentation and the provisional flag are not
-    /// part of an interface hash.
+    /// Whether the hash moved and `changes` holds no change that concerns this
+    /// interface, other than one of documentation or of the provisional flag,
+    /// which are not part of an interface hash. The comparison then missed the
+    /// cause, so nothing is proved about the earlier hashes.
+    ///
+    /// This does not look for the cause of the movement: any other change that
+    /// concerns the interface is enough, one that cannot be attributed
+    /// included, and it can hide a second cause that was not reported.
     pub fn moved_without_cause(&self, changes: &[Change]) -> bool {
         self.old_hash != Some(self.hash)
             && !changes.iter().any(|change| {
@@ -231,8 +241,8 @@ fn has_shape(reach: &InterfaceReach<'_>, (home, shape): (&Package, &InterfaceSha
 #[cfg(test)]
 mod tests {
     use ridl_ir::v2::{
-        Decl, EventDef, Interface, NestedMember, RetiredInterface, Service, ServiceShape, TypeDef,
-        decl, service_shape,
+        CommandDef, ConstDef, Contract, ContractExpr, Decl, EventDef, Interface, NestedMember,
+        RetiredInterface, Service, ServiceShape, TypeDef, contract_expr, decl, service_shape,
     };
 
     use super::*;
@@ -302,7 +312,7 @@ mod tests {
         let old: Vec<_> = old.iter().collect();
         let new: Vec<_> = new.iter().collect();
         let change = change(path, Category::PayloadChanged, Verdict::Breaking);
-        compare_interfaces("u", &old, &new)
+        compare_interfaces("u", &old, &old, &new)
             .iter()
             .filter(|interface| interface.concerned_by(&change))
             .map(|interface| interface.number)
@@ -425,7 +435,7 @@ mod tests {
         assert_eq!(concerned(&old, &new, "u/A"), [1], "the old name");
         assert_eq!(concerned(&old, &new, "u.sub/New"), [1], "the new name");
         let (old, new): (Vec<_>, Vec<_>) = (old.iter().collect(), new.iter().collect());
-        let compared = compare_interfaces("u", &old, &new);
+        let compared = compare_interfaces("u", &old, &old, &new);
         assert_eq!(compared[0].name, "sub.New");
         assert!(compared[0].old_hash.is_some());
     }
@@ -461,7 +471,7 @@ mod tests {
         let old_hash = |old: &[Package]| {
             let old: Vec<_> = old.iter().collect();
             let new: Vec<_> = new.iter().collect();
-            let compared = compare_interfaces("u", &old, &new);
+            let compared = compare_interfaces("u", &old, &old, &new);
             let first = compared.iter().find(|interface| interface.number == 1);
             first.expect("interface 1").old_hash
         };
@@ -481,6 +491,98 @@ mod tests {
         let mut shared = unit();
         shared[0].interfaces[1].number = 1;
         assert_eq!(old_hash(&shared), None, "two interfaces");
+
+        let old: Vec<_> = new.iter().collect();
+        let remote_only = compare_interfaces("u", &old[1..], &old, &old);
+        assert_eq!(remote_only[0].old_hash, None, "not compared");
+    }
+
+    /// A command with the clause `LIMIT`, and the tree that resolves it to
+    /// `canonical` when that is given.
+    fn guarded(canonical: Option<&str>) -> Decl {
+        let tree = canonical.map(|canonical| ContractExpr {
+            kind: contract_expr::Kind::Constant as i32,
+            token: "LIMIT".to_owned(),
+            canonical: canonical.to_owned(),
+            ..Default::default()
+        });
+        Decl {
+            name: "set".to_owned(),
+            kind: Some(decl::Kind::CommandDef(CommandDef {
+                contracts: vec![Contract {
+                    source: "LIMIT".to_owned(),
+                    tree,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })),
+            ..Default::default()
+        }
+    }
+
+    /// The numbers of the interfaces of `u` with an uncertain clause.
+    fn uncertain(old: &[Package], new: &[Package]) -> Vec<u32> {
+        let (old, new): (Vec<_>, Vec<_>) = (old.iter().collect(), new.iter().collect());
+        compare_interfaces("u", &old, &old, &new)
+            .iter()
+            .filter(|interface| interface.uncertain_contracts())
+            .map(|interface| interface.number)
+            .collect()
+    }
+
+    #[test]
+    fn an_uncertain_clause_of_a_nested_interface_concerns_the_outer_ones() {
+        let side = |clause: Decl| {
+            vec![package(
+                "u",
+                "u",
+                &[],
+                vec![
+                    interface("Inner", 1, vec![clause]),
+                    interface("Middle", 2, vec![nested("m", "Inner")]),
+                    interface("Outer", 3, vec![nested("n", "Middle")]),
+                    interface("Other", 4, vec![]),
+                ],
+            )]
+        };
+        let (old, new) = (side(guarded(None)), side(guarded(Some("dep.LIMIT"))));
+        assert_eq!(uncertain(&old, &new), [1, 2, 3]);
+        assert_eq!(uncertain(&new, &old), [1, 2, 3], "the other direction");
+    }
+
+    /// The text of the clause proves its own constant. It may name more than
+    /// the tree, so a declaration that only the text side reaches makes it
+    /// uncertain, for the interface that reaches it.
+    #[test]
+    fn a_declaration_that_only_the_text_side_reaches_makes_a_clause_uncertain() {
+        let side = |clause: fn() -> Decl, first: Vec<Decl>| {
+            let interactions = first.into_iter().chain([clause()]).collect();
+            let mut own = package(
+                "u",
+                "u",
+                &["Own"],
+                vec![
+                    interface("A", 1, interactions),
+                    interface("B", 2, vec![clause()]),
+                ],
+            );
+            own.decls.push(Decl {
+                name: "LIMIT".to_owned(),
+                kind: Some(decl::Kind::ConstDef(ConstDef::default())),
+                ..Default::default()
+            });
+            vec![own]
+        };
+        let text = || guarded(None);
+        let tree = || guarded(Some("u.LIMIT"));
+        let more = || vec![event("e", "Own")];
+        let uncertain = |old: Vec<Package>, new: Vec<Package>| uncertain(&old, &new);
+        let none: [u32; 0] = [];
+        assert_eq!(uncertain(side(text, more()), side(tree, more())), none);
+        assert_eq!(uncertain(side(text, more()), side(tree, vec![])), [1]);
+        assert_eq!(uncertain(side(text, vec![]), side(tree, more())), none);
+        assert_eq!(uncertain(side(tree, vec![]), side(text, more())), [1]);
+        assert_eq!(uncertain(side(tree, more()), side(text, vec![])), none);
     }
 
     #[test]
@@ -489,7 +591,7 @@ mod tests {
         let mut new = unit();
         new[0].interfaces[1].interactions.push(event("g", "Own"));
         let (old, new): (Vec<_>, Vec<_>) = (old.iter().collect(), new.iter().collect());
-        let compared = compare_interfaces("u", &old, &new);
+        let compared = compare_interfaces("u", &old, &old, &new);
         let second = &compared[1];
         let moved_by = |path: &str, category| {
             !second.moved_without_cause(&[change(path, category, Verdict::Compatible)])
@@ -506,7 +608,7 @@ mod tests {
     fn a_compatible_change_that_does_not_compose_is_breaking_for_the_history_only() {
         let unit = unit();
         let unit: Vec<_> = unit.iter().collect();
-        let compared = compare_interfaces("u", &unit, &unit);
+        let compared = compare_interfaces("u", &unit, &unit, &unit);
         let opened = [change("u/Own", Category::EnumOpened, Verdict::Compatible)];
         assert_eq!(compared[0].verdict(&opened), Verdict::Compatible);
         assert_eq!(compared[0].history_verdict(&opened), Verdict::Breaking);
