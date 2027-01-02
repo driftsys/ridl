@@ -534,7 +534,9 @@ fn read_history_if_present(
     unit: &str,
 ) -> Result<Option<CatalogHistory>, ExitCode> {
     let path = published.join(format!("{unit}{FILE_SUFFIX}"));
-    let Some((mut history, marked)) = read_history_file(&path, parse_with_marker)? else {
+    let Some((mut history, marked)) =
+        read_history_file(&path, parse_with_marker, "start the unit's chain again")?
+    else {
         return Ok(None);
     };
     if !marked && history.hashes.len() > 1 {
@@ -557,7 +559,12 @@ fn read_interface_histories(
     unit: &str,
 ) -> Result<Option<InterfaceHistories>, ExitCode> {
     let path = published.join(format!("{unit}{INTERFACE_FILE_SUFFIX}"));
-    let Some((histories, dropped)) = read_history_file(&path, parse_interfaces)? else {
+    let Some((histories, dropped)) = read_history_file(
+        &path,
+        parse_interfaces,
+        "start each list again from the published snapshot",
+    )?
+    else {
         return Ok(None);
     };
     if dropped > 0 {
@@ -571,9 +578,11 @@ fn read_interface_histories(
 }
 
 /// Reads and parses the history file at `path`; `None` when it does not exist.
+/// `removal` says what removing a malformed file does.
 fn read_history_file<T>(
     path: &Path,
     parse: impl FnOnce(&str) -> Result<T, HistoryError>,
+    removal: &str,
 ) -> Result<Option<T>, ExitCode> {
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
@@ -585,7 +594,7 @@ fn read_history_file<T>(
     };
     parse(&text).map(Some).map_err(|err| {
         errprintln!(
-            "error: {}: {err}; repair the file, or remove it to start the unit's chain again",
+            "error: {}: {err}; repair the file, or remove it to {removal}",
             path.display()
         );
         ExitCode::from(2)

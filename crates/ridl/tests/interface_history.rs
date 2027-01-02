@@ -454,6 +454,10 @@ fn a_malformed_file_stops_both_commands_and_leaves_the_baseline() {
         let (code, stderr) = workspace.try_run(args);
         assert_eq!(code, 2, "{stderr}");
         assert!(stderr.contains("demo.interfaces: line 3: "), "{stderr}");
+        assert!(
+            stderr.contains("remove it to start each list again from the published snapshot"),
+            "{stderr}"
+        );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
         assert_eq!(
             std::fs::read(workspace.published("demo.ir.json")).unwrap(),
