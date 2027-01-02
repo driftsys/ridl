@@ -467,23 +467,25 @@ other entry below is Accepted.
   async `Client` and a blocking `Client` per interface returning `ClientError`,
   `serve` in both forms, and the poll face `pub(crate)`, which supersedes
   decision 4 for the public surface. The Rust backend's contract-clause
-  translator accepts one expression form and refuses every other with a
-  `GenerateError`, never dropping a clause silently; the face is emitted from a
-  companion entry point (`generate_face`, since the 2026-10-10 amendment
-  `generate_face_with` with an `encodings` list), while `generate` stays exactly
-  what it emitted before this story, following the precedent ADR-0017 decision 1
-  set; a `Provider` method takes its argument by reference, superseding the M1
-  design's by-value example, which cannot compile; and a consumer-side send
-  returns a correlation on success and `SendError` on failure — the face's
-  internal method since the 2026-09-26 amendment, whose decision 6 gives the
-  public call — closing a gap that design left open. The 2026-09-20 amendment
-  makes that success half the call's own `Copy` correlation newtype, one per
-  command and per query, so a query's correlation cannot be passed to an `ack`;
-  and its decision 5 has a face hold its port by value, with no lifetime
-  parameter. The 2026-09-28 amendment bounds one poll of `serve` to 32 claims,
-  after which the future wakes itself and is `Pending`; a frame loop polls with
-  `ridl_rt::task::flag_waker` to poll again in the same frame. A second
-  2026-09-28 amendment adds decision 7: the face's fixed methods — `new`,
+  translator renders the boolean operators and the comparisons of the checked
+  expression tree (since the 2027-01-01 amendment; one comparison before) and
+  refuses every other form in a clause that a generated method evaluates, with a
+  `GenerateError` (the book lists the clauses that no method evaluates); the
+  face is emitted from a companion entry point (`generate_face`, since the
+  2026-10-10 amendment `generate_face_with` with an `encodings` list), while
+  `generate` stays exactly what it emitted before this story, following the
+  precedent ADR-0017 decision 1 set; a `Provider` method takes its argument by
+  reference, superseding the M1 design's by-value example, which cannot compile;
+  and a consumer-side send returns a correlation on success and `SendError` on
+  failure — the face's internal method since the 2026-09-26 amendment, whose
+  decision 6 gives the public call — closing a gap that design left open. The
+  2026-09-20 amendment makes that success half the call's own `Copy` correlation
+  newtype, one per command and per query, so a query's correlation cannot be
+  passed to an `ack`; and its decision 5 has a face hold its port by value, with
+  no lifetime parameter. The 2026-09-28 amendment bounds one poll of `serve` to
+  32 claims, after which the future wakes itself and is `Pending`; a frame loop
+  polls with `ridl_rt::task::flag_waker` to poll again in the same frame. A
+  second 2026-09-28 amendment adds decision 7: the face's fixed methods — `new`,
   `next_event`, `commit`, `with_timeout`, `set_timeout` — are methods of the
   four `ridl_rt::face` traits (`Bind`, `Events`, `Publish`, `Timeout`), the
   derived `subscribe_<event>` and `invalidate_<signal>` are methods of two

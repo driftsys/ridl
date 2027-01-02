@@ -310,8 +310,8 @@ signal, result, tuple field and enum member nodes have an empty `canonical`. For
 
 An earlier snapshot lacks the field and still reads. An older strict JSON reader
 needs an update to accept the new field. ADR-0014 decision 15 specifies the
-reduction for each representation. The codegen model's `Clause` continues to use
-the canonical text.
+reduction for each representation. The codegen model carries the resolved tree
+in `Clause.tree` and retains the canonical text and its legacy translation.
 
 One rename was made in place, against this rule: `ridl.codegen.v1` renamed
 `PodbufForm.descriptor` to `tail_descriptor` (driftsys/ridl#1254), because

@@ -614,7 +614,7 @@ interface Summary {
 
 internal interface Guarded {
   command set(arg: Level) [
-    require arg > 10 || arg < 5
+    require arg > 10 || arg + 1 < 5
   ] @[..50ms]
 }
 "#;

@@ -1,4 +1,4 @@
-//! The narrow contract-clause translation, as a model fact (design note D-9).
+//! The legacy contract-clause translation, as a model fact (design note D-9).
 //!
 //! The model translates the canonical ridl text (`Contract.source`).
 //! The accepted form is

@@ -607,9 +607,9 @@ FlatBuffers codec), test-only ports (retired by E11.15), a zero catalog hash
 column at a time: E16.4, driftsys/ridl#380, filled the `flatbuffers` column from
 the codegen model's bound; the later size table holds one `Sizes<E>`
 implementation per codec the manifest names, so `proto3` has one since E11.8
-landed, and `podbuf` has one since E11.12 landed), and a narrow contract-clause
-translator (E5.1). The as-built record is
-[the interaction-face design record](design/interaction-face.md) and
+landed, and `podbuf` has one since E11.12 landed), and a contract-clause
+translator (replaced by the tree translator on 2027-01-01). The as-built record
+is [the interaction-face design record](design/interaction-face.md) and
 [ADR-0023](decisions/ADR-0023-interaction-face-generation.md); its reasoning
 trail is archived at
 [`2026-09-16-interaction-face-v0-design.md`](archive/2026-09-16-interaction-face-v0-design.md).

@@ -1316,7 +1316,7 @@ impl<'a> Lowering<'a> {
                     &request_shape(&command.params, request_induced.as_ref()),
                     single_param_type(&command.params),
                 );
-                let clauses = self.clauses(home, &command.contracts, &command.params, None);
+                let clauses = self.clauses(home, &command.contracts, &command.params, None, None);
                 let payloads = vec![(
                     "request",
                     params_text(&command.params),
@@ -1427,7 +1427,13 @@ impl<'a> Lowering<'a> {
                         }
                     }),
                 };
-                let clauses = self.clauses(home, &query.contracts, &query.params, reply_named);
+                let clauses = self.clauses(
+                    home,
+                    &query.contracts,
+                    &query.params,
+                    reply_named,
+                    reply_tuple.as_ref(),
+                );
                 (
                     v1::Kind::Query,
                     query.timing.as_ref(),
@@ -1664,12 +1670,62 @@ impl<'a> Lowering<'a> {
         }
     }
 
+    // The parser bounds an expression at 128 nodes on any path. Keep a
+    // malformed deeper tree present and untranslatable.
+    fn clause_expr(
+        &mut self,
+        home: &'a v2::Package,
+        params: &[v2::Param],
+        tuple: Option<&v1::TupleRef>,
+        tree: &v2::ContractExpr,
+        remaining: usize,
+    ) -> v1::ClauseExpr {
+        use v2::contract_expr::Kind;
+        if remaining == 1 && !tree.operands.is_empty() {
+            return v1::ClauseExpr::default();
+        }
+        let mut node = v1::ClauseExpr {
+            kind: tree.kind,
+            token: tree.token.clone(),
+            operands: tree
+                .operands
+                .iter()
+                .map(|child| self.clause_expr(home, params, tuple, child, remaining - 1))
+                .collect(),
+            ..Default::default()
+        };
+        let index = match tree.kind() {
+            Kind::Parameter => params.iter().position(|p| p.name == tree.token),
+            Kind::Field => {
+                node.tuple = tuple.cloned();
+                tuple
+                    .and_then(|t| self.tuples.get(t.index as usize))
+                    .and_then(|t| t.source.fields.iter().position(|f| f.name == tree.token))
+            }
+            Kind::Constant | Kind::EnumType => {
+                node.declaration = Some(self.type_ref(home, &tree.canonical));
+                None
+            }
+            Kind::EnumMember => tree.operands.first().and_then(|base| {
+                let (decl, _) = self.scope.resolve(home, &base.canonical)?;
+                let v2::decl::Kind::EnumDef(def) = decl.kind.as_ref()? else {
+                    return None;
+                };
+                def.values.iter().position(|v| v.name == tree.token)
+            }),
+            _ => None,
+        };
+        node.index = index.map(|i| i as u32);
+        node
+    }
+
     fn clauses(
         &mut self,
         home: &'a v2::Package,
         contracts: &[v2::Contract],
         params: &[v2::Param],
         reply_named: Option<&str>,
+        tuple: Option<&v1::TupleRef>,
     ) -> Vec<v1::Clause> {
         contracts
             .iter()
@@ -1685,6 +1741,10 @@ impl<'a> Lowering<'a> {
                     param_refs: contract.param_refs.clone(),
                     uses_result: contract.uses_result,
                     observer_id: contract.observer_id.clone(),
+                    tree: contract
+                        .tree
+                        .as_ref()
+                        .map(|tree| self.clause_expr(home, params, tuple, tree, 128)),
                     translation: Some(clauses::translate(
                         self.scope,
                         home,

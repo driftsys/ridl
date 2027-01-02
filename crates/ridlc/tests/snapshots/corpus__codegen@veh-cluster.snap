@@ -6822,6 +6822,60 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                   ],
                   "usesResult": false,
                   "observerId": "VehicleStatus.setGear.require[0]",
+                  "tree": {
+                    "kind": "KIND_BINARY",
+                    "token": "||",
+                    "operands": [
+                      {
+                        "kind": "KIND_BINARY",
+                        "token": "!=",
+                        "operands": [
+                          {
+                            "kind": "KIND_PARAMETER",
+                            "token": "position",
+                            "operands": [],
+                            "index": 0
+                          },
+                          {
+                            "kind": "KIND_ENUM_MEMBER",
+                            "token": "PARK",
+                            "operands": [
+                              {
+                                "kind": "KIND_ENUM_TYPE",
+                                "token": "GearPosition",
+                                "operands": [],
+                                "declaration": {
+                                  "reference": "veh.common.GearPosition",
+                                  "resolved": true,
+                                  "package": "veh.common",
+                                  "foreign": true,
+                                  "index": 7,
+                                  "kind": "DECL_KIND_ENUM"
+                                }
+                              }
+                            ],
+                            "index": 0
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "KIND_BINARY",
+                        "token": "==",
+                        "operands": [
+                          {
+                            "kind": "KIND_SIGNAL",
+                            "token": "currentSpeed",
+                            "operands": []
+                          },
+                          {
+                            "kind": "KIND_LITERAL",
+                            "token": "0.0",
+                            "operands": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
                   "refused": "not `<subject> <comparison> <numeric literal>`"
                 }
               ],
@@ -7018,6 +7072,23 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                   ],
                   "usesResult": false,
                   "observerId": "VehicleStatus.getAverageSpeed.require[0]",
+                  "tree": {
+                    "kind": "KIND_BINARY",
+                    "token": ">",
+                    "operands": [
+                      {
+                        "kind": "KIND_PARAMETER",
+                        "token": "window",
+                        "operands": [],
+                        "index": 0
+                      },
+                      {
+                        "kind": "KIND_LITERAL",
+                        "token": "0ms",
+                        "operands": []
+                      }
+                    ]
+                  },
                   "refused": "not `<subject> <comparison> <numeric literal>`"
                 },
                 {
@@ -7027,6 +7098,22 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                   "paramRefs": [],
                   "usesResult": true,
                   "observerId": "VehicleStatus.getAverageSpeed.ensure[0]",
+                  "tree": {
+                    "kind": "KIND_BINARY",
+                    "token": ">=",
+                    "operands": [
+                      {
+                        "kind": "KIND_RESULT",
+                        "token": "result",
+                        "operands": []
+                      },
+                      {
+                        "kind": "KIND_LITERAL",
+                        "token": "0.0",
+                        "operands": []
+                      }
+                    ]
+                  },
                   "comparison": {
                     "op": "COMPARISON_OP_GE",
                     "literal": "0.0",
@@ -9463,6 +9550,29 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                   ],
                   "usesResult": false,
                   "observerId": "veh.cluster.HvacCabin.setTarget.require[0]",
+                  "tree": {
+                    "kind": "KIND_BINARY",
+                    "token": ">=",
+                    "operands": [
+                      {
+                        "kind": "KIND_PARAMETER",
+                        "token": "t",
+                        "operands": [],
+                        "index": 0
+                      },
+                      {
+                        "kind": "KIND_PREFIX",
+                        "token": "-",
+                        "operands": [
+                          {
+                            "kind": "KIND_LITERAL",
+                            "token": "10.0",
+                            "operands": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
                   "comparison": {
                     "op": "COMPARISON_OP_GE",
                     "literal": "-10.0",
@@ -9479,6 +9589,28 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                   "paramRefs": [],
                   "usesResult": false,
                   "observerId": "veh.cluster.HvacCabin.setTarget.require[1]",
+                  "tree": {
+                    "kind": "KIND_BINARY",
+                    "token": ">=",
+                    "operands": [
+                      {
+                        "kind": "KIND_SIGNAL",
+                        "token": "cabinTemp",
+                        "operands": []
+                      },
+                      {
+                        "kind": "KIND_PREFIX",
+                        "token": "-",
+                        "operands": [
+                          {
+                            "kind": "KIND_LITERAL",
+                            "token": "40.0",
+                            "operands": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
                   "refused": "the subject is not the interaction's declared parameter"
                 }
               ],
@@ -10042,6 +10174,11 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                   "paramRefs": [],
                   "usesResult": false,
                   "observerId": "veh.cluster.HvacCabin.getBounds.require[0]",
+                  "tree": {
+                    "kind": "KIND_LITERAL",
+                    "token": "true",
+                    "operands": []
+                  },
                   "refused": "no accepted comparison"
                 },
                 {
@@ -10051,6 +10188,42 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                   "paramRefs": [],
                   "usesResult": true,
                   "observerId": "veh.cluster.HvacCabin.getBounds.ensure[0]",
+                  "tree": {
+                    "kind": "KIND_BINARY",
+                    "token": "<=",
+                    "operands": [
+                      {
+                        "kind": "KIND_FIELD",
+                        "token": "min",
+                        "operands": [
+                          {
+                            "kind": "KIND_RESULT",
+                            "token": "result",
+                            "operands": []
+                          }
+                        ],
+                        "index": 0,
+                        "tuple": {
+                          "index": 9
+                        }
+                      },
+                      {
+                        "kind": "KIND_FIELD",
+                        "token": "max",
+                        "operands": [
+                          {
+                            "kind": "KIND_RESULT",
+                            "token": "result",
+                            "operands": []
+                          }
+                        ],
+                        "index": 1,
+                        "tuple": {
+                          "index": 9
+                        }
+                      }
+                    ]
+                  },
                   "refused": "not `<subject> <comparison> <numeric literal>`"
                 }
               ],
@@ -10704,6 +10877,46 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                   ],
                   "usesResult": false,
                   "observerId": "veh.cluster.HvacCabin.setFan.require[0]",
+                  "tree": {
+                    "kind": "KIND_BINARY",
+                    "token": "&&",
+                    "operands": [
+                      {
+                        "kind": "KIND_BINARY",
+                        "token": ">=",
+                        "operands": [
+                          {
+                            "kind": "KIND_PARAMETER",
+                            "token": "level",
+                            "operands": [],
+                            "index": 0
+                          },
+                          {
+                            "kind": "KIND_LITERAL",
+                            "token": "0",
+                            "operands": []
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "KIND_BINARY",
+                        "token": "<=",
+                        "operands": [
+                          {
+                            "kind": "KIND_PARAMETER",
+                            "token": "level",
+                            "operands": [],
+                            "index": 0
+                          },
+                          {
+                            "kind": "KIND_LITERAL",
+                            "token": "7",
+                            "operands": []
+                          }
+                        ]
+                      }
+                    ]
+                  },
                   "refused": "not `<subject> <comparison> <numeric literal>`"
                 }
               ],
@@ -10847,6 +11060,34 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                   ],
                   "usesResult": false,
                   "observerId": "veh.cluster.HvacCabin.trimFan.require[0]",
+                  "tree": {
+                    "kind": "KIND_BINARY",
+                    "token": "<=",
+                    "operands": [
+                      {
+                        "kind": "KIND_BINARY",
+                        "token": "+",
+                        "operands": [
+                          {
+                            "kind": "KIND_PARAMETER",
+                            "token": "level",
+                            "operands": [],
+                            "index": 0
+                          },
+                          {
+                            "kind": "KIND_LITERAL",
+                            "token": "1",
+                            "operands": []
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "KIND_LITERAL",
+                        "token": "7",
+                        "operands": []
+                      }
+                    ]
+                  },
                   "refused": "not `<subject> <comparison> <numeric literal>`"
                 },
                 {
@@ -10858,6 +11099,31 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                   ],
                   "usesResult": false,
                   "observerId": "veh.cluster.HvacCabin.trimFan.require[1]",
+                  "tree": {
+                    "kind": "KIND_BINARY",
+                    "token": "<=",
+                    "operands": [
+                      {
+                        "kind": "KIND_PARAMETER",
+                        "token": "level",
+                        "operands": [],
+                        "index": 0
+                      },
+                      {
+                        "kind": "KIND_CONSTANT",
+                        "token": "MAX_FAN",
+                        "operands": [],
+                        "declaration": {
+                          "reference": "veh.cluster.MAX_FAN",
+                          "resolved": false,
+                          "package": "veh.cluster",
+                          "foreign": false,
+                          "index": 11,
+                          "kind": "DECL_KIND_CONSTANT"
+                        }
+                      }
+                    ]
+                  },
                   "refused": "not `<subject> <comparison> <numeric literal>`"
                 }
               ],
@@ -10971,6 +11237,33 @@ input_file: crates/ridlc/tests/corpus/veh-cluster/ridl.toml
                   "paramRefs": [],
                   "usesResult": true,
                   "observerId": "veh.cluster.HvacCabin.scaledFan.ensure[0]",
+                  "tree": {
+                    "kind": "KIND_BINARY",
+                    "token": ">=",
+                    "operands": [
+                      {
+                        "kind": "KIND_BINARY",
+                        "token": "*",
+                        "operands": [
+                          {
+                            "kind": "KIND_RESULT",
+                            "token": "result",
+                            "operands": []
+                          },
+                          {
+                            "kind": "KIND_LITERAL",
+                            "token": "2",
+                            "operands": []
+                          }
+                        ]
+                      },
+                      {
+                        "kind": "KIND_LITERAL",
+                        "token": "0",
+                        "operands": []
+                      }
+                    ]
+                  },
                   "refused": "not `<subject> <comparison> <numeric literal>`"
                 }
               ],
