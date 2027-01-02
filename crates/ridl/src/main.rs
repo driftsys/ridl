@@ -125,14 +125,15 @@ enum Command {
         format: CheckFormat,
     },
     /// Publish the current workspace as a baseline: one `<pkg-name>.ir.json`
-    /// snapshot per package and one `<unit>.catalogs` file per unit with an
-    /// interface, written to `.ridl/baseline/` at the workspace root. A
-    /// replacement that would lose the record of an interaction's ordinal
-    /// (RIDL-408) is refused and leaves the published snapshots as they were.
+    /// snapshot per package and one `<unit>.catalogs` and one
+    /// `<unit>.interfaces` file per unit with an interface, written to
+    /// `.ridl/baseline/` at the workspace root. A replacement that would lose
+    /// the record of an interaction's ordinal (RIDL-408) is refused and leaves
+    /// the published snapshots as they were.
     Baseline {
         #[arg(default_value = ".")]
         path: PathBuf,
-        /// Write the snapshots and the catalog files here instead of
+        /// Write the snapshots and the history files here instead of
         /// `.ridl/baseline/`.
         #[arg(long, value_name = "DIR")]
         out: Option<PathBuf>,
@@ -140,7 +141,7 @@ enum Command {
         /// and lockfile, read frozen. Local snapshots must match exactly.
         #[arg(long, conflicts_with = "reset_history")]
         repair_context: bool,
-        /// Preserve the prior baseline and start fresh catalog histories from
+        /// Preserve the prior baseline and start fresh histories from
         /// current source, retaining the normal publication refusal checks except
         /// for a whole unit removed on purpose.
         #[arg(long, conflicts_with = "repair_context")]

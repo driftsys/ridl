@@ -64,7 +64,7 @@ Usage: ridl <COMMAND>
 Commands:
   toolchain  Install and select versioned RIDL toolchains
   check      Type-check a file, package, or workspace (defaults to the current directory)
-  baseline   Publish the current workspace as a baseline: one `<pkg-name>.ir.json` snapshot per package and one `<unit>.catalogs` file per unit with an interface, written to `.ridl/baseline/` at the workspace root. A replacement that would lose the record of an interaction's ordinal (RIDL-408) is refused and leaves the published snapshots as they were
+  baseline   Publish the current workspace as a baseline: one `<pkg-name>.ir.json` snapshot per package and one `<unit>.catalogs` and one `<unit>.interfaces` file per unit with an interface, written to `.ridl/baseline/` at the workspace root. A replacement that would lose the record of an interaction's ordinal (RIDL-408) is refused and leaves the published snapshots as they were
   build      Compile to the selected artifacts (defaults to the current directory)
   test       Run the property suite over a workspace: the range self-corpora and the contract-clause sampling (ridl §13). Exit 0 when every run passes, 1 on a self-corpus failure or an evaluation error, 2 on a release refusal that is not handed off to another release, or a compile error
   fmt        Reformat `.typl`, `.ridl` and `.rsdl` files in place (defaults to the current directory)
@@ -429,7 +429,7 @@ ridl baseline --help
 ```
 
 ```text
-Publish the current workspace as a baseline: one `<pkg-name>.ir.json` snapshot per package and one `<unit>.catalogs` file per unit with an interface, written to `.ridl/baseline/` at the workspace root. A replacement that would lose the record of an interaction's ordinal (RIDL-408) is refused and leaves the published snapshots as they were
+Publish the current workspace as a baseline: one `<pkg-name>.ir.json` snapshot per package and one `<unit>.catalogs` and one `<unit>.interfaces` file per unit with an interface, written to `.ridl/baseline/` at the workspace root. A replacement that would lose the record of an interaction's ordinal (RIDL-408) is refused and leaves the published snapshots as they were
 
 Usage: ridl baseline [OPTIONS] [PATH]
 
@@ -437,9 +437,9 @@ Arguments:
   [PATH]  [default: .]
 
 Options:
-      --out <DIR>       Write the snapshots and the catalog files here instead of `.ridl/baseline/`
+      --out <DIR>       Write the snapshots and the history files here instead of `.ridl/baseline/`
       --repair-context  Restore missing context from the original historical source checkout and lockfile, read frozen. Local snapshots must match exactly
-      --reset-history   Preserve the prior baseline and start fresh catalog histories from current source, retaining the normal publication refusal checks except for a whole unit removed on purpose
+      --reset-history   Preserve the prior baseline and start fresh histories from current source, retaining the normal publication refusal checks except for a whole unit removed on purpose
   -h, --help            Print help
 ```
 
@@ -1001,12 +1001,9 @@ not loaded for this list. A compile with an error gets no list. Remote packages
 resolve consumer contracts without becoming owned local contracts or a general
 dependency compatibility certificate.
 
-**The compatible interfaces.** In the same builds, `ridl build` writes the
-earlier hashes of each interface from the unit's `<unit>.interfaces` file into
-the `compatible` field of that interface. It uses the same baseline and the same
-evidence, and judges each interface on its own:
-[the interface histories](evolving-an-interface.md#the-interface-histories)
-states the rules.
+**The compatible interfaces.** The same builds write the earlier hashes of each
+interface, by the rules of
+[the interface histories](evolving-an-interface.md#the-interface-histories).
 
 **`rust` is a language backend**, and it writes the whole generated surface of a
 package in one file: the domain types (a struct, an enum, an enum set, a union
