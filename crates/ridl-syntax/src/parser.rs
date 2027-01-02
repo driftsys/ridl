@@ -4899,6 +4899,8 @@ interface I {{
             "package p\ntype A : string [8\nstruct match { a: A }\n",
             "package p\nstruct S { a : string [3, b : A, match : A }\n",
             "package p\nstruct S { a : string [3, match : string }\n",
+            "package p\nstruct S { a : string [3, b : A match /a/ }\n",
+            "package p\ntype A : string [3] match /a/\n",
             "package p\nstruct S { a : string [3 } match\n",
             "package p\nstruct S { a : string [3], match : A }\n",
             "package p\ntype A : string [3 case /a/]\n",
@@ -4911,5 +4913,15 @@ interface I {{
                 "{source}"
             );
         }
+        let field = "package p\nstruct S { a : string [3, match : string }\n";
+        assert!(codes_at(Profile::Typl, field).contains(&("FORM-105", "match")));
+        // The end of the file closes nothing, and the word is still the keyword.
+        let unfinished = parse("package p\ntype A : string [8 match", Profile::Typl);
+        assert!(
+            unfinished
+                .syntax()
+                .descendants_with_tokens()
+                .any(|element| element.kind() == SyntaxKind::MatchesKw)
+        );
     }
 }
