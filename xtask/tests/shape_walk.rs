@@ -407,6 +407,11 @@ const ALLOWED: &[Allowed] = &[
               package it built itself, not a read of `Package::interfaces`",
     },
     Allowed {
+        path: "crates/ridl/tests/baseline_desk.rs",
+        lines: 1,
+        why: "the name of a published `<unit>.interfaces` file",
+    },
+    Allowed {
         path: "crates/ridl/tests/baseline_gate.rs",
         lines: 3,
         why: "tests set the `provisional` flag of interfaces in a snapshot \
@@ -751,7 +756,7 @@ const ALLOWED: &[Allowed] = &[
     },
     Allowed {
         path: "crates/ridl/tests/interface_history.rs",
-        lines: 18,
+        lines: 19,
         why: "the name of the `demo.interfaces` file, the catalog \
               descriptor's own `Catalog.interfaces` and the codegen model's \
               own `Model.interfaces` read back from built files, and a test \
