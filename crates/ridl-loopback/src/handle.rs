@@ -700,18 +700,19 @@ impl<E: Encoding> Caller for CallerHandle<E> {
 /// The `Handler` port role.
 ///
 /// A handler that has served nothing is presented every call waiting in the
-/// store; once it has served anything, it is presented only the members it
-/// served, and another handler's calls stay waiting for that handler. A claim
-/// belongs to the handler it was presented to, so another handler's `settle`
-/// of it answers [`SettleError::UnknownClaim`].
+/// store. Behind a port that a `NodeSource` opened for one interface, it is
+/// presented only the calls of that interface and its nested instances. Once it
+/// has served anything, it is presented only the members it served, and another
+/// handler's calls stay waiting for that handler. A claim belongs to the
+/// handler it was presented to, so another handler's `settle` of it answers
+/// [`SettleError::UnknownClaim`].
 ///
 /// The empty set meaning no filter is a deliberate deviation from
 /// [`Handler::serve`], which says delivery starts at the members listed. The
 /// generated `dispatch` never calls `serve`
 /// (`crates/ridl-backend-rust/src/face/dispatch.rs`), so a handler that always filtered
 /// would be presented nothing at all by it. `serve` with an empty slice
-/// records nothing and so leaves the handler unfiltered, the same as never
-/// having called it. [`served`](HandlerHandle::served) reads the set back.
+/// records nothing and so leaves the handler as it was. [`served`](HandlerHandle::served) reads the set back.
 ///
 /// The served set is kept twice: here, for `served` to return a slice, and in
 /// the store, where `next_claim` filters by it and a caller's send reads it to
@@ -735,6 +736,13 @@ impl<E: Encoding> HandlerHandle<E> {
             served: Vec::new(),
             encoding: PhantomData,
         }
+    }
+
+    /// Until this handler serves a member, presents it only the calls of
+    /// `interfaces`.
+    #[cfg(feature = "node")]
+    pub(crate) fn scope(&self, interfaces: Vec<InterfaceNo>) {
+        lock(&self.shared).scope_handler(self.id, interfaces);
     }
 
     /// The members `serve` was called with, in the order they were served,

@@ -202,8 +202,8 @@ proved podbuf break affects the unit, and no remote struct that the unit holds
 inline became another kind of declaration. The current hash is never in it. A
 reader built for one of those versions can be accepted by a provider that serves
 this one, which is the use the frame specification makes of the list
-([section 6.1][attach]). No runtime in this repository accepts an `attach` on
-the strength of the list.
+([section 6.1][attach]). The WebSocket transport checks the whole catalog and
+accepts listed hashes when its member table supplies them.
 
 The list comes from the published baseline. `ridl baseline` records, for each
 unit with an interface, a `<unit>.catalogs` file beside the snapshots, and
@@ -246,10 +246,11 @@ record's [hash section][hash] has the exact input.
 
 The generated Rust face carries the same unit name and hash as its `CATALOG`.
 When a face binds to a port, it compares its `CATALOG` with the catalog of that
-port, and panics when they differ. So a face generated from a different version
-of the unit than the one its runtime serves fails at bind time, instead of
-misreading payloads. The face compares itself with its own port only; it does
-not compare catalogs with the party at the other end. The
+port, and panics when they differ. The loopback node applies the
+[interface acceptance rule](https://github.com/driftsys/ridl/blob/main/crates/ridl-descriptor/src/acceptance.rs)
+when a component requests a typed port. The port reports the app's catalog even
+when the store serves a different version. The interface's own `compatible` list
+is separate from the catalog list. No tool writes the interface list yet. The
 [failures section](generated-code.md#failures) of "Using the generated Rust
 code" shows what that check does.
 

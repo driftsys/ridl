@@ -265,9 +265,9 @@ contract clauses when the IR carries their trees.
 `Interface.compatible` is a vector of `EarlierCatalog` tables for earlier
 interface hashes. Writers omit it today. The verifier checks each present
 interface hash, including each earlier hash, for a length of 32 bytes. Files
-without either field still verify at schema version 1. Nothing compares
-interface hashes yet
-([driftsys/ridl#1537](https://github.com/driftsys/ridl/issues/1537)).
+without either field still verify at schema version 1. The
+[interface acceptance rule](../../crates/ridl-descriptor/src/acceptance.rs)
+compares interface hashes, and the loopback node applies it.
 
 ## The catalog hash
 
@@ -282,12 +282,13 @@ instance, so the instance rows are covered by it and add nothing to the input: a
 change of an instance number changes the hash, a contract without nested members
 keeps its hash, and the hash written in a descriptor that has instance rows is
 the one `catalog_hash` computes. A change to any source package of a unit that
-an interface of the unit reaches changes the unit's hash, and so every port
-bound to an interface of the unit fails its catalog check until it is rebuilt.
-ADR-0014 decision 15 is the full rule, with the determinism rule for the binary
-and the reason the canonical JSON is not the input. The unit has one catalog
-identity. The schema hash driftsys/ridl#275 asked for is this hash, so it does
-not depend on which wire schema a build emits.
+an interface of the unit reaches changes the unit's hash. A port opened for the
+whole catalog then fails the catalog check of a face until it is rebuilt. A port
+that a runtime opens for one interface can still be accepted by the interface
+hash. ADR-0014 decision 15 is the full rule, with the determinism rule for the
+binary and the reason the canonical JSON is not the input. The unit has one
+catalog identity. The schema hash driftsys/ridl#275 asked for is this hash, so
+it does not depend on which wire schema a build emits.
 
 **The compatible catalogs.** The hash identifies one catalog exactly. Beside it,
 the descriptor and the codegen model list the earlier hashes the toolchain

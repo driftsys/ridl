@@ -1,0 +1,176 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "name": "older app",
+      "platform": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface Meter { signal value: Level @10ms }\ninterface Gauge { event level: Level }\n"
+      },
+      "app": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface Meter { signal value: Level @10ms }\ninterface Gauge { signal level: Level @10ms }\n"
+      },
+      "uses": [
+        {
+          "name": "Meter",
+          "role": "required",
+          "expected": "accepted"
+        }
+      ]
+    },
+    {
+      "name": "newer app",
+      "platform": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface Meter { signal value: Level @10ms }\ninterface Gauge { signal level: Level @10ms }\n"
+      },
+      "app": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface Meter { signal value: Level @10ms }\ninterface Gauge { event level: Level }\n"
+      },
+      "uses": [
+        {
+          "name": "Meter",
+          "role": "provided",
+          "expected": "accepted"
+        }
+      ]
+    },
+    {
+      "name": "shared type",
+      "platform": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..500]\ninterface Meter { signal value: Level @10ms }\ninterface Gauge { signal level: Level @10ms }\n"
+      },
+      "app": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface Meter { signal value: Level @10ms }\ninterface Gauge { signal level: Level @10ms }\n"
+      },
+      "uses": [
+        {
+          "name": "Meter",
+          "role": "required",
+          "expected": "refused"
+        },
+        {
+          "name": "Gauge",
+          "role": "both",
+          "expected": "refused"
+        }
+      ]
+    },
+    {
+      "name": "nested change",
+      "platform": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface Meter { event value: Level }\ninterface Panel { meter: Meter }\n"
+      },
+      "app": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface Meter { signal value: Level @10ms }\ninterface Panel { meter: Meter }\n"
+      },
+      "uses": [
+        {
+          "name": "Panel",
+          "role": "required",
+          "expected": "refused"
+        }
+      ]
+    },
+    {
+      "name": "constant",
+      "platform": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\nconst MAX_LEVEL: Level = 30\ninterface Meter { command setLevel(level: Level) [ require level <= MAX_LEVEL ] @[..50ms] }\n"
+      },
+      "app": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\nconst MAX_LEVEL: Level = 40\ninterface Meter { command setLevel(level: Level) [ require level <= MAX_LEVEL ] @[..50ms] }\n"
+      },
+      "uses": [
+        {
+          "name": "Meter",
+          "role": "required",
+          "expected": "refused"
+        }
+      ]
+    },
+    {
+      "name": "import alias",
+      "platform": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\nimport demo.values.LIMIT as MAX_LEVEL\nimport demo.values.Level\ninterface Meter { command setLevel(level: Level) [ require level <= MAX_LEVEL ] @[..50ms] }\n",
+        "values/values.typl": "package demo.values\ntype Level: integer [0..100]\nconst LIMIT: Level = 30\n"
+      },
+      "app": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\nimport demo.values.LIMIT as MAX_LEVEL\nimport demo.values.Level\ninterface Meter { command setLevel(level: Level) [ require level <= MAX_LEVEL ] @[..50ms] }\n",
+        "values/values.typl": "package demo.values\ntype Level: integer [0..100]\nconst LIMIT: Level = 40\n"
+      },
+      "uses": [
+        {
+          "name": "Meter",
+          "role": "required",
+          "expected": "refused"
+        }
+      ]
+    },
+    {
+      "name": "payload limit",
+      "platform": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n[limits]\ndefault = 300\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface Meter { signal value: Level @10ms }\n"
+      },
+      "app": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n[limits]\ndefault = 400\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface Meter { signal value: Level @10ms }\n"
+      },
+      "uses": [
+        {
+          "name": "Meter",
+          "role": "required",
+          "expected": "refused"
+        }
+      ]
+    },
+    {
+      "name": "retired",
+      "platform": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface Gauge { signal level: Level @10ms }\n",
+        "interfaces.lock": "next 3\nMeter 1 retired\nGauge 2\n"
+      },
+      "app": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface Meter { signal value: Level @10ms }\ninterface Gauge { signal level: Level @10ms }\n",
+        "interfaces.lock": "next 3\nMeter 1\nGauge 2\n"
+      },
+      "uses": [
+        {
+          "name": "Meter",
+          "role": "required",
+          "expected": "refused"
+        }
+      ]
+    },
+    {
+      "name": "provider with an appended member",
+      "platform": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface Meter { signal value: Level @10ms \n event changed: Level\n}\n"
+      },
+      "app": {
+        "ridl.toml": "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n",
+        "api.ridl": "package demo\ntype Level: integer [0..100]\ninterface Meter { signal value: Level @10ms }\n"
+      },
+      "uses": [
+        {
+          "name": "Meter",
+          "role": "provided",
+          "expected": "refused"
+        }
+      ]
+    }
+  ]
+}

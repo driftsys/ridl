@@ -733,17 +733,19 @@ mod source {
     }
 
     #[test]
-    fn a_port_from_a_source_reaches_every_interface_of_its_catalog() {
-        // The producer port is asked for `Beta` (interface 1), and a value
-        // written through it on interface 2 reaches a consumer of the catalog.
+    fn equal_catalog_without_hashes_restricts_only_typed_ports() {
         let n = node();
         let other = InterfaceNo(2);
-        let mut producer = n.source(id(1)).producer::<Beta>().unwrap();
-        producer.set(other, ORD, &[5]).unwrap();
-        producer.commit();
-        let consumer = n.source(id(3)).consumer(&alpha(&n)).unwrap();
+        let source = n.source(id(1));
+        let mut producer = source.producer::<Beta>().unwrap();
+        assert!(producer.set(other, ORD, &[5]).is_err());
+        let mut plain = source.consumer(&alpha(&n)).unwrap();
+        plain.set(other, ORD, &[5]).unwrap();
+        plain.commit();
+        let consumer = n.source(id(3)).consumer_for::<Beta>().unwrap();
         let mut out = [0; 8];
-        let sample = consumer.read(other, ORD, &mut out).unwrap();
+        assert!(consumer.read(other, ORD, &mut out).is_err());
+        let sample = plain.read(other, ORD, &mut out).unwrap();
         assert_eq!(&out[..sample.len], &[5]);
     }
 

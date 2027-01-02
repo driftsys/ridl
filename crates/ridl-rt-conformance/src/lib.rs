@@ -69,8 +69,8 @@
 //! - **A handler that has served nothing.** [`Handler::serve`] starts
 //!   presentation at the members listed, and every handler in the suite calls
 //!   it before it takes a claim. `ridl-loopback` deviates from that on
-//!   purpose and presents every call to such a handler, because the generated
-//!   `dispatch` never calls `serve`, so the suite has no test of the case.
+//!   purpose and presents every call that the port can reach to such a handler,
+//!   because the generated `dispatch` never calls `serve`, so the suite has no test of the case.
 //! - **An outcome settled between the deadline and the allowance.** A handler
 //!   that settles a call after its deadline and before the runtime's
 //!   [`Factory::expiry_allowance`] is not tested, because that needs a runtime
