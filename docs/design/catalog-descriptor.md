@@ -263,14 +263,13 @@ provisional number does. Both hashes follow the resolved declarations in
 contract clauses when the IR carries their trees.
 
 `Interface.compatible` is a vector of `EarlierCatalog` tables for earlier
-interface hashes, newest first and without the current one. `lower_with_history`
-writes it; `lower` takes the earlier catalogs only and omits it, as do a row
-with no earlier hash and an instance row. `ridl build` fills it from the
-`<unit>.interfaces` file:
+interface hashes. `lower_with_history` writes it; `lower` takes the earlier
+catalogs only and omits it, as do a row with no earlier hash and an instance
+row. `ridl build` fills it from the `<unit>.interfaces` file:
 [the interface histories](../book/evolving-an-interface.md#the-interface-histories)
-states the format and the rules. The verifier checks each present interface
-hash, including each earlier hash, for a length of 32 bytes. Files without
-either field still verify at schema version 1. The
+owns the order, the format and the rules. The verifier checks each present
+interface hash, including each earlier hash, for a length of 32 bytes. Files
+without either field still verify at schema version 1. The
 [interface acceptance rule](../../crates/ridl-descriptor/src/acceptance.rs)
 compares interface hashes, and the loopback node applies it.
 
@@ -375,34 +374,35 @@ differing only in the list have the same hash. The rule is
   atomic per file, not across the complete baseline.
 - **The build emits the list.** `ridl build` computes it when the build writes a
   catalog descriptor or generates code, from the build's own checked packages
-  through `ridlc::run_build_computing` (`ridlc::run_build_with` takes a ready
-  list); `ridlc` reads no baseline (ADR-0008 decisions 9 and 14), and
-  `ridlc build` writes an empty list. For each unit that has an interface shape
-  and a package in the baseline, `ridl build` reads the unit's `<unit>.catalogs`
-  file and lists its hashes, less the current catalog's hash, when the unit's
-  verdict from the baseline to the tree is `Compatible` or `Identical`, each
-  compatible change composes and each clause name is proved, or when the current
-  catalog's hash is the file's first hash. Only the first hash is eligible
-  without the rule marker. Both cases require remote evidence meeting
-  [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision 13 and
-  no proved podbuf break for the unit; decision 13 owns the evidence rule for
-  affected units. The list is empty for a proved podbuf break, or for a remote
-  struct held inline that became another kind of declaration, even when the hash
-  is unchanged. It is also empty for a `Breaking` verdict, a non-composing
-  compatible change or a clause name that the baseline does not prove, when the
-  current hash is not the file's first hash, for a file whose first hash is not
-  the hash recomputed from the baseline's own snapshots and context of the unit,
-  for a workspace with no `.ridl/baseline/` directory or one holding no
-  `.ir.json` snapshot, for a unit with no package in the baseline (a file left
-  under its name is not read), and for a unit with no file. A tree with a proved
-  podbuf break, or a changed catalog and a breaking or non-composing compatible
-  change, is built with an empty list, and the recorded chain is not changed
-  until the next publication. A baseline with at least one `<unit>.catalogs`
-  file that cannot be loaded, and a file that cannot be read, are exit 2; a
-  baseline with no such file is not loaded. A compile with an error diagnostic
-  gets no list, and its baseline is not read. When the workspace names
-  `[imports]` and a list is computed, the build prints a note that a unit's list
-  covers the workspace's own packages only.
+  through `ridlc::run_build_computing_hashes` (`ridlc::run_build_with` takes a
+  ready list of catalogs); `ridlc` reads no baseline (ADR-0008 decisions 9 and
+  14), and `ridlc build` writes an empty list. For each unit that has an
+  interface shape and a package in the baseline, `ridl build` reads the unit's
+  `<unit>.catalogs` file and lists its hashes, less the current catalog's hash,
+  when the unit's verdict from the baseline to the tree is `Compatible` or
+  `Identical`, each compatible change composes and each clause name is proved,
+  or when the current catalog's hash is the file's first hash. Only the first
+  hash is eligible without the rule marker. Both cases require remote evidence
+  meeting [ADR-0031](../decisions/ADR-0031-podbuf-projection-rules.md) decision
+  13 and no proved podbuf break for the unit; decision 13 owns the evidence rule
+  for affected units. The list is empty for a proved podbuf break, or for a
+  remote struct held inline that became another kind of declaration, even when
+  the hash is unchanged. It is also empty for a `Breaking` verdict, a
+  non-composing compatible change or a clause name that the baseline does not
+  prove, when the current hash is not the file's first hash, for a file whose
+  first hash is not the hash recomputed from the baseline's own snapshots and
+  context of the unit, for a workspace with no `.ridl/baseline/` directory or
+  one holding no `.ir.json` snapshot, for a unit with no package in the baseline
+  (a file left under its name is not read), and for a unit with no file. A tree
+  with a proved podbuf break, or a changed catalog and a breaking or
+  non-composing compatible change, is built with an empty list, and the recorded
+  chain is not changed until the next publication. A baseline with at least one
+  `<unit>.catalogs` or `<unit>.interfaces` file that cannot be loaded, and a
+  file that cannot be read, are exit 2; a baseline with neither file is not
+  loaded. A compile with an error diagnostic gets no list, and its baseline is
+  not read. When the workspace names `[imports]` and a list is computed, the
+  build prints a note that a unit's list covers the workspace's own packages
+  only.
 - **One runtime reads the list.** The generated face compares only its own
   `CATALOG` (ADR-0023 decision 8), and no generated code accepts an `attach` on
   the strength of the list. The frame specification (its As-built note and §6.1)

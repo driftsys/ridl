@@ -238,6 +238,8 @@ every crate the workspace holds — see `AGENTS.md` for that.
   the whole test suite. `unit_verdict` restricts a report's verdict to one unit:
   the changes in the unit's packages and in the declarations its interfaces
   reach; `ridl baseline` and `ridl build` read it for the compatible catalogs.
+  `compare_interfaces` in `interface_verdict.rs` does the same for each
+  interface of a unit, paired by number, for the compatible interface hashes.
   `diff_refs_with_contexts` and `diff_workspaces_with_contexts` check
   independent historical scopes. `remote_inline.rs` attributes remote growth to
   old consumer paths, and compares each used remote declaration by the local

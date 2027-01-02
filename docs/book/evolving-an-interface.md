@@ -40,16 +40,17 @@ The workflow has four steps. Steps 1 and 2 run once for a new unit; steps 3 and
    interface has a provisional number, which is no identity: `ridl baseline`
    refuses to publish a provisional number (RIDL-411).
 2. **Publish a baseline.** `ridl baseline` writes one `<package>.ir.json`
-   snapshot per source package, and one `<unit>.catalogs` file per unit that has
-   an interface, plus `context.json` with local fingerprints and reached remote
-   packages, under `.ridl/baseline/` at the workspace root. Commit the
-   directory: it is the record of what was released.
+   snapshot per source package, one `<unit>.catalogs` and one
+   `<unit>.interfaces` file per unit that has an interface, plus `context.json`
+   with local fingerprints and reached remote packages, under `.ridl/baseline/`
+   at the workspace root. Commit the directory: it is the record of what was
+   released.
 3. **Change the source, then compare.** `ridl diff` compares the published
    baseline with the working tree and prints a verdict. `ridl check` also reads
    `.ridl/baseline/` when it exists, and warns (RIDL-407) on a change that moves
    an interaction's position.
 4. **Publish again** when the release is ready. `ridl baseline` replaces the
-   snapshots and extends the `<unit>.catalogs` file.
+   snapshots and extends the `<unit>.catalogs` and `<unit>.interfaces` files.
 
 For a unit with one package, the first publication is:
 
@@ -61,6 +62,7 @@ ridl lock . && ridl baseline && find .ridl/baseline -type f | sort
 allocated Cabin 1
 .ridl/baseline/context.json
 .ridl/baseline/demo.cabin.catalogs
+.ridl/baseline/demo.cabin.interfaces
 .ridl/baseline/demo.cabin.ir.json
 ```
 
@@ -384,11 +386,12 @@ the same tree lists the published hash and no other.
 
 ### The interface histories
 
-The list of the unit restarts when any interface of the unit breaks. So the
-toolchain also keeps one list per interface: the earlier hashes of that
-interface which it judged compatible with the current one. A break in one
-interface does not restart the list of another that it does not concern, and a
-compatible addition to the other one is recorded as usual. The
+The list of the unit restarts when a break in any interface of the unit changes
+the catalog hash. So the toolchain also keeps one list per interface: the
+earlier hashes of that interface which it judged compatible with the current
+one. A break in one interface does not restart the list of another that it does
+not concern, and a compatible addition to the other one is recorded as usual.
+The
 [interface acceptance rule](https://github.com/driftsys/ridl/blob/main/crates/ridl-descriptor/src/acceptance.rs)
 reads the list. It accepts an earlier hash only from an app that requires the
 interface and does not provide it.
@@ -405,9 +408,9 @@ number of its interface:
 ```text
 # interface hashes of this unit's published baselines, by number, newest first
 # history rules: 1
-1 a5973898ecf39cce4b375906dfdbcafc795108832593b70dd49f3e75a90ca841
-1 5ca96801a44963f58aca2dd05a73736c51fa199a2070cdf0a773360294a071db
-2 0f3a86a5ac5e0cb1ed0cbf5ad2c3b0a6c4a0a5d17f5a2b1f5d9ab7be5a0c1e42
+1 6f0a6cc144da8e6d3a1f6d48ac5f6e42ec6b6c6329b966b4b23caf8bb091d436
+1 bb3f5f252110ef4924b0082b2f6ace2b7e237956a9d5297a8dc44723e7a8a89f
+2 6933b661717b0a904afc08a6e00f11c9acdaa68fb2eebcfcfce094a0c431eb14
 ```
 
 The numbers ascend, and the first hash of each number is that of the published
@@ -415,12 +418,14 @@ interface. Without the rule marker, only the first hash of each number is used.
 Comments, encoding, line endings, a malformed or repeated line, and recovery are
 handled as for the chain file.
 
-**The identity of an interface** is its number in the unit, so a rename recorded
-by `ridl lock --rename` keeps the list. An inline service body counts as an
-interface. An instance of a nested member has no list of its own: its changes
-count for the interfaces that nest it. The entries of a removed interface are
-dropped, and the list of a number that the published baseline does not hold, or
-holds as retired, is not used.
+**The identity of an interface** is its number in the unit, so a rename of a
+declared interface, recorded by `ridl lock --rename`, keeps the list. An inline
+service body counts as an interface, but the rename of its service restarts the
+list: `ridl diff` reports the service as removed, which is breaking. An instance
+of a nested member has no list of its own: its changes count for the interfaces
+that nest it. The entries of a removed interface are dropped, and the list of a
+number that the published baseline does not hold, or holds as retired, is not
+used.
 
 **The changes that concern an interface** are those in its own declaration, in
 an interface that it nests at any depth, and in a declaration that one of these
@@ -437,8 +442,10 @@ comparison that decides the chain of the unit, for every encoding.
   clause of the interface, or of one that it nests, meant;
 - the hash changed, and no reported change concerns the interface. Changed
   documentation does not count as a reported change. An optional field added to
-  a struct of a remote package is such a case: the comparison reports nothing
-  for it;
+  a struct of a remote package is such a case when no struct of the workspace
+  holds it inline: the comparison reports nothing for it. Any other reported
+  change that concerns the interface is enough to keep the list, also when it is
+  not the only cause of the new hash;
 - the first hash in the file is not the hash recomputed from the published
   snapshots and their context;
 - a proved podbuf break, or a remote struct held inline that became another kind
